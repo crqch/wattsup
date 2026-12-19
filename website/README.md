@@ -37,9 +37,9 @@ The page mirrors the current app direction rather than the earlier showcase layo
 
 - Sticky header with wordmark, three section links (`counting`, `progress`, `privacy`), a GitHub
   link, the light/dark switch and a mobile menu.
-- Hero focused on the hook and one-click conversion: short summary, direct GitHub Releases download
-  CTA, source button, compact platform meta, a single app phone with no caption overlay, and a slim
-  live-counter strip underneath.
+- Hero focused on the hook and one-click conversion: short summary, direct universal full-edition
+  APK download CTA, source button, compact platform meta, a single app phone with no caption overlay,
+  and a slim live-counter strip underneath.
 - No separate "what it does" intro block. The page goes straight into three concise feature rows
   plus a floor-setup explainer band:
   - `counting`: outcome-focused copy on hands-free counting, the get-ready countdown, holding the
@@ -63,9 +63,15 @@ The page mirrors the current app direction rather than the earlier showcase layo
     backups, `Android 8.0+ / ~41 MB` metadata, volt primary button.
   - Lite edition: manual `+1` counting, no camera permission or camera libraries, tiny universal
     APK, `Android 8.0+ / ~2.9 MB` metadata, outlined button.
-  - Direct links to GitHub Releases for both cards plus an all-releases link and size/platform note.
-    Links point to GitHub Releases rather than a hard-coded version so the page does not go stale
-    between releases.
+  - The hero, mobile menu and edition buttons download the universal APKs directly from GitHub
+    Releases, while the all-releases link and footer still point at the releases page. Download
+    anchors are marked with `data-download="full"` or `data-download="lite"` so the release workflow
+    can update them without touching other links.
+  - The versioned APK URLs are kept current by `.github/workflows/update-website-downloads.yml`.
+    On `release: published` (or a manual `workflow_dispatch` run with an optional tag), it runs
+    `.github/scripts/update-download-links.mjs`, checks the release has
+    `wattsup-<version>-full-universal.apk` and `wattsup-<version>-lite-universal.apk`, rewrites the
+    marked direct links in `website/index.html`, and commits the change to `main`.
 - Inverse bottom-radius finish to the paper sheet, then the dark download section and minimal dark
   footer. The footer contains navigation, project links, copyright, GPL-3.0 licence and a `Built by
   Michał Kosior` credit linking to https://crqch.dev/.
