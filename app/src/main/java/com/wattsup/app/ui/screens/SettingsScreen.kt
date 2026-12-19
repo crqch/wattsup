@@ -86,7 +86,6 @@ import com.wattsup.app.ui.components.PillStyle
 import com.wattsup.app.ui.components.RadialGlow
 import com.wattsup.app.ui.components.SegmentedControl
 import com.wattsup.app.ui.components.SettingRow
-import com.wattsup.app.ui.components.SignalRings
 import com.wattsup.app.ui.components.WattsCard
 import com.wattsup.app.ui.components.WattsDialog
 import com.wattsup.app.ui.components.WattsSwitch
@@ -201,15 +200,6 @@ fun SettingsScreen(
             centerXFraction = 0.95f,
             centerYFraction = 0.0f,
             radiusFraction = 0.72f,
-        )
-        SignalRings(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = 170.dp, y = (-150).dp)
-                .size(330.dp),
-            color = if (colors.isDark) colors.volt else colors.ink,
-            baseAlpha = if (colors.isDark) 0.34f else 0.24f,
-            strokeWidth = 1.6.dp,
         )
 
         Column(
@@ -1010,7 +1000,7 @@ private fun LicencesDialog(onDismiss: () -> Unit) {
                 .heightIn(max = 520.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
-            LicenceLine("Inter Tight", "SIL Open Font License 1.1")
+            LicenceLine("Inter", "SIL Open Font License 1.1")
             LicenceLine("JetBrains Mono", "SIL Open Font License 1.1")
             LicenceLine(
                 if (BuildConfig.CAMERA_COUNTING) {

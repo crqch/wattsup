@@ -41,7 +41,6 @@ import com.wattsup.app.domain.ArchitectureReport
 import com.wattsup.app.ui.components.MicroLabel
 import com.wattsup.app.ui.components.PillButton
 import com.wattsup.app.ui.components.RadialGlow
-import com.wattsup.app.ui.components.SignalRings
 import com.wattsup.app.ui.theme.InterTight
 import com.wattsup.app.ui.theme.JetBrainsMono
 import com.wattsup.app.ui.theme.WattsTheme
@@ -115,15 +114,6 @@ fun WrongArchitectureScreen(
             centerXFraction = 0.94f,
             centerYFraction = 0.0f,
             radiusFraction = 0.9f,
-        )
-        SignalRings(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = 118.dp, y = (-88).dp)
-                .size(370.dp),
-            color = if (colors.isDark) colors.volt else colors.ink,
-            baseAlpha = if (colors.isDark) 0.55f else 0.42f,
-            strokeWidth = 1.8.dp,
         )
 
         Column(

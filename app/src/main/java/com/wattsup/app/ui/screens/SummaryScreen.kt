@@ -36,7 +36,6 @@ import com.wattsup.app.ui.components.MicroLabel
 import com.wattsup.app.ui.components.PillButton
 import com.wattsup.app.ui.components.PillStyle
 import com.wattsup.app.ui.components.RadialGlow
-import com.wattsup.app.ui.components.SignalRings
 import com.wattsup.app.ui.theme.InterTight
 import com.wattsup.app.ui.theme.WattsTheme
 import com.wattsup.app.util.formatCompactDateTime
@@ -71,15 +70,6 @@ fun SummaryScreen(
             centerXFraction = 0.92f,
             centerYFraction = 0.02f,
             radiusFraction = 0.85f,
-        )
-        SignalRings(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = 132.dp, y = (-104).dp)
-                .size(340.dp),
-            color = if (colors.isDark) colors.volt else colors.ink,
-            baseAlpha = if (colors.isDark) 0.45f else 0.34f,
-            strokeWidth = 1.7.dp,
         )
 
         Column(

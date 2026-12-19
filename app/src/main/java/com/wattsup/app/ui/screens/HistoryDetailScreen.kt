@@ -40,7 +40,6 @@ import com.wattsup.app.ui.components.MicroLabel
 import com.wattsup.app.ui.components.PillButton
 import com.wattsup.app.ui.components.PillStyle
 import com.wattsup.app.ui.components.RadialGlow
-import com.wattsup.app.ui.components.SignalRings
 import com.wattsup.app.ui.components.WattsDialog
 import com.wattsup.app.ui.theme.WattsTheme
 import com.wattsup.app.ui.theme.WattsType
@@ -88,15 +87,6 @@ fun HistoryDetailScreen(
             centerXFraction = 0.92f,
             centerYFraction = 0.0f,
             radiusFraction = 0.8f,
-        )
-        SignalRings(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = 148.dp, y = (-128).dp)
-                .size(330.dp),
-            color = if (colors.isDark) colors.volt else colors.ink,
-            baseAlpha = if (colors.isDark) 0.36f else 0.26f,
-            strokeWidth = 1.6.dp,
         )
 
         Column(
