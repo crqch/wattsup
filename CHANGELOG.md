@@ -2,6 +2,11 @@
 
 What changed in each version of watts up. APK downloads are on the [Releases page](https://github.com/crqch/wattsup/releases).
 
+## 0.3.7
+
+- **Dark inverse panel contrast:** lifted the dark theme paper/panel and card surfaces to a slightly lighter charcoal and switched Home/Settings lower fields to pure black (`FieldBlack`), so the inverse bottom-radius paper panel over the black field is clearly visible in dark theme just like in light theme.
+- **Version:** bumped to 0.3.7 (versionCode 10); full suite 156 tests, lite suite 159 tests, lint 0 errors.
+
 ## 0.3.6
 
 - **Per-entry number sessions:** rolling-number settled values are now scoped to each navigation entry via `LocalRollingNumberScope`. `MainViewModel` clears the scope when a screen is pushed or popped, so fresh visits roll in normally again while screens still below the top of the stack (such as Home under History/Detail) keep their settled values during predictive-back previews.

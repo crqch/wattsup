@@ -9,7 +9,7 @@ data shapes and API contracts) lives here. No external artwork, screenshots, fon
 required; all graphics are original to this project (vector / Canvas drawings plus generated
 transparent counting-guide illustrations) and all typefaces are open source.
 
-> **0.3.6 revision note:** the wider Plus Jakarta Sans replaces Inter Tight across the app and
+> **0.3.7 revision note:** the wider Plus Jakarta Sans replaces Inter Tight across the app and
 > widget renderer. Home and Settings use inverse bottom-radius panels over a black field. Workout
 > haptics use direct platform vibrator effects with a Settings toggle, and a first-launch camera
 > throughput probe chooses the analysis resolution. The in-app `your progress` heatmap centers the
@@ -23,7 +23,8 @@ transparent counting-guide illustrations) and all typefaces are open source.
 > action. The project is licensed under GPL-3.0. The expandable day drawer now respects the
 > status-bar inset at full height, and RollingNumber remembers settled values per live navigation
 > entry (cleared on push/pop) so back navigation does not replay number transitions while fresh
-> visits roll again. See [`CHANGELOG.md`](CHANGELOG.md) for details.
+> visits roll again. Dark theme lifts its paper/card surfaces and uses pure black lower fields so
+> the inverse rounded panel stays visible. See [`CHANGELOG.md`](CHANGELOG.md) for details.
 
 ---
 
@@ -73,7 +74,7 @@ Two complete themes plus **System** (follows Android). Light is the default on f
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `paper` | `#F4F3EE` | `#0A0B09` | Screen background |
+| `paper` | `#F4F3EE` | `#131611` | Screen background / inverse panel |
 | `surface` | `#FFFFFF` | `#151713` | Cards, sheets, inputs |
 | `surfaceAlt` | `#ECEBE4` | `#1E211B` | Inset stat strips, selected tracks, pills |
 | `ink` | `#0C0D0B` | `#F4F6EE` | Primary text, primary buttons, active pills |
@@ -546,7 +547,7 @@ Black lower field, in order:
 
 6. **about** (dark themed even in light mode): section label in `WorkoutMuted`, then a rounded-28
    `WorkoutDock` card with a `WorkoutGlassBorder` hairline and `WorkoutText`/`WorkoutMuted` rows:
-   `version` (`0.3.6 (9)` full, `0.3.6-lite (9)` lite, read from `BuildConfig.APP_VERSION_LABEL`),
+   `version` (`0.3.7 (10)` full, `0.3.7-lite (10)` lite, read from `BuildConfig.APP_VERSION_LABEL`),
    `open source` (`GPL-3.0 · view the code on GitHub`), `privacy` (`what leaves your phone, in plain
    words`, chevron → plain-language privacy dialog), `licences` (`open-source software and fonts`,
    chevron → dialog listing Plus Jakarta Sans OFL, JetBrains Mono OFL, AndroidX, OkHttp, Kotlin,
@@ -1249,7 +1250,7 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
   failure.
 - **Lite edition tests (`LiteEditionTest`, 3 tests in `src/testLite`):** manual-only onboarding copy
   and footer, settings with `manual counting` copy and no sensitivity/camera guide plus the
-  `0.3.6-lite (9)` version row, and `WorkoutRoute` reporting camera inactive with no camera controls
+  `0.3.7-lite (10)` version row, and `WorkoutRoute` reporting camera inactive with no camera controls
   while manual `+1` still fires.
 - **End-to-end wiring tests (6 tests):** `AppIntegrationTest` drives the real `WattsApp` +
   `MainViewModel` + `AppContainer` (DataStore, Room, repositories) through onboarding -> keep it
@@ -1351,9 +1352,9 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
 ### 7.3 Release checklist
 
 1. Release candidate work stays on the `dev` branch; merge to `main` and tag only after sign-off.
-   Version is `0.3.6` / version code `9` in `app/build.gradle.kts`; the version row reads
-   `BuildConfig.APP_VERSION_LABEL` per edition (`0.3.6 (9)` full, `0.3.6-lite (9)` lite). `main`
-   stays at the last published release (`0.2.0`) until sign-off; no `0.3.6` tag or GitHub release
+   Version is `0.3.7` / version code `10` in `app/build.gradle.kts`; the version row reads
+   `BuildConfig.APP_VERSION_LABEL` per edition (`0.3.7 (10)` full, `0.3.7-lite (10)` lite). `main`
+   stays at the last published release (`0.2.0`) until sign-off; no `0.3.7` tag or GitHub release
    is created beforehand.
 2. Confirm the default server URL points at the deployed HTTPS endpoint
    (`https://wattsup.crqch.dev`) or override with `-PwattsupServerUrl=https://...`.
@@ -1376,7 +1377,7 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
 
 ---
 
-## 8. Out of scope for 0.3.6 / next ideas
+## 8. Out of scope for 0.3.7 / next ideas
 
 - Saving additional heatmap achievement emojis from the UI beyond the first-day chick: the
   `(date, emoji, rotationDegrees, label)` badge list and day drawer already render any pinned

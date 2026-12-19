@@ -17,7 +17,7 @@ and shows you the world pushing with you. Only if you feel like sharing.</p>
 <p align="center">
   <a href="LICENSE"><img alt="GPL-3.0-or-later license" src="https://img.shields.io/badge/license-GPL--3.0--or--later-0C0D0B?style=flat-square"></a>
   <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-C9F23C?style=flat-square&labelColor=0C0D0B">
-  <img alt="Version 0.3.6" src="https://img.shields.io/badge/version-0.3.6-C9F23C?style=flat-square&labelColor=0C0D0B">
+  <img alt="Version 0.3.7" src="https://img.shields.io/badge/version-0.3.7-C9F23C?style=flat-square&labelColor=0C0D0B">
   <img alt="Kotlin + Jetpack Compose" src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-C9F23C?style=flat-square&labelColor=0C0D0B">
 </p>
 
@@ -66,7 +66,7 @@ APKs are on the [Releases page](https://github.com/crqch/wattsup/releases). The 
 | **full** | Hands-free front-camera counting plus manual `+1`. This is the one to grab for most phones. |
 | **lite** | Manual `+1` only. No camera permission, no camera libraries, a tiny APK for low-end or camera-free devices. |
 
-Both builds share the same app ID and signing key, so moving between them keeps your workouts, settings and streaks. The newest version is **0.3.6**.
+Both builds share the same app ID and signing key, so moving between them keeps your workouts, settings and streaks. The newest version is **0.3.7**.
 
 ## Privacy in one breath
 
