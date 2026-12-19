@@ -18,7 +18,7 @@ suitable for low-end or camera-free devices. Everything else in this policy appl
 - **Face measurements.** Only a derived `faceScale` number (relative bounding-box size) is passed
   to the rep counter in memory. It disappears when the set ends.
 - **Workouts, streaks and stats.** Saved workouts, set breakdowns, today/week/month/all-time totals,
-  streak days, the 7-day chart and the push-up heatmaps live in a private Room database on your
+  streak days, the 7-day chart and the progress heatmaps live in a private Room database on your
   phone. The heatmaps use a local tracking start date (today on a fresh install, or your earliest
   saved workout when upgrading from an older build), so days before tracking began stay empty. The
   optional home-screen heatmap widget reads the same local database to draw your recent activity
@@ -117,15 +117,16 @@ addresses and request metadata; that is outside the app's database and under the
 - **Settings → sharing & server → share my reps:** turning this off deletes any queued unsent
   contributions and stops all future contribution requests. Reps the server already accepted cannot
   be un-counted, because the server keeps only anonymous totals.
-- **Settings → your data → export data:** saves a JSON backup of every workout plus the tracking start
-  date to a location you choose. Using the Android share sheet after export is your choice; the app
+- **Settings → advanced → export data:** open the collapsible `advanced` section at the bottom of
+  Settings to save a JSON backup of every workout plus the tracking start date to a location you
+  choose. Using the Android share sheet after export is your choice; the app
   itself does not send the file anywhere.
-- **Settings → your data → import data:** after you pick a backup file and confirm, the app validates it,
+- **Settings → advanced → import data:** after you pick a backup file and confirm, the app validates it,
   replaces local workouts with the backup, clears unsent queue rows and restores the backup's
   tracking start date so the heatmap stays consistent with the backup. Imported workouts are never
   sent to the global counter, and your theme, reminders, server URL, install ID, opt-in choice and
   current local shared-reps counter stay as they are on this device.
-- **Settings → your data → clear local history:** deletes every saved workout on the phone, resets your
+- **Settings → advanced → clear local history:** deletes every saved workout on the phone, resets your
   stats, clears unsent queue rows, returns the local shared-reps counter to zero and restarts the
   tracking window today. A backup exported after this reset carries today as its start date.
   Contributions already accepted by the server stay in the global total.

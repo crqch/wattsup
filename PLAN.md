@@ -9,14 +9,16 @@ data shapes and API contracts) lives here. No external artwork, screenshots, fon
 required; all graphics are original to this project (vector / Canvas drawings plus generated
 transparent counting-guide illustrations) and all typefaces are open source.
 
-> **0.3.1 revision note:** the wider Plus Jakarta Sans replaces Inter Tight across the app and
+> **0.3.2 revision note:** the wider Plus Jakarta Sans replaces Inter Tight across the app and
 > widget renderer (legacy `InterTight`/`Inter` code aliases remain). Home and Settings use inverse
 > bottom-radius paper panels over a black lower field. Workout haptics use direct platform vibrator
-> effects with a Settings toggle, a first-launch camera throughput probe chooses the analysis
-> resolution, heatmap days open a day detail dialog, and the widget has responsive square-cell
-> layouts. Throughout this document, **"last 15 weeks"** means the 15-column heatmap window
-> (105 days including the remaining days of the current week). See
-> [`CHANGELOG.md`](CHANGELOG.md) for the change list.
+> effects with a Settings toggle (plus a rising preview pattern when enabled), and a first-launch
+> camera throughput probe chooses the analysis resolution. The in-app heatmap is named `your
+> progress`, scrolls horizontally to show history beyond the initial 15 columns (105 days) with
+> short month labels, and opens day details in a bottom drawer. Counting guide and finish-session
+> confirmation are bottom drawers too. The minimal widget shows only the watts wordmark, a big
+> rep number and the responsive square-cell progress grid. See [`CHANGELOG.md`](CHANGELOG.md) for
+> the change list.
 
 ---
 
@@ -110,7 +112,7 @@ Bundle open-source fonts as static TTFs (no runtime download):
 | `statValue` | Plus Jakarta Sans Bold | 28 sp / 1.0 | −0.8 sp | Week / month / all-time numbers |
 | `body` | Plus Jakarta Sans Medium | 16 sp / 1.45 | 0 | Supporting copy |
 | `bodyStrong` | Plus Jakarta Sans SemiBold | 16 sp / 1.45 | 0 | Emphasised phrases inside body copy |
-| `label` | JetBrains Mono Medium | 11 sp / 1.2 | +1.3 sp, uppercase | `SET 01`, `WORKOUT COMPLETE`, section headers |
+| `label` | JetBrains Mono Medium | 11 sp / 1.2 | +1.3 sp, uppercase | `SET 01`, `REST`, section headers |
 | `button` | Plus Jakarta Sans Bold | 17 sp / 1.0 | −0.2 sp | Pill buttons |
 | `caption` | JetBrains Mono Medium | 10 sp / 1.3 | +0.8 sp | Timer chips, tiny metadata |
 
@@ -151,7 +153,7 @@ and heatmap day totals all use `RollingNumber` as well.
   custom buttons; rows use the platform ripple.
 - Counts: every visible count uses `RollingNumber` (Today, week/month/all-time, streak, global total,
   live set count, timers, average per rep, sets, best set, rest countdowns, Summary and detail
-  heroes, heatmap stats, Heatmap day dialog totals, last-7-days total, history rows and duration
+  heroes, progress stats, Heatmap day drawer totals, last-7-days total, history rows and duration
   chips). It counts through intermediate whole numbers on a 3D drum with vertical foreshortening,
   seam shadows, edge fade and velocity-driven blur/tilt over 300-680 ms per call; a mid-flight value
   change continues from the current displayed point without resetting. Rest progress updates with
@@ -159,9 +161,11 @@ and heatmap day totals all use `RollingNumber` as well.
 - Rep counted: the live number rolls to the new value and springs with a subtle scale pop, the depth
   meter fills, and a direct platform vibrator tick fires (unless haptics are disabled).
 - Toggles and theme: segmented controls slide their ink pill between options on an interruptible
-  spring with velocity-driven horizontal blur; switches spring their thumb with a subtle velocity
+  spring with velocity-driven horizontal blur applied in a graphicsLayer render effect; switches
+  spring their 24 dp thumb across a 20 dp travel (4 dp inset on both sides) with a subtle velocity
   blur and animate track/border colours, with no centre dot; changing the theme crossfades the
-  entire Material palette over 300 ms.
+  entire Material palette over 300 ms. Turning on haptics in Settings plays a rising multi-pulse
+  vibrator preview.
 - Hold actions: holding `finish set` or modal `finish` runs for 1.5 seconds. Instead of a straight
   left-to-right wipe, a soft radial volt bloom expands from the centre with two wobbling trailing
   lobes, a glossy top highlight and a slight pill compression; releasing early drains smoothly and
@@ -176,12 +180,16 @@ and heatmap day totals all use `RollingNumber` as well.
 
 ### 2.6 Original artwork
 
-1. **Push-up heatmap:** 15-column (105-day) contribution grid of rounded squares with five
-   intensity levels (recessed empty surface through four volt opacities), a thin ink ring on today,
-   and milestone emojis pinned to the top-right corner of their day cell and rotated like stickers.
-   The first tracking day carries a rotated `🐣`; future achievements can add more
-   `HeatmapBadge(date, emoji, rotationDegrees, label)` entries without changing the grid. Cells are
-   tappable and open the day-detail dialog. Used on Home, History and the AppWidget.
+1. **Your progress heatmap:** contribution grid of rounded squares with at least the latest 15
+   columns (105 days), extending further back whenever older history exists and scrolling
+   horizontally with the newest days in view. Short uppercase month labels (`SEP`, `OCT`, ...)
+   sit along the top at month boundaries plus the oldest visible column. Five intensity levels
+   (recessed empty surface through four volt opacities), a thin ink ring on today, and milestone
+   emojis pinned to the top-right corner of their day cell and rotated like stickers. The first
+   tracking day carries a rotated `🐣`; future achievements can add more
+   `HeatmapBadge(date, emoji, rotationDegrees, label)` entries without changing the grid. Cells
+   are tappable and open the day-detail bottom drawer. Used on Home, History and the AppWidget
+   (widget shows a responsive recent-week window).
 2. **Face-distance illustration (onboarding + counting guide):** a side-view pose diagram drawn
    for the project and stored as transparent PNGs (`res/drawable-nodpi/counting_guide_light.png`
    and `counting_guide_dark.png`). A grey outline shows the raised high-plank position; a solid ink
@@ -198,11 +206,12 @@ and heatmap day totals all use `RollingNumber` as well.
    only while camera tracking is active (not while preparing, resting, paused or in manual mode,
    where `TAP +1 FOR EVERY REP` appears instead).
 5. **Empty history:** a large minimalist `0` over empty space with no line motif or mascots.
-6. **Widget:** a rounded ink AppWidget card with a soft corner glow drawing today's reps, streak,
-   active days and a responsive recent-week heatmap grid with square cells and the rotated
-   first-day chick emoji. Compact 2x2 uses 8 recent weeks; wide 4x2 places the hero beside up to 15
-   weeks; stacked 4x3 places the grid below up to 15 weeks. No `15 WEEKS` caption and no indicator
-   dots; larger grids show a visible-window caption (`START TODAY` or `N ACTIVE DAYS`).
+6. **Widget:** a minimal rounded ink AppWidget card with a soft corner glow showing only the
+   `watts` wordmark with its volt arrow badge, one big push-up number and a responsive recent-week
+   heatmap grid with square cells and the rotated first-day chick emoji. Compact 2x2 uses 8 recent
+   weeks; wide 4x2 puts the wordmark and number beside the grid; stacked 4x3 places the grid below
+   them. There is no `TODAY` label, no streak, no active-days caption, no indicator dot and no
+   `15 WEEKS` text. The preview drawable is rendered from the real widget renderer.
 
 ---
 
@@ -210,9 +219,11 @@ and heatmap day totals all use `RollingNumber` as well.
 
 Navigation is a small in-app stack managed by `MainViewModel` (no nav library needed) rendered with
 `AnimatedContent`: Onboarding → Home, with Home → Workout → Summary, Home → History → History
-detail, Home → Settings. System Back inside a `WattsDialog` dismisses the dialog first; on pages
-with a back button it pops the stack; on Home it backgrounds the app. On the active workout, system
-Back and the top-left `stop` pill both open the finish-session confirmation modal instead of ending
+detail, Home → Settings. Predictive back is enabled in the manifest
+(`android:enableOnBackInvokedCallback="true"`) so the system back gesture works with the app's
+`BackHandler` stack. System Back inside a drawer/dialog dismisses it first; on pages with a back
+button it pops the stack; on Home it backgrounds the app. On the active workout, system Back and
+the top-left `stop` pill both open the finish-session confirmation bottom drawer instead of ending
 the session: its `finish` action is a 1.5 second hold (save with any reps → Summary, zero reps → Home)
 and `keep going` dismisses it. Onboarding pages 2-3 handle Back internally to return to the
 previous page.
@@ -274,21 +285,24 @@ padding and status-bar inset; that panel ends above the black lower field.
    - Inset strip (`surfaceAlt`, 22 dp radius, inset 10 dp from the card edges, 18 × 16 dp padding):
      three equal columns: value 28 sp Bold over a 13 sp `inkMuted` label `this week`, `this month`,
      `all time`. Values of 10,000+ use compact notation.
-3. **Push-up heatmap card** (`surface`, 30 dp radius, 20 dp padding):
-   - Header row: `push-up heatmap` (23 sp Bold) left; flame glyph + rolling streak number right.
-   - `PushupHeatmapGrid` fills full width at 108 dp height: 15 week columns (oldest left, current
-     week right), 7 rows from the chosen week start, five intensity levels (surfaceAlt then four
-     volt opacities), thin ink ring on today, and rotated hatching-chick emoji overlapping the
-     first tracking day's corner. Every non-future cell is tappable; choosing a day opens
-     `HeatmapDayDetailDialog` with that day's total reps, achievement badges, workout logs, sets,
-     duration and start time. Tapping future cells does nothing.
-   - Footer row: `last N weeks` left (15 for the default 105-day window) and `N active days · N reps`
-     right in mono caption.
-4. **Global counter (unboxed on the black lower field):** header row `global push-ups` in off-white
-   left and mono `TODAY +12,480` right when a snapshot exists. Below it, the big rolling grouped
-   total (`9,727,929`) in off-white, sized 58 sp down to 32 sp by digit count; `···` when no
-   snapshot is known. There is no card, globe button, connection status, status dot or last-seen
-   text. Offline/connecting states keep showing the cached or live number without extra chrome.
+3. **Your progress card** (`surface`, 30 dp radius, 20 dp padding):
+   - Header row: `your progress` (23 sp Bold) left; flame glyph + rolling streak number right.
+   - `PushupHeatmapGrid` fills full width at 132 dp height: short month labels along the top, then
+     at least the latest 15 week columns (oldest left, current week right), 7 rows from the chosen
+     week start, five intensity levels (surfaceAlt then four volt opacities), thin ink ring on
+     today, and rotated hatching-chick emoji overlapping the first tracking day's corner. When
+     older history exists the grid extends further back and scrolls horizontally, opening at the
+     newest (rightmost) days. Every non-future cell is tappable; choosing a day opens
+     `HeatmapDayDetailDialog` as a bottom drawer with that day's total reps, achievement badges,
+     workout logs, sets, duration and start time. Tapping future cells does nothing.
+   - Footer row (right aligned): `N active days · N reps` in mono caption. There is no `last 15
+     weeks` label.
+4. **Global counter (unboxed on the black lower field):** a 24 dp gap separates the rounded paper
+   panel from this section. Header row `global push-ups` in off-white left and mono `TODAY +12,480`
+   right when a snapshot exists. Below it, the big rolling grouped total (`9,727,929`) in off-white,
+   sized 58 sp down to 32 sp by digit count; `···` when no snapshot is known. There is no card,
+   globe button, connection status, status dot or last-seen text. Offline/connecting states keep
+   showing the cached or live number without extra chrome.
 5. **Fixed action bar:** black background matching the lower field, navigation-bar inset, 20 dp side
    padding and 12 dp vertical padding. 12 dp gap: primary pill `start workout` fills remaining
    width, 58 dp tall, neon `volt` background with `ink` label and no play icon; beside it a 58 dp
@@ -310,7 +324,7 @@ returning from a workout or changing settings.
   position.`, with a `start now` pill to skip straight to counting. The tracker stays disabled,
   manual rep controls are hidden, and the camera analyzer stays idle until the countdown ends or
   is skipped.
-- **Top bar:** 46 dp glass pill `stop` with visible label (opens the finish confirmation modal);
+- **Top bar:** 46 dp glass pill `stop` with visible label (opens the finish confirmation drawer);
   centre column: rolling mono `SET 01` and a tracking status line as **plain text** (no pill, no
   background, no indicator dot); right 46 dp glass circle camera toggle (on/off) in the full
   edition. The lite edition hides the camera toggle but keeps the same side slot width so the
@@ -345,13 +359,14 @@ returning from a workout or changing settings.
     nothing. While holding, the vibrator emits pulses that grow in intensity and duration, ending
     with a firm double pulse on completion and cancelling on early release (all gated by the
     haptics setting). Pause/resume and skip-rest controls emit softer control ticks.
-  - Top-left `stop` pill opens the finish confirmation modal (see below); it never ends a session
+  - Top-left `stop` pill opens the finish confirmation drawer (see below); it never ends a session
     on tap.
-- **Finish confirmation modal:** a dark `WattsDialog` titled `finish this session?` with body copy
-  summarising logged reps, `keep going` to dismiss and return to the session, and a `finish` pill
-  that uses the same 1.5 second fluid hold. System Back, the top-left `stop` pill and
-  `finish workout` from the rest sheet all open this modal. Its `finish` hold uses the same rising
-  haptic pulse sequence.
+- **Finish confirmation drawer:** a dark bottom drawer (rounded top corners, drag handle, no
+  `FINISH SESSION` eyebrow) titled `finish this session?` (or `leave without a workout?` when zero
+  reps) with body copy summarising logged reps, `keep going` to dismiss and return to the session,
+  and a `finish` pill that uses the same 1.5 second fluid hold. System Back, the top-left `stop`
+  pill and `finish workout` from the rest sheet all open this drawer. Its `finish` hold uses the
+  same rising haptic pulse sequence.
 - **Camera off / denied:** on first entry, if permission is not granted, the system camera
   permission dialog is launched once. If denied or unavailable, the screen stays fully usable with
   manual `+1`; a plain-text line under the top bar (no pill, border or dot) reads
@@ -362,10 +377,11 @@ returning from a workout or changing settings.
   resets to 0, set number increments and a 30 s rest begins. A bottom sheet (same dock footprint,
   expanded) shows: mono volt `REST`, rolling title `set 1 logged.` with a check + rolling `14 reps`
   summary chip, large rolling countdown rounded up (`0:29` while 28.4 s remain), rolling `next set
-  in` / `rest 0:01` labels, a full-width volt progress bar, a glass `+30s` pill and a white
-  `skip rest` pill, and a centred `finish workout` text button. Countdown reaching 0 automatically starts the next set. Active
+  in` / `rest 0:01` labels, a full-width volt progress bar whose width animates smoothly between
+  the 200 ms timer ticks, a glass `+30s` pill and a white `skip rest` pill, and a centred `finish
+  workout` text button. Countdown reaching 0 automatically starts the next set. Active
   timer pauses during rest; rest time accumulates separately (the sheet's small `rest m:ss` label
-  shows accumulated rest so far). `finish workout` opens the finish confirmation modal; confirming
+  shows accumulated rest so far). `finish workout` opens the finish confirmation drawer; confirming
   with the hold moves to Summary.
 
 ### 3.4 Workout summary
@@ -373,12 +389,12 @@ returning from a workout or changing settings.
 `paper` background with a soft volt radial glow top-right, no line artwork. Scrollable column,
 20 dp sides.
 
-- Top row: mono label `WORKOUT COMPLETE` + date (`FRI, DEC 18 · 4:17 PM`), right 46 dp circular `X`
-  (`back home`) that returns Home.
+- Top row: date (`FRI, DEC 18 · 4:17 PM`) left, right 46 dp circular `X` (`back home`) that
+  returns Home. There is no `WORKOUT COMPLETE` label.
 - Hero: rolling total count (124 sp for 2 digits, shrinking with digit count, using the shared
   odometer) + `push-ups` label, with a 9 dp-gap `PERSONAL BEST` pill (volt, bolt glyph) when total
   reps are strictly greater than every earlier workout: the first saved workout is always a
-  personal best. Otherwise a subtle `surfaceAlt` `SET LOGGED` pill.
+  personal best. There is no `SET LOGGED` pill; non-best workouts simply show the hero.
 - **Stats card** (`surface`, 30 dp radius): 2 × 2 grid divided by hairlines: `ACTIVE TIME`
   (`1:32`), `AVG / REP` (`0.72s`), `SETS` (`3`), `BEST SET` (`12`). Each cell has a mono uppercase
   label over a rolling 26 sp Bold value so time, average, sets and best set animate like the hero
@@ -396,7 +412,7 @@ returning from a workout or changing settings.
 
 - Header: 46 dp back circle, mono label `EVERY SET COUNTS`, title `your history` (44 sp Black);
   a mono `${workouts.size} SAVED` count sits at the top-right when history is non-empty. Below the
-  header, a sliding `SegmentedControl` switches between `list` and `heatmap`.
+  header, a sliding `SegmentedControl` switches between `list` and `progress`.
 - **Empty state:** a big minimalist `0` (112 sp Black) over paper with no line artwork, title
   `no workouts yet.`, body *"your first set is one tap away."*, neon `start a set` pill (224 dp
   wide, no play icon).
@@ -411,24 +427,28 @@ returning from a workout or changing settings.
     18 dp padding, 10 dp gap): rolling hero number (30 sp Black) + `push-ups` + meta
     `3 sets · 1:32`, right an `ink` pill with a rolling short duration (`1m 32s` in mono 11 sp
     `onInk`) and chevron. Row click → History detail. Ripple/clipped press feedback.
-- **Heatmap mode:** a `surface` card (30 dp radius, 20 dp padding) titled `push-up heatmap` with
-  flame + rolling current streak at the right. A 150 dp `PushupHeatmapGrid` shows the last 15
-  columns (105 days) using the chosen Sunday/Monday week start; days before the tracking start date
-  stay empty and non-active. Active days rise through four volt levels, today has a thin ink ring,
-  and the first tracking day carries a rotated `🐣` badge overlapping its top-right corner. Every
-  non-future cell is clickable (with accessibility actions and per-day descriptions) and opens
-  `HeatmapDayDetailDialog`: date title, weekday/today/started-tracking subtitle, rolling total
-  reps, achievement badge rows (rotated emoji + label), and workout log cards with reps, sets,
-  active duration and start time; empty days show a quiet empty state. The dialog has a `done`
-  action and dismisses on back/outside tap. Below the grid: rolling `reps`, `active days` and
-  `best day` stats, then `🐣 started <date>` and `last 15 weeks` captions. The badge model is a
-  list of `(date, emoji, rotationDegrees, label)` entries so future milestone emojis can be added
-  without changing the grid.
+- **Progress mode:** a `surface` card (30 dp radius, 20 dp padding) titled `your progress` with
+  flame + rolling current streak at the right. A 172 dp `PushupHeatmapGrid` shows short month
+  labels plus at least the latest 15 columns (105 days) using the chosen Sunday/Monday week start;
+  older history extends the grid further back and makes it horizontally scrollable, starting at
+  the newest days. Days before the tracking start date stay empty and non-active. Active days rise
+  through four volt levels, today has a thin ink ring, and the first tracking day carries a rotated
+  `🐣` badge overlapping its top-right corner. Every non-future cell is clickable (with
+  accessibility actions and per-day descriptions) and opens `HeatmapDayDetailDialog` as a bottom
+  drawer: date title, weekday/today/started-tracking subtitle, rolling total reps, achievement
+  badge rows (rotated emoji + label), and workout log cards with reps, sets, active duration and
+  start time; empty days show a quiet empty state. The drawer has a `done` action and dismisses on
+  back/scrim tap. Below the grid: rolling `reps`, `active days` and `best day` stats, then `🐣
+  started <date>`. There is no `last 15 weeks` label. The badge model is a list of `(date, emoji,
+  rotationDegrees, label)` entries so future milestone emojis can be added without changing the
+  grid.
 - Back returns Home; system Back pops to Home.
 
-The 15-week window is defined as 15 columns of 7 days = 105 days, anchored on the week containing
-today (including future days at the end of the current week). Counts pre-tracking days and future
-days as empty, and the UI always labels it `last N weeks` (normally `last 15 weeks`).
+The default view is 15 columns of 7 days = 105 days anchored on the week containing today
+(including future days at the end of the current week), extended backwards to the earliest tracked
+day or workout (capped at 520 weeks) whenever older history exists. Pre-tracking and future days
+count as empty. The UI no longer labels the window "last 15 weeks"; short month labels anchor the
+horizontal axis instead.
 
 ### 3.6 History detail
 
@@ -446,25 +466,32 @@ fading out).
 ### 3.7 Settings
 
 Black root background with a paper panel (`colors.paper`, 32 dp rounded bottom corners) over a
-black lower field. The panel scrolls with 20 dp side padding and status-bar inset. Header: 44 dp
-back circle, title `settings`, subtitle `make the count fit your day.` (the old mono `MAKE IT
-YOURS` heading is gone). Section labels are lowercase Plus Jakarta Sans Bold 14.5 sp headings
-(`inkMuted`) above `surface` cards (28 dp radius) with internal dividers. Rows are 62 dp minimum
-height with title 17 sp SemiBold and secondary text 13.5-14 sp `inkMuted`.
+black lower field. The whole page scrolls as a column: header and main settings cards live in the
+paper panel; the black lower field revealed below it holds the dark About section, credits and a
+collapsible Advanced section at the absolute bottom. Header: 44 dp back circle, title `settings`,
+subtitle `make the count fit your day.` (the old mono `MAKE IT YOURS` heading is gone). Section
+labels are lowercase Plus Jakarta Sans Bold 14.5 sp headings (`inkMuted`) above `surface` cards
+(28 dp radius) with internal dividers or dark `WorkoutDock` cards with `WorkoutGlassBorder`
+hairline borders. Rows are 62 dp minimum height with title 17 sp SemiBold and secondary text
+13.5-14 sp `inkMuted`.
+
+Paper panel sections, in order:
 
 1. **look & feel**: inset `surfaceAlt` segmented control `auto / light / dark`. Theme applies
    immediately and persists, crossfading the palette over 300 ms. Below, `week starts on` with
-   subtitle `the first day of your week on home, history and the heatmap.` and a sliding segmented
-   control `sunday / monday`; updates both heatmaps and weekday order together and persists.
+   subtitle `the first day of your week on home, history and your progress.` and a sliding segmented
+   control `sunday / monday`; updates both progress views and weekday order together and persists.
 2. **how it counts**: full edition: `sensitivity` with subtitle `how far you dip before a rep
    counts.` and segmented `relaxed / balanced / strict`; divider; `counting guide` (`camera setup,
-   privacy and tips`, chevron) opens the guide dialog: face-distance illustration, numbered tips
-   and the privacy note *"frames are analysed live on-device by ML Kit and are never saved or
-   uploaded."* Lite edition: a single card reading `manual counting` / *"tap +1 after every rep. no
-   camera, no detector, no extra permission needed."* with no sensitivity control or camera guide.
-   Divider; `haptic feedback` switch with subtitle `a soft pulse for every rep and hold`, exposing
-   `haptic feedback` as its accessibility label; off disables rep ticks, control ticks and hold
-   pulses while keeping the controls usable.
+   privacy and tips`, chevron) opens the counting guide as a **bottom drawer**: face-distance
+   illustration, numbered tips, privacy note *"frames are analysed live on-device by ML Kit and
+   are never saved or uploaded."* and a `got it` button. Lite edition: a single card reading
+   `manual counting` / *"tap +1 after every rep. no camera, no detector, no extra permission
+   needed."* with no sensitivity control or camera guide. Divider; `haptic feedback` switch with
+   subtitle `a soft pulse for every rep and hold`, exposing `haptic feedback` as its accessibility
+   label. Off disables rep ticks, control ticks and hold pulses while keeping controls usable.
+   Switching it on plays a happy rising multi-pulse vibrator preview (like the hold-button pulse
+   family) instead of a single flat buzz.
 3. **gentle nudges**: `daily nudge` switch with subtitle `one quiet local notification a day`; when
    on, divider row `time` showing e.g. `7:00 AM` with chevron → custom Material 3 time picker dialog
    in 12/24 h system format. Turning on from Android 13+ first requests `POST_NOTIFICATIONS`; if
@@ -483,25 +510,7 @@ height with title 17 sp SemiBold and secondary text 13.5-14 sp `inkMuted`.
    a random install ID and finish time are sent. never camera frames or personal details."* (lite
    omits "camera frames or"). Both switches expose their row title as accessibility label
    (`daily nudge`, `share my reps`).
-5. **your data**: rows for `export data` (*"save a JSON backup of your workouts and start date."*),
-   `import data` (*"restore a backup and replace local history."*) and destructive `clear local
-   history` (*"delete N saved workout(s), reset stats and start fresh today."* / *"reset your local
-   shared count and start fresh today."* / *"no saved workouts on this phone."* when disabled).
-   - **Export data** opens Android's CreateDocument file picker with a suggested JSON filename;
-     writes a readable `wattsup-backup` schema v1 file containing every workout and the effective
-     tracking start date. Result dialogs read `backup saved with N workout(s). history starts
-     YYYY-MM-DD.` (plus *"history was replaced and history starts ..."* on import/restore).
-   - **Import data** opens OpenDocument, reads at most 8 MB, validates the file strictly, then asks
-     for confirmation because replacing local history cannot be undone. Confirming atomically
-     replaces workouts, clears unsent queue rows, restores the backup's start date (normalised
-     to the earliest workout if needed) and never queues imported workouts for the global counter.
-   - **Clear local history** asks for confirmation: *"this deletes every workout on this phone,
-     resets your stats, returns your local shared-reps count to zero and starts your history fresh
-     today. reps already counted globally stay counted."* It deletes workouts, clears unsent queue
-     entries, sets the local shared-reps counter to 0 and sets the tracking start date to today;
-     settings and opt-in choice stay intact.
-   - Backup result/failure messages open in a dialog with an `ok` action.
-6. **cloud backup**: optional on-device Google authorization and Drive backup. Rows
+5. **cloud backup**: optional on-device Google authorization and Drive backup. Rows
    `back up to google drive` (*"save a JSON backup to your google drive."*, becomes *"saving to
    google drive…"* while busy) and `restore from google drive` (*"replace local history with the
    backup saved in your drive."*, becomes *"restoring from google drive…"*), with a footer note
@@ -511,28 +520,62 @@ height with title 17 sp SemiBold and secondary text 13.5-14 sp `inkMuted`.
    `AuthorizationClient`; no accounts or tokens are stored by the app, and local export/import
    remains the fallback. While busy the rows are disabled with a `working…` trailing hint; setup,
    fingerprints and limits are in [`docs/GOOGLE_DRIVE.md`](docs/GOOGLE_DRIVE.md).
-7. **about**: `version` row (`0.3.1 (4)` full, `0.3.1-lite (4)` lite, read from
-   `BuildConfig.APP_VERSION_LABEL`), `open source` row (`GPL-3.0 · view the code on GitHub`),
-   `privacy` row (`what leaves your phone, in plain words`, chevron → plain-language privacy
-   dialog), `licences` row (`open-source software and fonts`, chevron → dialog listing Plus Jakarta
-   Sans OFL, JetBrains Mono OFL, AndroidX, OkHttp, Kotlin, kotlinx.serialization, and in the full
-   edition ML Kit and CameraX).
 
-Below the rounded paper panel on the black lower field sits the credits reveal: a 21 sp `watts`
-wordmark and `free & open source · made to move.` centered above the navigation-bar inset.
+Black lower field, in order:
+
+6. **about** (dark themed even in light mode): section label in `WorkoutMuted`, then a rounded-28
+   `WorkoutDock` card with a `WorkoutGlassBorder` hairline and `WorkoutText`/`WorkoutMuted` rows:
+   `version` (`0.3.2 (5)` full, `0.3.2-lite (5)` lite, read from `BuildConfig.APP_VERSION_LABEL`),
+   `open source` (`GPL-3.0 · view the code on GitHub`), `privacy` (`what leaves your phone, in plain
+   words`, chevron → plain-language privacy dialog), `licences` (`open-source software and fonts`,
+   chevron → dialog listing Plus Jakarta Sans OFL, JetBrains Mono OFL, AndroidX, OkHttp, Kotlin,
+   kotlinx.serialization, and in the full edition ML Kit and CameraX).
+7. **credits**: centered 21 sp `watts` wordmark and `free & open source · made to move.` above the
+   navigation-bar inset.
+8. **advanced** (collapsible, absolute bottom): a dark card whose top row is `advanced` with
+   subtitle `your data, exports and local reset` and a rotating chevron; tapping expands and
+   collapses the dark `your data` rows:
+   - `export data` (*"save a JSON backup of your workouts and start date."*) opens Android's
+     CreateDocument file picker with a suggested JSON filename; writes a readable `wattsup-backup`
+     schema v1 file containing every workout and the effective tracking start date. Result dialogs
+     read `backup saved with N workout(s). history starts YYYY-MM-DD.` (plus *"history was replaced
+     and history starts ..."* on import/restore).
+   - `import data` (*"restore a backup and replace local history."*) opens OpenDocument, reads at
+     most 8 MB, validates the file strictly, then asks for confirmation because replacing local
+     history cannot be undone. Confirming atomically replaces workouts, clears unsent queue rows,
+     restores the backup's start date (normalised to the earliest workout if needed) and never
+     queues imported workouts for the global counter.
+   - `clear local history` (danger colour, disabled when there is nothing to clear; subtitle
+     *"delete N saved workout(s), reset stats and start fresh today."* / *"reset your local shared
+     count and start fresh today."* / *"no saved workouts on this phone."*) asks for confirmation:
+     *"this deletes every workout on this phone, resets your stats, returns your local shared-reps
+     count to zero and starts your history fresh today. reps already counted globally stay
+     counted."* It deletes workouts, clears unsent queue entries, resets the local shared-reps
+     counter to 0 and sets the tracking start date to today; settings and opt-in choice stay
+     intact.
+   - Backup result/failure messages open in a dialog with an `ok` action.
 
 `SegmentedControl` animates its ink pill with an interruptible spring and velocity-driven
-horizontal blur, crisp at rest. `WattsSwitch` is a 50 × 30 dp track with an animated thumb (on =
-`ink` track with `onInk` thumb; off = `surfaceAlt` track with `inkFaint` thumb), spring-animated
-thumb with subtle velocity blur and no centre dot or indicator dot.
+horizontal blur applied in a `graphicsLayer` render effect (sampled on every animated frame),
+crisp at rest. `WattsSwitch` is a 52 × 32 dp track with a 24 dp thumb, 4 dp inset on both sides
+(travel 20 dp so on/off padding is identical), spring animation with subtle velocity blur and no
+centre dot or indicator dot.
 
 ### 3.8 Dialogs & system UI
 
 Custom `WattsDialog`: full-width with 24 dp screen margins, 32 dp radius `surface`, 24 dp padding,
 title 24 sp Bold, body 15 sp `inkMuted`, two pill actions (primary `ink` fill, secondary ghost).
+Used for privacy, licences, server, time picker, backup result and destructive confirmations.
+
+Custom `WattsBottomSheet`: Material 3 modal bottom drawer with 32 dp top corners, scrim, drag
+handle and navigation-bar padding. Used by the heatmap day detail, the counting guide and the
+finish-session confirmation (dark `WorkoutDock` surface). `stop` never ends a session on tap; its
+drawer has no `FINISH SESSION` text. Predictive back is enabled through
+`android:enableOnBackInvokedCallback="true"`.
+
 Status bar and navigation bar are transparent. Status icons follow the active theme except on the
 dark workout surface; Home and Settings keep light navigation-bar icons in both themes because
-their lower field is black. System back dismisses the top-most dialog/sheet.
+their lower field is black. System back dismisses the top-most drawer/dialog first.
 
 ---
 
@@ -651,7 +694,7 @@ clamped to 0..1. While DOWN the meter stays mostly filled until the rep returns 
   30 s rest (`restRemainingMs`). Releasing early cancels without logging the set. `+30s` adds 30 s.
 - When rest reaches 0 or `skip rest` is tapped, rest ends, rest time accumulates into `restMs`, the
   tracker resets to Calibrating and active time resumes.
-- Ending the workout goes through the finish confirmation modal (from the `stop` pill, system Back
+- Ending the workout goes through the finish confirmation drawer (from the `stop` pill, system Back
   or the rest sheet's `finish workout`). Its `finish` action only fires after the 1.5 second hold;
   `keep going`
   closes the modal and preserves the session. Ending includes `currentReps` as the final set when
@@ -848,7 +891,8 @@ opt-in off waits for any in-flight request to finish and then clears every remai
 - Jetpack Compose (BOM 2024.12.01), Material 3 as a primitives layer only (custom components and
   theme), Compose Animation, Material Icons Extended (icons only), Activity Compose, Lifecycle
   runtime/viewmodel compose.
-- Single Activity (`MainActivity`), edge-to-edge, portrait.
+- Single Activity (`MainActivity`), edge-to-edge, portrait. Predictive back is enabled with
+  `android:enableOnBackInvokedCallback="true"` on `<application>`.
 - Manual DI via `WattsApplication.container` (`AppContainer`): Room database, DAOs, repositories,
   OkHttp clients, `GlobalRepository`, `ReminderScheduler`, `RepTracker` factory, plus the one-shot
   `CameraPerformanceProbe.ensureMeasured` startup benchmark.
@@ -902,7 +946,9 @@ opt-in off waits for any in-flight request to finish and then clears every remai
   compact/wide/stacked layouts (recent-week windows via `WidgetHeatmap.kt`), resolves launcher
   bounds per orientation and on Android 12+ maps exact `SizeF` options to matching `RemoteViews`.
   `MainViewModel` calls `requestRefresh` after workout save, delete, clear, import and Drive
-  restore. The widget uses no additional permissions.
+  restore. The launcher preview drawable is a PNG rendered by the same widget renderer
+  (`res/drawable-nodpi/widget_pushup_heatmap_preview.png`). The widget uses no additional
+  permissions.
 - Reminders: `AlarmManager.setInexactRepeating` daily + `ReminderReceiver` + `BootReceiver`;
   notification channel `daily_nudge`; runtime `POST_NOTIFICATIONS` on API 33+.
 - Sharing: Android Sharesheet via `Intent.ACTION_SEND` plain text (no image generation required).
@@ -935,8 +981,9 @@ domain/
   BackupCodec.kt           backup schema v1 encode/decode, strict validation, friendly error messages
   RepCounter.kt            pure face-scale state machine (calibration, sensitivity, robustness)
   ApkArchitecture.kt       reads APK lib/<abi> entries and checks compatibility with device ABIs
-  Heatmap.kt               HeatmapCalculator, PushupHeatmap/Week/Day, HeatmapBadge milestone model
-                           (with label) and per-day workout/badge filters
+  Heatmap.kt               HeatmapCalculator (fixed window or scrollable-history expansion),
+                           PushupHeatmap/Week/Day, HeatmapBadge milestone model (with label) and
+                           per-day workout/badge filters
 widget/
   PushupHeatmapWidgetProvider.kt  AppWidget provider, Room query, RemoteViews/SizeF map, refresh
   PushupHeatmapRenderer.kt        canvas bitmap renderer for wide/stacked/compact square-cell layouts
@@ -949,13 +996,15 @@ ui/
   components/
     Artwork.kt             FaceDistanceArt (light/dark PNGs), ManualCountArt, GlobeLockArt,
                            GlobeGlyph, RadialGlow (dithered native gradient), FakeCameraPreview
-res/drawable-nodpi/        counting_guide_light.png, counting_guide_dark.png (transparent guide art)
+res/drawable-nodpi/        counting_guide_light.png, counting_guide_dark.png (transparent guide art),
+                           widget_pushup_heatmap_preview.png (real renderer capture)
     Components.kt          Wordmark, PillButton, GhostTextButton, CircleIconButton,
                            SegmentedControl (spring + velocity blur), WattsSwitch (spring + blur,
-                           no thumb dot), WattsCard, SettingRow, WattsDialog, StatCell, MicroLabel
-    PushupHeatmap.kt       shared 15-column (105-day) tappable heatmap grid with intensity levels,
-                           today ring, emojis and per-day accessibility nodes
-    HeatmapDayDialog.kt    day detail dialog (logs, sets, duration, achievements, empty state)
+                           no thumb dot, equal 4 dp inset), WattsCard, SettingRow, WattsDialog,
+                           WattsBottomSheet (bottom drawers), StatCell, MicroLabel
+    PushupHeatmap.kt       shared tappable scrollable progress grid with short month labels,
+                           intensity levels, today ring, emojis and per-day accessibility nodes
+    HeatmapDayDialog.kt    day detail bottom drawer (logs, sets, duration, achievements, empty state)
     RollingNumber.kt       whole-number 3D drum counter with vertical slide, shading and velocity blur
   screens/                 OnboardingScreen, HomeScreen, WorkoutScreen (RestSheet),
                            SummaryScreen, HistoryScreen, HistoryDetailScreen, WorkoutDetailParts,
@@ -965,7 +1014,8 @@ full/java/...              CameraPreview.kt (CameraX + ML Kit), WorkoutRoute.kt 
                            host)
 lite/java/...              WorkoutRoute.kt (manual-only host, no camera permission)
 util/Formatters.kt         number/date/duration/clock/share formatting helpers
-util/AppHaptics.kt         platform Vibrator/VibratorManager rep ticks, control ticks, hold pulses
+util/AppHaptics.kt         platform Vibrator/VibratorManager rep ticks, control ticks, hold pulses,
+                           and the rising multi-pulse preview when haptics are enabled
 ```
 
 ### 6.4 Stats & streak rules (`DashboardCalculator`)
@@ -985,13 +1035,15 @@ util/AppHaptics.kt         platform Vibrator/VibratorManager rep ticks, control 
 - `personalBest(workout, all): Boolean`: true when workout total reps is strictly greater than the
   max total of all previous workouts (started earlier) or workout is the first. Reused in Summary
   and detail.
-- `HeatmapCalculator.compute`: builds a rolling 15-column (105-day) grid anchored on the current
-  week, honoring the selected week start and tracking start date. Fixed daily reps thresholds map
-  to levels 0..4 (0, 1-9, 10-19, 20-34, 35+). It returns total reps, active days, best day, current
-  streak, first day and a badge list; the first day emits the rotated `🐣` badge with
-  `label = "day one"`. Days before tracking or after today stay empty, while future days remain
-  faint placeholders. `workoutsForDay` and `badgesForDay` filter logs/achievements for the day
-  dialog.
+- `HeatmapCalculator.compute`: builds a rolling grid anchored on the current week (default 15
+  columns = 105 days), honoring the selected week start and tracking start date. With
+  `scrollableHistory = true` (Home, History, WattsApp) it extends backwards to cover the earliest
+  tracked day or workout, capped at 520 weeks; widgets keep the fixed 15-week window and show a
+  recent subset via `WidgetHeatmap.recentWeeks`. Fixed daily reps thresholds map to levels 0..4
+  (0, 1-9, 10-19, 20-34, 35+). It returns total reps, active days, best day, current streak, first
+  day and a badge list; the first day emits the rotated `🐣` badge with `label = "day one"`. Days
+  before tracking or after today stay empty, while future days remain faint placeholders.
+  `workoutsForDay` and `badgesForDay` filter logs/achievements for the day drawer.
 - `computeMonthCalendar`: returns a month grid for the requested month clamped to the tracking
   window (`trackingSince` to today). Each cell is `null` for leading/trailing grid padding or a
   `CalendarDay(date, dayOfMonth, reps, isToday, isActive, isFuture, isStartDate, isBeforeTracking)`.
@@ -1013,7 +1065,7 @@ active ──repCounted()/addManualRep()──▶ active(current+1, total+1, rep
 active ──pause()──▶ paused(pauseStartedAt)      ──resume()──▶ active (tracker reset → calibrating)
 active ──hold finish set 1.5s [current>0, not paused]──▶ resting(setDone, restRemaining=30_000, current=0, set+1)
 resting ──tick()/skipRest()/restRemaining==0──▶ active(set new, tracker reset)
-active|resting ──requestFinish() [stop, system Back, rest finish]──▶ finish confirmation modal
+active|resting ──requestFinish() [stop, system Back, rest finish]──▶ finish confirmation drawer
 modal ──keep going──▶ previous active|resting state (session preserved)
 modal ──hold finish 1.5s──▶ if total>0: save Workout → Summary : pop Home
 ```
@@ -1050,12 +1102,12 @@ CORS/OPTIONS, health and static dashboard.
 
 ### 7.1 Automated tests
 
-The complete full-edition Android JVM suite is **153 tests**: 109 unit/component/renderer tests,
+The complete full-edition Android JVM suite is **155 tests**: 111 unit/component/renderer tests,
 18 Compose screenshot renders, 19 Robolectric screen-flow tests, 1 dedicated Back-navigation test
-and 6 end-to-end integration tests. The lite edition adds 3 manual-only edition tests (156 total
+and 6 end-to-end integration tests. The lite edition adds 3 manual-only edition tests (158 total
 via `testLiteDebugUnitTest`). Server tests add another 16.
 
-- **JVM unit, component and renderer tests (109, JUnit 4 + Robolectric):**
+- **JVM unit, component and renderer tests (111, JUnit 4 + Robolectric):**
   - `RepCounterTest` (17 tests): median calibration ignoring outliers, shortened
     sample+time calibration gate (450 ms / 4 samples), five clean reps with max one count per
     sample, holding down/up without extras, one- and two-frame spike rejection, 60 fps spike
@@ -1071,8 +1123,9 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
   - `WorkoutPolishTest` (4 tests): plain-text active-workout status without `LIVE` or dots,
     rolling stats/rest content descriptions, hold-to-confirm completion and early release, and
     haptics-disabled workout behavior.
-  - `AppHapticsTest` (2 tests): every feedback call is safe with haptics disabled and with the
-    Robolectric vibrator service, including clamped pulse intensities.
+  - `AppHapticsTest` (2 tests): every feedback call, including the varied preview pattern used when
+    haptics are switched on, is safe with haptics disabled and with the Robolectric vibrator
+    service, including clamped pulse intensities.
   - `DashboardCalculatorTest` (15 tests): today/week/month/all-time with Sunday-first and
     Monday-first locales, explicit Sunday/Monday week-start overrides, week strips, 7-day bars,
     history groups and labels, calendar month and year rollovers, streak anchoring (today,
@@ -1096,22 +1149,26 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
   - `ApkArchitectureTest` (5 tests): unified APK is compatible with Arm and x86 devices, single-ABI
     APKs reject devices with other architectures, APKs without native libraries pass everywhere,
     unreadable/non-zip sources fail open and an empty device ABI list fails open.
-  - `HeatmapCalculatorTest` (8 tests): fixed rep thresholds, Sunday and Monday week grids, today and
+  - `HeatmapCalculatorTest` (9 tests): fixed rep thresholds, Sunday and Monday week grids, today and
     future marks, tracking-window clipping, streak anchoring, best day/total reps, day-one badge
     emission with `label = "day one"` and rotation, future tracking clamp, per-day workout sorting
-    and badge filtering.
-  - `HeatmapGridTest` (2 tests): slot hit-testing for taps including edges/gaps, invalid input
-    handling, future handling and per-day date descriptions.
+    and badge filtering, plus scrollable history extending past the 15-column window only when
+    requested while fixed widget/window mode stays at 15.
+  - `HeatmapGridTest` (3 tests): slot hit-testing for taps including edges/gaps, invalid input
+    handling, future handling and per-day date descriptions, plus short uppercase month labels
+    at month boundaries.
   - `RollingNumberTest` (5 tests): final formatted accessibility semantics/custom description,
     mid-flight retarget settling, velocity blur caps, perspective/fade helper math and depth/tilt
     direction helpers.
   - `WidgetGeometryTest` (8 tests): orientation-aware option bounds, compact/wide/stacked mode
     breakpoints (2x2, 4x2, 4x3), size sanitising, square-cell grid fitting, responsive week-count
     selection including near-tie fallback, recent-week totals recomputation and badge filtering.
-  - `WidgetRendererTest` (4 tests): renders the real widget bitmap at 4x2, 4x3, 2x2 and 3x3 sizes,
-    checks opaque card pixels and transparent rounded corners, and writes review captures to
-    `app/build/outputs/roborazzi/` (`widget-wide-4x2.png`, `widget-stacked-4x3.png`,
-    `widget-compact-2x2.png`, `widget-square-3x3.png`).
+  - `WidgetRendererTest` (4 tests): renders the minimal wordmark + big count + heatmap-grid widget
+    bitmap at 4x2, 4x3, 2x2 and 3x3 sizes, checks opaque card pixels and transparent rounded
+    corners, and writes review captures to `app/build/outputs/roborazzi/` (`widget-wide-4x2.png`,
+    `widget-stacked-4x3.png`, `widget-compact-2x2.png`, `widget-square-3x3.png`). The wide capture
+    is also bundled as `res/drawable-nodpi/widget_pushup_heatmap_preview.png` for the launcher
+    widget picker.
 - **Robolectric + Roborazzi screenshot tests (`ScreenshotTest`, 18 screenshots):** real Compose
   rendering through Robolectric 4.18.1 native graphics at 412 dp widths xhdpi, SDK 35, with fixed
   sample data (UTC, `en-US`): Onboarding welcome / counting with the redesigned guide artwork /
@@ -1125,27 +1182,29 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
   `22-widget-stacked.png` are direct widget renderer captures and the server dashboard is
   captured separately in headless Chromium (`16-server-dashboard.png`).
 - **Robolectric UI flow tests (`FlowTest`, 19 tests):** onboarding gating and both opt-in
-  outcomes; Home live values, unboxed global count, heatmap and primary callbacks; workout
-  zero-rep/disabled, paused, counting and rest-sheet control wiring with plain-text status;
-  prepare countdown and skip; quick tap vs short hold for finishing a set and finish modal
-  keep-going/hold-to-finish; Summary share/done; empty/populated History and heatmap with
-  first-day emoji; tapping a heatmap day opens the day dialog with logs and the day-one
+  outcomes; Home live values, unboxed global count, `your progress` card, heatmap and primary
+  callbacks; workout zero-rep/disabled, paused, counting and rest-sheet control wiring with
+  plain-text status; prepare countdown and skip; quick tap vs short hold for finishing a set and
+  finish drawer keep-going/hold-to-finish; Summary share/done and absent `WORKOUT COMPLETE` /
+  `SET LOGGED` labels; empty/populated History and progress view with first-day emoji and no
+  `last 15 weeks` label; tapping a heatmap day opens the bottom drawer with logs and the day-one
   achievement badge; History detail delete cancel/confirm without the removed top header;
   Settings segments, week-start selection, labeled switches including `haptic feedback`, backup
-  result dialog, guide/privacy/clear dialogs, server URL validation and empty-history disabled
-  clear row; and the `WrongArchitectureScreen` mismatch explanation plus releases link.
+  result dialog, drawer-based counting guide, dark About card, collapsible `advanced` section
+  expanding export/import/clear rows, privacy dialogs, server URL validation and empty-history
+  disabled clear row; and the `WrongArchitectureScreen` mismatch explanation plus releases link.
   `WorkoutBackTest` drives AndroidX back dispatch while a workout is active: system Back opens the
-  finish modal without finishing, quick taps do nothing and only the full hold ends the session.
+  finish drawer without finishing, quick taps do nothing and only the full hold ends the session.
   `GoogleDriveAuthFlowTest` (3 tests) covers consent resolution, cancellation and authorization
   failure.
 - **Lite edition tests (`LiteEditionTest`, 3 tests in `src/testLite`):** manual-only onboarding copy
   and footer, settings with `manual counting` copy and no sensitivity/camera guide plus the
-  `0.3.1-lite (4)` version row, and `WorkoutRoute` reporting camera inactive with no camera controls
+  `0.3.2-lite (5)` version row, and `WorkoutRoute` reporting camera inactive with no camera controls
   while manual `+1` still fires.
 - **End-to-end wiring tests (6 tests):** `AppIntegrationTest` drives the real `WattsApp` +
   `MainViewModel` + `AppContainer` (DataStore, Room, repositories) through onboarding -> keep it
-  local -> get-ready countdown skip -> manual workout -> hold-to-finish set -> rest -> finish modal
-  hold -> Summary -> Home stats -> History -> Settings opt-in toggle; then exports a real backup
+  local -> get-ready countdown skip -> manual workout -> hold-to-finish set -> rest -> finish
+  drawer hold -> Summary -> Home stats -> History -> Settings opt-in toggle; then exports a real backup
   file, imports a backup with an older tracking date, clears history (resetting the start date and
   shared reps) and re-imports, asserting persistence and zero queued rows while opted out.
   `GlobalSyncIntegrationTest` drives the real opt-in pipeline against MockWebServer: an initial 503
@@ -1178,35 +1237,44 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
 - Camera permission granted/denied/permanently denied paths; first-launch benchmark completes
   once and stores a profile; front camera preview shows face clearly; 5 slow push-ups count 5;
   quick jitter adds none; pause, resume, camera toggle, +1 manual.
+- Predictive back gesture on Android 13+ works across Onboarding, Home/History/Settings stacks
+  and dismisses open drawers/dialogs first.
 - Get-ready countdown (3-2-1, auto-start and `start now` skip); 1.5 second hold-to-finish set
   (quick tap ignored, early release drains the fluid bloom and cancels, full hold logs); rising
-  hold vibrations on the finish-set and finish-session buttons; rep tick fires once per counted
-  rep; toggling `haptic feedback` off silences all workout vibration; visible `stop` pill/system
-  Back/rest finish open the modal, `keep going` preserves the session, quick finish tap ignored and
-  the full hold saves.
-- Multi-set flow: hold finish set -> rest countdown -> auto next set; +30 s; skip rest; finish
-  during rest via modal hold; rest timer and stats numbers roll with 3D depth.
+  hold vibrations on the finish-set and finish-session buttons; `stop` and rest finish open a
+  dark bottom drawer with no `FINISH SESSION` text; `keep going` preserves the session; quick
+  finish tap ignored and the full hold saves.
+- Multi-set flow: hold finish set -> rest sheet -> smooth rest progress bar moves continuously
+  between timer ticks -> auto next set; +30 s; skip rest; finish during rest via drawer hold.
 - Kill app mid-workout (no partial workout saved); portrait lock confirmed; background/foreground
   pauses the camera pipeline and resumes into fresh calibration.
 - Global counter updates live in two clients simultaneously; server stop -> cached value remains
   on the black lower field without status or last-seen text; server start -> auto reconnect +
-  queue drain.
-- Theme crossfade, spring-animated segmented controls/switches with motion blur, whole-number count
-  with 3D drum depth and blur readability; week-start Sunday/Monday updates both heatmaps.
+  queue drain. Light theme shows a clear gap between the paper panel and `global push-ups`.
+- Theme crossfade, segmented controls and switches show visible velocity blur during movement and
+  stay crisp at rest, switch thumb has equal 4 dp inset on both sides, whole-number counts roll
+  with 3D drum depth; week-start Sunday/Monday updates both progress views.
 - Home inverse bottom-radius panel, unboxed global count, fixed start/history bar; Settings
-  inverse black credits reveal, no `MAKE IT YOURS`, lowercase section headings, no indicator or
-  switch-thumb dots, working `haptic feedback` toggle.
-- Heatmap: 15-column (105-day) grid labelled "last 15 weeks", active intensity levels, today ring,
-  rotated chick emoji on tracking day one, pre-tracking emptiness, active days/reps/best day stats,
-  tapping days (past/today/before-tracking/future) opens or ignores appropriately, day dialog lists
-  logs, sets, duration, start time and achievement badge with a `done` button.
-- Widget: place the push-up heatmap widget at 2x2, 4x2, 4x3 and 3x3, verify square cells with no
-  stretching, no indicator dot or `15 WEEKS` caption, readable hero/streak/grid/chick, tap to open
-  app, and refresh after workout save/delete/import/clear.
-- Active workout: no `LIVE`, no indicator dots, plain-text status and camera-off nudge; History
+  inverse black lower field contains the dark About card, credits, and the collapsible `advanced`
+  card at the very bottom with export/import/clear history; `MAKE IT YOURS` is gone and no
+  indicator or switch-thumb dots remain.
+- Turning on `haptic feedback` in Settings plays a short happy rising/varied vibration pattern;
+  off silences all workout haptics. Requesting haptics mid-workout works after enabling.
+- Heatmap (`your progress`): starts with the latest 15 columns using the chosen Sunday/Monday
+  week start, extends and scrolls horizontally when older history exists, opens at the newest
+  days, shows short month labels and no `last 15 weeks` text; active intensity levels, today ring,
+  rotated chick emoji on tracking day one, pre-tracking emptiness, active days/reps/best day stats.
+  Tapping past/today/before-tracking days opens the day bottom drawer with logs, sets, duration,
+  start time and achievement badge plus `done`; future days ignore taps.
+- Counting guide opens as a bottom drawer with the illustration, tips, privacy note and `got it`.
+- Widget: place the progress widget at 2x2, 4x2, 4x3 and 3x3, verify only the watts wordmark, big
+  rep count and square-cell progress grid appear (no TODAY, streak, active days, captions or
+  dots), tap to open app, and refresh after workout save/delete/import/clear.
+- Summary has no `WORKOUT COMPLETE` or `SET LOGGED` labels (personal best remains when earned);
+  Active workout has no `LIVE` or indicator dots, plain-text status and camera-off nudge; History
   detail has no top `WORKOUT` label or top delete circle, bottom `delete workout` still works.
-- Backup export/import with the system document picker: JSON file content, import confirmation,
-  invalid-file rejection, tracking date restore, clear-history reset of history and shared reps.
+- Backup export/import via `advanced`: JSON content, import confirmation, invalid-file rejection,
+  tracking date restore, clear-history reset of history and shared reps.
 - Google Drive backup on a Play-services device after registering the Android OAuth client: first
   consent sheet, backup creating visible `wattsup-backup.json`, second backup updating in place,
   restore confirmation/cancel, tracking-date restore, no queued imports, revoked access message,
@@ -1218,9 +1286,9 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
 ### 7.3 Release checklist
 
 1. Release candidate work stays on the `dev` branch; merge to `main` and tag only after sign-off.
-   Version is `0.3.1` / version code `4` in `app/build.gradle.kts`; the version row reads
-   `BuildConfig.APP_VERSION_LABEL` per edition (`0.3.1 (4)` full, `0.3.1-lite (4)` lite). `main`
-   stays at the last published release (`0.2.0`) until sign-off; no `0.3.1` tag or GitHub release
+   Version is `0.3.2` / version code `5` in `app/build.gradle.kts`; the version row reads
+   `BuildConfig.APP_VERSION_LABEL` per edition (`0.3.2 (5)` full, `0.3.2-lite (5)` lite). `main`
+   stays at the last published release (`0.2.0`) until sign-off; no `0.3.2` tag or GitHub release
    is created beforehand.
 2. Confirm the default server URL points at the deployed HTTPS endpoint
    (`https://wattsup.crqch.dev`) or override with `-PwattsupServerUrl=https://...`.
@@ -1235,17 +1303,18 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
 6. Regenerate screenshots
    (`:app:recordRoborazziFullDebug --tests "com.wattsup.app.ui.ScreenshotTest"`), regenerate widget
    captures by running `:app:testFullDebugUnitTest --tests "com.wattsup.app.widget.WidgetRendererTest"`,
-   copy the curated PNGs to `docs/screenshots/`, then tag release and attach the APKs (full
-   unified, lite, and any review arm64 build) and the server image digest.
+   copy the curated PNGs to `docs/screenshots/` and copy `widget-wide-4x2.png` over
+   `app/src/main/res/drawable-nodpi/widget_pushup_heatmap_preview.png`, then tag release and
+   attach the APKs (full unified, lite, and any review arm64 build) and the server image digest.
 7. Confirm `PLAN.md`, `README.md` and app copy contain no third-party trademarks, no em/en dashes
    and no stale Inter Tight references (server dashboard fonts are documented separately).
 
 ---
 
-## 8. Out of scope for 0.3.1 / next ideas
+## 8. Out of scope for 0.3.2 / next ideas
 
 - Saving additional heatmap achievement emojis from the UI beyond the first-day chick: the
-  `(date, emoji, rotationDegrees, label)` badge list and day dialog already render any pinned
+  `(date, emoji, rotationDegrees, label)` badge list and day drawer already render any pinned
   milestone badge, but milestone authoring rules are future work; widgets for other stats or
   streak-only views.
 - Choosing a camera resolution manually in Settings: the first-launch throughput probe selects it

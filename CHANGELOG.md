@@ -2,6 +2,18 @@
 
 What changed in each version of watts up. APK downloads are on the [Releases page](https://github.com/crqch/wattsup/releases).
 
+## 0.3.2
+
+- **Minimal widget:** the home-screen widget is now just the watts wordmark, a big push-up number and the square-cell progress grid. Removed the TODAY label, streak, active days, captions and indicator dots; the preview image is rendered from the real widget renderer.
+- **Progress heatmap:** renamed the in-app element to `your progress` (and the History switch to list / progress). It now starts with the latest 15 columns, extends back through older history, scrolls horizontally with the newest days in view, and adds short month labels along the top. Removed the "last 15 weeks" label.
+- **Bottom drawers:** tapping a heatmap day, opening the counting guide and opening the finish-session confirmation now slide up as bottom drawers instead of center modals. Removed the `FINISH SESSION` heading.
+- **Workout and summary polish:** the rest countdown progress bar now moves smoothly between timer ticks. Removed `WORKOUT COMPLETE` and `SET LOGGED` from the finished session screen; personal best remains.
+- **Settings layout:** the About section (version, open source, privacy, licences) moved into the black inverse-radius lower field with dark cards and buttons. Your data (export, import, clear local history) moved into a collapsible `advanced` section below the credits at the very bottom of Settings.
+- **Motion and haptics:** segmented controls and switches now show real velocity-driven blur while moving, and the switch thumb keeps equal left/right padding in both states. Turning on `haptic feedback` in Settings plays a happy rising multi-pulse pattern instead of one flat buzz.
+- **Back gesture:** enabled Android predictive back (`android:enableOnBackInvokedCallback`).
+- **Home spacing:** added breathing room between the light paper panel and the black global push-ups section.
+- **Tests:** 155 full-edition tests and 158 lite-edition tests, including scrollable history, month labels and the redesigned widget renderer.
+
 ## 0.3.1
 
 - **Wider typeface:** switched the app and widget renderer from Inter Tight to Plus Jakarta Sans (weights 400 to 800). Updated the bundled OFL licence and the in-app licences dialog.
