@@ -2,6 +2,16 @@
 
 What changed in each version of watts up. APK downloads are on the [Releases page](https://github.com/crqch/wattsup/releases).
 
+## 0.3.3
+
+- **Progress view fixes:** current week now sits centered in the grid using seven trailing future columns instead of hugging the right edge. The day-one/today emoji badge is clamped inside the grid so it stays visible even at edges, month labels align to the left edge of their starting column, and they use lowercase Plus Jakarta Sans instead of uppercase mono. Removed `EVERY SET COUNTS` from History.
+- **Rolling digits:** `RollingNumber` now compares adjacent formatted strings and rolls only the characters that actually change (for example the seconds digit while the rest of the timer stays crisp). Static digits stay sharp and still while only changing digits move, blur and tilt.
+- **Hold label sweep:** the hold button label now sweeps vertically between `finish set` and `keep holding` instead of swapping instantly.
+- **Delete confirmation drawer:** deleting a workout from History detail opens a bottom drawer instead of a center modal.
+- **Predictive back:** replaced the plain back handler with `PredictiveBackHandler`; while gesturing back from History, Settings, detail or summary, the destination screen is revealed underneath as the top screen slides with the gesture.
+- **Widget sizing:** wide launchers reporting a 4x2 widget around 366x200 dp now stay in the side-by-side wide layout, and the minimum resize height drops to 40 dp so the widget can be shrunk vertically.
+- **Tests:** 156 full-edition tests and 159 lite-edition tests.
+
 ## 0.3.2
 
 - **Minimal widget:** the home-screen widget is now just the watts wordmark, a big push-up number and the square-cell progress grid. Removed the TODAY label, streak, active days, captions and indicator dots; the preview image is rendered from the real widget renderer.
