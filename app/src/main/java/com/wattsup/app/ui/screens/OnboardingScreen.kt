@@ -57,9 +57,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.wattsup.app.BuildConfig
 import com.wattsup.app.ui.components.CircleIconButton
 import com.wattsup.app.ui.components.FaceDistanceArt
 import com.wattsup.app.ui.components.GlobeLockArt
+import com.wattsup.app.ui.components.ManualCountArt
 import com.wattsup.app.ui.components.MicroLabel
 import com.wattsup.app.ui.components.PillButton
 import com.wattsup.app.ui.components.RadialGlow
@@ -180,6 +182,7 @@ fun OnboardingScreen(
 @Composable
 private fun WelcomePage(onNext: () -> Unit) {
     val colors = WattsTheme.colors
+    val cameraEnabled = BuildConfig.CAMERA_COUNTING
     PageScaffold(
         ctaText = "let's go",
         ctaEnabled = true,
@@ -196,7 +199,11 @@ private fun WelcomePage(onNext: () -> Unit) {
         Spacer(Modifier.height(26.dp))
         OnboardingBody(
             strong = "push-ups, powered up.",
-            rest = " watts up counts your reps hands-free, keeps your streak alive, and shows you the world pushing with you.",
+            rest = if (cameraEnabled) {
+                " watts up counts your reps hands-free, keeps your streak alive, and shows you the world pushing with you."
+            } else {
+                " watts up keeps your reps, streak and history one tap away, and shows you the world pushing with you."
+            },
         )
         Spacer(Modifier.height(14.dp))
         Text(
@@ -237,6 +244,7 @@ private fun PageScaffold(
 @Composable
 private fun CountingPage(onNext: () -> Unit) {
     val colors = WattsTheme.colors
+    val cameraEnabled = BuildConfig.CAMERA_COUNTING
     PageScaffold(
         ctaText = "got it",
         ctaEnabled = true,
@@ -250,29 +258,50 @@ private fun CountingPage(onNext: () -> Unit) {
                 .clip(RoundedCornerShape(30.dp))
                 .background(colors.surface),
         ) {
-            FaceDistanceArt(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 12.dp, vertical = 14.dp),
-            )
+            if (cameraEnabled) {
+                FaceDistanceArt(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp, vertical = 14.dp),
+                )
+            } else {
+                ManualCountArt(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp, vertical = 14.dp),
+                )
+            }
         }
         Spacer(Modifier.height(26.dp))
         MicroLabel(text = "HOW IT COUNTS")
         Spacer(Modifier.height(10.dp))
         Text(
-            text = "hands-free reps.",
+            text = if (cameraEnabled) "hands-free reps." else "tap to count.",
             color = colors.ink,
             style = OnboardingTitleStyle,
         )
         Spacer(Modifier.height(12.dp))
-        OnboardingBody(
-            strong = "set your phone on the floor facing you.",
-            rest = " watts up watches how close your face gets to the camera and counts every clean rep. no wearables, no tapping.",
-        )
+        if (cameraEnabled) {
+            OnboardingBody(
+                strong = "set your phone on the floor facing you.",
+                rest = " watts up watches how close your face gets to the camera and counts every clean rep. no wearables, no tapping.",
+            )
+        } else {
+            OnboardingBody(
+                strong = "keep your phone within reach.",
+                rest = " tap +1 after every rep. no camera, no setup, no wearables, and it works on any phone.",
+            )
+        }
         Spacer(Modifier.height(18.dp))
-        CheckBullet("front camera only")
-        CheckBullet("frames stay on your phone")
-        CheckBullet("tap +1 anytime to add a missed rep")
+        if (cameraEnabled) {
+            CheckBullet("front camera only")
+            CheckBullet("frames stay on your phone")
+            CheckBullet("tap +1 anytime to add a missed rep")
+        } else {
+            CheckBullet("no camera permission needed")
+            CheckBullet("works on any phone")
+            CheckBullet("hold finish set when a set is done")
+        }
         Spacer(Modifier.height(14.dp))
     }
 }
@@ -347,7 +376,11 @@ private fun OptInPage(
             )
             Spacer(Modifier.width(7.dp))
             Text(
-                text = "never shared: camera frames, face data, location, contacts or an account.",
+                text = if (BuildConfig.CAMERA_COUNTING) {
+                    "never shared: camera frames, face data, location, contacts or an account."
+                } else {
+                    "never shared: location, contacts or an account."
+                },
                 color = colors.inkMuted,
                 style = WattsType.body.copy(fontSize = 13.sp, lineHeight = 17.sp),
             )

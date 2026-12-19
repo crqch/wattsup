@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.wattsup.app.AppContainer
+import com.wattsup.app.BuildConfig
 import com.wattsup.app.MainViewModel
 import com.wattsup.app.domain.BackupCodec
 import com.wattsup.app.domain.Settings
@@ -109,7 +110,7 @@ class AppIntegrationTest {
         waitForText("let's go")
         composeRule.onNodeWithText("let's go").performClick()
         settle()
-        waitForText("hands-free reps.")
+        waitForText(if (BuildConfig.CAMERA_COUNTING) "hands-free reps." else "tap to count.")
         composeRule.onNodeWithText("got it").performClick()
         settle()
         waitForText("your reps. your call.")

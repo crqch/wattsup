@@ -1,15 +1,5 @@
 package com.wattsup.app.ui.screens
 
-import android.Manifest
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.provider.Settings as SystemSettings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
@@ -82,20 +72,16 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.animation.core.LinearEasing
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.unit.sp
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import com.wattsup.app.domain.ActiveWorkout
 import com.wattsup.app.domain.TrackingPhase
 import com.wattsup.app.domain.TrackingState
 import com.wattsup.app.ui.components.CircleIconButton
-import com.wattsup.app.ui.components.FakeCameraPreview
 import com.wattsup.app.ui.components.GhostTextButton
 import com.wattsup.app.ui.components.PillButton
 import com.wattsup.app.ui.components.PillStyle
 import com.wattsup.app.ui.components.RadialGlow
 import com.wattsup.app.ui.components.RollingNumber
 import com.wattsup.app.ui.components.SignalRings
-import com.wattsup.app.ui.components.WorkoutCameraPreview
 import com.wattsup.app.ui.theme.InterTight
 import com.wattsup.app.ui.theme.JetBrainsMono
 import com.wattsup.app.ui.theme.WattsType
@@ -119,144 +105,6 @@ import kotlinx.coroutines.launch
 const val HOLD_TO_FINISH_MS = 3_000L
 
 /**
- * Device-facing workout host: owns camera runtime permission, camera on/off, screen-keep-on and
- * the foreground camera preview. All failure paths (denied permission, no front camera, binding
- * error) degrade to manual counting, so the session never blocks on the camera.
- */
-@Composable
-fun WorkoutRoute(
-    active: ActiveWorkout,
-    tracking: TrackingState,
-    onFaceSample: (faceFound: Boolean, faceScale: Float, timestampMs: Long) -> Unit,
-    onCameraActiveChanged: (Boolean) -> Unit,
-    onTogglePause: () -> Unit,
-    onAddRep: () -> Unit,
-    onFinishSet: () -> Unit,
-    onAddRest: () -> Unit,
-    onSkipRest: () -> Unit,
-    onFinishWorkout: () -> Unit,
-    onSkipPrepare: () -> Unit = {},
-    modifier: Modifier = Modifier,
-) {
-    val context = LocalContext.current
-    var hasPermission by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
-                PackageManager.PERMISSION_GRANTED,
-        )
-    }
-    var cameraOn by rememberSaveable { mutableStateOf(hasPermission) }
-    var cameraUnavailable by rememberSaveable { mutableStateOf(false) }
-    var autoRequested by rememberSaveable { mutableStateOf(false) }
-    var deniedOnce by rememberSaveable { mutableStateOf(false) }
-
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        hasPermission = granted
-        cameraOn = granted
-        if (granted) {
-            cameraUnavailable = false
-        } else {
-            deniedOnce = true
-        }
-    }
-
-    // Ask once when the screen opens without permission; the UI remains usable if denied.
-    LaunchedEffect(Unit) {
-        if (!hasPermission && !autoRequested) {
-            autoRequested = true
-            permissionLauncher.launch(Manifest.permission.CAMERA)
-        }
-    }
-
-    val requestCamera: () -> Unit = {
-        val activity = context.findActivity()
-        val permanentlyDenied = deniedOnce && activity != null &&
-            !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.CAMERA)
-        if (permanentlyDenied) {
-            openAppSettings(context)
-        } else {
-            permissionLauncher.launch(Manifest.permission.CAMERA)
-        }
-    }
-
-    val cameraActive = hasPermission && cameraOn && !cameraUnavailable
-
-    LaunchedEffect(cameraActive) {
-        onCameraActiveChanged(cameraActive)
-    }
-
-    // Keep the display awake only while the workout screen is on screen.
-    val view = LocalView.current
-    DisposableEffect(Unit) {
-        val previous = view.keepScreenOn
-        view.keepScreenOn = true
-        onDispose { view.keepScreenOn = previous }
-    }
-
-    val preview: (@Composable () -> Unit)? = if (cameraActive) {
-        {
-            WorkoutCameraPreview(
-                modifier = Modifier.fillMaxSize(),
-                isAnalyzing = !active.paused && !active.resting && !active.preparing,
-                onSample = onFaceSample,
-                onCameraError = {
-                    cameraUnavailable = true
-                    cameraOn = false
-                },
-            )
-        }
-    } else {
-        null
-    }
-
-    val nudgeText = if (cameraUnavailable) {
-        "camera unavailable · counting manually"
-    } else {
-        "camera off · counting manually"
-    }
-    val nudgeActionLabel: String? = when {
-        cameraUnavailable -> null
-        !hasPermission -> "allow camera"
-        else -> "turn on"
-    }
-    val onNudgeAction: () -> Unit = {
-        if (!hasPermission) requestCamera() else {
-            cameraUnavailable = false
-            cameraOn = true
-        }
-    }
-
-    WorkoutScreen(
-        active = active,
-        tracking = tracking,
-        cameraActive = cameraActive,
-        showCameraNudge = !cameraActive && !active.resting,
-        nudgeText = nudgeText,
-        nudgeActionLabel = nudgeActionLabel,
-        onNudgeAction = onNudgeAction,
-        onToggleCamera = {
-            if (!hasPermission) {
-                requestCamera()
-            } else {
-                cameraUnavailable = false
-                cameraOn = !cameraOn
-            }
-        },
-        onTogglePause = onTogglePause,
-        onAddRep = onAddRep,
-        onFinishSet = onFinishSet,
-        onAddRest = onAddRest,
-        onSkipRest = onSkipRest,
-        onFinishWorkout = onFinishWorkout,
-        onSkipPrepare = onSkipPrepare,
-        preview = preview,
-        modifier = modifier,
-    )
-}
-
-/**
  * Stateless full-screen workout UI. Sits on a fixed near-black palette so the camera preview,
  * oversized live count and volt depth meter stay legible in both app themes.
  */
@@ -265,6 +113,7 @@ fun WorkoutScreen(
     active: ActiveWorkout,
     tracking: TrackingState,
     cameraActive: Boolean,
+    cameraSupported: Boolean = true,
     showCameraNudge: Boolean,
     nudgeText: String,
     nudgeActionLabel: String?,
@@ -358,6 +207,7 @@ fun WorkoutScreen(
                 active = active,
                 tracking = tracking,
                 cameraActive = cameraActive,
+                cameraSupported = cameraSupported,
                 onToggleCamera = onToggleCamera,
                 onRequestFinish = requestFinish,
             )
@@ -380,12 +230,13 @@ fun WorkoutScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 if (active.preparing) {
-                    PrepareCenterStage(active = active)
+                    PrepareCenterStage(active = active, cameraSupported = cameraSupported)
                 } else {
                     WorkoutCenterStage(
                         active = active,
                         tracking = tracking,
                         cameraActive = cameraActive,
+                        cameraSupported = cameraSupported,
                     )
                 }
             }
@@ -393,6 +244,7 @@ fun WorkoutScreen(
             when {
                 active.preparing -> PrepareDock(
                     onSkipPrepare = onSkipPrepare,
+                    cameraSupported = cameraSupported,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                 )
 
@@ -432,6 +284,7 @@ private fun WorkoutTopBar(
     active: ActiveWorkout,
     tracking: TrackingState,
     cameraActive: Boolean,
+    cameraSupported: Boolean,
     onToggleCamera: () -> Unit,
     onRequestFinish: () -> Unit,
 ) {
@@ -474,18 +327,24 @@ private fun WorkoutTopBar(
                 active = active,
                 tracking = tracking,
                 cameraActive = cameraActive,
+                cameraSupported = cameraSupported,
             )
         }
-        CircleIconButton(
-            icon = if (cameraActive) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
-            contentDescription = if (cameraActive) "turn camera off" else "turn camera on",
-            onClick = onToggleCamera,
-            containerColor = WorkoutGlass,
-            contentColor = if (cameraActive) WorkoutText else WorkoutMuted,
-            borderColor = WorkoutGlassBorder,
-            size = 46.dp,
-            iconSize = 22.dp,
-        )
+        if (cameraSupported) {
+            CircleIconButton(
+                icon = if (cameraActive) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
+                contentDescription = if (cameraActive) "turn camera off" else "turn camera on",
+                onClick = onToggleCamera,
+                containerColor = WorkoutGlass,
+                contentColor = if (cameraActive) WorkoutText else WorkoutMuted,
+                borderColor = WorkoutGlassBorder,
+                size = 46.dp,
+                iconSize = 22.dp,
+            )
+        } else {
+            // Keep the centre chip balanced against the close button in manual-only builds.
+            Spacer(Modifier.size(46.dp))
+        }
     }
 }
 
@@ -496,11 +355,13 @@ private fun TrackingChip(
     active: ActiveWorkout,
     tracking: TrackingState,
     cameraActive: Boolean,
+    cameraSupported: Boolean,
 ) {
     val visual = when {
         active.preparing -> ChipVisual("get ready", WorkoutVolt)
         active.paused -> ChipVisual("paused", WorkoutFaint)
         active.resting -> ChipVisual("resting", WorkoutFaint)
+        !cameraSupported -> ChipVisual("manual mode", WorkoutVolt)
         !cameraActive -> ChipVisual("camera off", WorkoutFaint)
         !tracking.enabled -> ChipVisual("camera off", WorkoutFaint)
         tracking.phase == TrackingPhase.CALIBRATING && tracking.faceFound ->
@@ -600,6 +461,7 @@ private fun WorkoutCenterStage(
     active: ActiveWorkout,
     tracking: TrackingState,
     cameraActive: Boolean,
+    cameraSupported: Boolean,
 ) {
     val countText = active.currentReps.toString()
     val heroSize = when {
@@ -671,10 +533,24 @@ private fun WorkoutCenterStage(
             )
         }
         Spacer(Modifier.height(24.dp))
-        DepthMeter(
-            depth = if (meterActive) tracking.depth else 0f,
-            active = meterActive,
-        )
+        if (cameraSupported) {
+            DepthMeter(
+                depth = if (meterActive) tracking.depth else 0f,
+                active = meterActive,
+            )
+        } else {
+            Text(
+                text = "TAP +1 FOR EVERY REP",
+                color = WorkoutMuted,
+                style = TextStyle(
+                    fontFamily = JetBrainsMono,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 10.sp,
+                    lineHeight = 13.sp,
+                    letterSpacing = 1.6.sp,
+                ),
+            )
+        }
     }
 }
 
@@ -962,7 +838,7 @@ private fun RestSheet(
 }
 
 @Composable
-private fun PrepareCenterStage(active: ActiveWorkout) {
+private fun PrepareCenterStage(active: ActiveWorkout, cameraSupported: Boolean) {
     val seconds = ceil(active.prepareRemainingMs.coerceAtLeast(0L) / 1000.0).toInt().coerceAtLeast(1)
     Column(
         modifier = Modifier
@@ -1004,7 +880,11 @@ private fun PrepareCenterStage(active: ActiveWorkout) {
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "phone on the floor, facing you. counting starts in a moment.",
+            text = if (cameraSupported) {
+                "phone on the floor, facing you. counting starts in a moment."
+            } else {
+                "get set, then tap +1 after every rep. counting starts in a moment."
+            },
             color = WorkoutMuted,
             style = TextStyle(
                 fontFamily = InterTight,
@@ -1021,6 +901,7 @@ private fun PrepareCenterStage(active: ActiveWorkout) {
 @Composable
 private fun PrepareDock(
     onSkipPrepare: () -> Unit,
+    cameraSupported: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(32.dp)
@@ -1042,7 +923,11 @@ private fun PrepareDock(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "hold your plank at the top position.",
+                text = if (cameraSupported) {
+                    "hold your plank at the top position."
+                } else {
+                    "get comfortable and ready to count your reps."
+                },
                 color = WorkoutMuted,
                 style = TextStyle(
                     fontFamily = InterTight,
@@ -1259,23 +1144,4 @@ private fun FinishSessionDialog(
             }
         }
     }
-}
-
-private fun Context.findActivity(): Activity? {
-    var current: Context = this
-    while (current is ContextWrapper) {
-        if (current is Activity) return current
-        current = current.baseContext
-    }
-    return null
-}
-
-private fun openAppSettings(context: Context) {
-    val intent = Intent(
-        SystemSettings.ACTION_APPLICATION_DETAILS_SETTINGS,
-        Uri.fromParts("package", context.packageName, null),
-    ).apply {
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    runCatching { context.startActivity(intent) }
 }

@@ -22,6 +22,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.wattsup.app.ui.theme.InterTight
 import com.wattsup.app.ui.theme.JetBrainsMono
 import com.wattsup.app.ui.theme.WattsTheme
 import kotlin.math.cos
@@ -395,6 +396,99 @@ fun CircleGlyph(modifier: Modifier = Modifier, color: Color, filled: Boolean = t
         } else {
             drawCircle(color = color, radius = radius, center = center, style = Stroke(width = 2.dp.toPx()))
         }
+    }
+}
+
+/**
+ * Original illustration for the manual-counting edition: a volt tap target with concentric ripple
+ * rings and a bold "+1" at its centre, plus a caption pill underneath. Uses the same ink-and-volt
+ * line style as [FaceDistanceArt] and no raster assets.
+ */
+@Composable
+fun ManualCountArt(modifier: Modifier = Modifier) {
+    val colors = WattsTheme.colors
+    val measurer = rememberTextMeasurer()
+    val numberStyle = TextStyle(
+        fontFamily = InterTight,
+        fontWeight = FontWeight.Black,
+        fontSize = 28.sp,
+        lineHeight = 30.sp,
+        letterSpacing = (-1.2).sp,
+        color = colors.inkOnVolt,
+    )
+    val labelStyle = TextStyle(
+        fontFamily = JetBrainsMono,
+        fontWeight = FontWeight.Bold,
+        fontSize = 9.sp,
+        lineHeight = 11.sp,
+        letterSpacing = 0.7.sp,
+        color = colors.ink,
+    )
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) return@Canvas
+        val center = Offset(w * 0.5f, h * 0.43f)
+        val radius = minOf(w, h) * 0.24f
+
+        // Three ripple rings suggest a tap landing on the target.
+        for (index in 0 until 3) {
+            drawCircle(
+                color = if (index == 0) colors.volt else colors.inkFaint,
+                radius = radius * (1.32f + index * 0.34f),
+                center = center,
+                style = Stroke(width = if (index == 0) 2.2.dp.toPx() else 1.4.dp.toPx()),
+                alpha = if (index == 0) 0.60f else 0.25f - index * 0.06f,
+            )
+        }
+
+        // Outer ink button ring, volt face and bold rep marker.
+        drawCircle(color = colors.ink, radius = radius, center = center)
+        drawCircle(color = colors.volt, radius = radius * 0.84f, center = center)
+        val plus = measurer.measure("+1", numberStyle)
+        drawText(
+            textLayoutResult = plus,
+            topLeft = Offset(
+                center.x - plus.size.width / 2f,
+                center.y - plus.size.height / 2f,
+            ),
+        )
+
+        // Small ink/volt dots orbiting the target keep the brand motif present.
+        for ((dx, dy) in listOf(-1.52f to -0.54f, 1.48f to -0.70f, 1.58f to 0.48f, -1.45f to 0.62f)) {
+            drawCircle(
+                color = if (dy < 0f) colors.volt else colors.ink,
+                radius = 3.dp.toPx(),
+                center = Offset(center.x + radius * dx, center.y + radius * dy),
+            )
+        }
+
+        // Caption pill resting below the target.
+        val label = measurer.measure("TAP +1 AFTER EACH REP", labelStyle)
+        val padH = 10.dp.toPx()
+        val padV = 5.dp.toPx()
+        val pillWidth = label.size.width + padH * 2f
+        val pillHeight = label.size.height + padV * 2f
+        val pillLeft = (w - pillWidth) / 2f
+        val pillTop = (h * 0.84f - pillHeight / 2f).coerceAtMost(h - pillHeight - 2.dp.toPx())
+        val pillCorner = CornerRadius(pillHeight / 2f, pillHeight / 2f)
+        drawRoundRect(
+            color = colors.surface,
+            topLeft = Offset(pillLeft, pillTop),
+            size = Size(pillWidth, pillHeight),
+            cornerRadius = pillCorner,
+        )
+        drawRoundRect(
+            color = colors.hairline,
+            topLeft = Offset(pillLeft, pillTop),
+            size = Size(pillWidth, pillHeight),
+            cornerRadius = pillCorner,
+            style = Stroke(width = 1.dp.toPx()),
+        )
+        drawText(
+            textLayoutResult = label,
+            topLeft = Offset(pillLeft + padH, pillTop + padV),
+        )
     }
 }
 

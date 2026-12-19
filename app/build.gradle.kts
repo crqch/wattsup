@@ -33,6 +33,9 @@ val wattsupServerUrl: String = (
         ?: "https://wattsup.crqch.dev"
     ).trim().trimEnd('/')
 
+val appVersionName = "0.2.0"
+val appVersionCode = 2
+
 android {
     namespace = "com.wattsup.app"
     compileSdk = 35
@@ -41,12 +44,31 @@ android {
         applicationId = "com.wattsup.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         buildConfigField("String", "SERVER_URL", "\"${wattsupServerUrl.replace("\"", "\\\"")}\"")
         vectorDrawables {
             useSupportLibrary = true
+        }
+    }
+
+    // Two editions share the same application ID and signing key, so moving between them keeps
+    // local history intact:
+    // - full: unified APK with all ABIs, CameraX and on-device ML Kit face detection.
+    // - lite: manual +1 counting only, no camera permission, no ML Kit, tiny universal APK.
+    flavorDimensions += "edition"
+    productFlavors {
+        create("full") {
+            dimension = "edition"
+            buildConfigField("boolean", "CAMERA_COUNTING", "true")
+            buildConfigField("String", "APP_VERSION_LABEL", "\"$appVersionName ($appVersionCode)\"")
+        }
+        create("lite") {
+            dimension = "edition"
+            buildConfigField("boolean", "CAMERA_COUNTING", "false")
+            buildConfigField("String", "APP_VERSION_LABEL", "\"$appVersionName-lite ($appVersionCode)\"")
+            versionNameSuffix = "-lite"
         }
     }
 
@@ -152,11 +174,11 @@ dependencies {
 
     implementation(libs.okhttp)
     implementation(libs.okhttp.sse)
-    implementation(libs.androidx.camera.core)
-    implementation(libs.androidx.camera.camera2)
-    implementation(libs.androidx.camera.lifecycle)
-    implementation(libs.androidx.camera.view)
-    implementation(libs.mlkit.face.detection)
+    add("fullImplementation", libs.androidx.camera.core)
+    add("fullImplementation", libs.androidx.camera.camera2)
+    add("fullImplementation", libs.androidx.camera.lifecycle)
+    add("fullImplementation", libs.androidx.camera.view)
+    add("fullImplementation", libs.mlkit.face.detection)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

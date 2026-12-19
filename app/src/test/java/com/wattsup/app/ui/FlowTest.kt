@@ -19,7 +19,9 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.wattsup.app.BuildConfig
 import com.wattsup.app.domain.ActiveWorkout
+import com.wattsup.app.domain.ArchitectureReport
 import com.wattsup.app.domain.ConnectionState
 import com.wattsup.app.domain.DashboardCalculator
 import com.wattsup.app.domain.GlobalSnapshot
@@ -159,7 +161,9 @@ class FlowTest {
         composeRule.onNodeWithText("let's go").performClick()
         settle()
 
-        composeRule.onNodeWithText("hands-free reps.").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            if (BuildConfig.CAMERA_COUNTING) "hands-free reps." else "tap to count.",
+        ).assertIsDisplayed()
         composeRule.onNodeWithText("got it").performClick()
         settle()
 
@@ -568,6 +572,26 @@ class FlowTest {
         assertEquals(1, deleted)
     }
 
+    @Test
+    fun wrongArchitectureScreenExplainsTheMismatchAndOpensReleases() {
+        var opened = 0
+        setContent {
+            WrongArchitectureScreen(
+                report = ArchitectureReport(
+                    deviceAbis = listOf("armeabi-v7a"),
+                    apkAbis = listOf("arm64-v8a"),
+                ),
+                onOpenReleases = { opened += 1 },
+            )
+        }
+        composeRule.onNodeWithText("this APK doesn't fit your phone.").assertIsDisplayed()
+        composeRule.onNodeWithText("arm64-v8a").assertIsDisplayed()
+        composeRule.onNodeWithText("armeabi-v7a").assertIsDisplayed()
+        composeRule.onNodeWithText("open releases").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, opened)
+    }
+
     // ---------------------------------------------------------------------------------------------
     // Settings
     // ---------------------------------------------------------------------------------------------
@@ -602,10 +626,16 @@ class FlowTest {
         composeRule.onNodeWithText("settings").assertIsDisplayed()
         // Segments.
         composeRule.onNodeWithText("dark").performClick()
-        composeRule.onNodeWithText("strict").performScrollTo().performClick()
+        if (BuildConfig.CAMERA_COUNTING) {
+            composeRule.onNodeWithText("strict").performScrollTo().performClick()
+            settle()
+            assertEquals(listOf(Sensitivity.STRICT), sensitivities)
+        } else {
+            composeRule.onNodeWithText("manual counting").performScrollTo().assertIsDisplayed()
+            assertTrue(sensitivities.isEmpty())
+        }
         settle()
         assertEquals(listOf(ThemeMode.DARK), themes)
-        assertEquals(listOf(Sensitivity.STRICT), sensitivities)
 
         // Week start option lives in Settings and reports the selected day.
         composeRule.onNodeWithText("monday").performScrollTo().performClick()
@@ -619,12 +649,16 @@ class FlowTest {
         assertEquals(false, remindersEnabled)
         assertEquals(true, globalOptIn)
 
-        // Counting guide opens and closes.
-        composeRule.onNodeWithText("counting guide").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("got it").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("got it").assertDoesNotExist()
+        // Counting guide (full edition) opens and closes; the lite edition has no camera guide.
+        if (BuildConfig.CAMERA_COUNTING) {
+            composeRule.onNodeWithText("counting guide").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("got it").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("got it").assertDoesNotExist()
+        } else {
+            composeRule.onNodeWithText("counting guide").assertDoesNotExist()
+        }
 
         // Privacy dialog.
         composeRule.onNodeWithText("privacy").performScrollTo().performClick()

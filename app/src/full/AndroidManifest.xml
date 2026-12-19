@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Camera permission and hardware declarations belong only to the full edition. The lite
+         edition has no camera code and does not request camera access. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+
+    <!-- CAMERA is optional: without it the app stays fully usable in manual +1 mode. Declaring the
+         base camera feature as not required stops Google Play from filtering camera-less devices. -->
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.camera.front"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.camera.any"
+        android:required="false" />
+
+</manifest>

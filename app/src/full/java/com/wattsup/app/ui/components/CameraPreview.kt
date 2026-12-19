@@ -109,7 +109,9 @@ class FaceAnalyzer(
                     processing.set(false)
                     imageProxy.close()
                 }
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
+            // UnsatisfiedLinkError is an Error, not an Exception. Treat a broken or mismatched
+            // native library the same as a failed frame so counting falls back to manual +1.
             processing.set(false)
             imageProxy.close()
             onSample(false, 0f, SystemClock.elapsedRealtime())
@@ -161,7 +163,7 @@ fun WorkoutCameraPreview(
             cameraController.setImageAnalysisAnalyzer(analysisExecutor, analyzer)
             cameraController.bindToLifecycle(lifecycleOwner)
             bound = true
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             currentOnError()
         }
         onDispose {

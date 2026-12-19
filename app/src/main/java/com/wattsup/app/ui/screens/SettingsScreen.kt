@@ -66,6 +66,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.wattsup.app.BuildConfig
 import com.wattsup.app.domain.ConnectionState
 import com.wattsup.app.domain.DashboardData
 import com.wattsup.app.domain.GlobalUiState
@@ -279,28 +280,40 @@ fun SettingsScreen(
             // ---- COUNTING ----------------------------------------------------------------------
             SectionLabel("COUNTING")
             SettingsCard {
-                Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp)) {
-                    Text("sensitivity", color = colors.ink, style = WattsType.settingTitle)
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        "how far you need to dip before a rep counts.",
-                        color = colors.inkMuted,
-                        style = WattsType.settingSubtitle,
+                if (BuildConfig.CAMERA_COUNTING) {
+                    Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp)) {
+                        Text("sensitivity", color = colors.ink, style = WattsType.settingTitle)
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            "how far you need to dip before a rep counts.",
+                            color = colors.inkMuted,
+                            style = WattsType.settingSubtitle,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        SegmentedControl(
+                            options = Sensitivity.entries.map { it.label },
+                            selectedIndex = settings.sensitivity.ordinal,
+                            onSelect = { onSetSensitivity(Sensitivity.entries[it]) },
+                        )
+                    }
+                    SettingsDivider()
+                    SettingRow(
+                        title = "counting guide",
+                        subtitle = "camera setup, privacy and tips",
+                        onClick = { dialog = SettingsDialog.Guide },
+                        trailing = { Chevron() },
                     )
-                    Spacer(Modifier.height(12.dp))
-                    SegmentedControl(
-                        options = Sensitivity.entries.map { it.label },
-                        selectedIndex = settings.sensitivity.ordinal,
-                        onSelect = { onSetSensitivity(Sensitivity.entries[it]) },
-                    )
+                } else {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                        Text("manual counting", color = colors.ink, style = WattsType.settingTitle)
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            "tap +1 after every rep. no camera, no detector, no extra permission needed.",
+                            color = colors.inkMuted,
+                            style = WattsType.settingSubtitle,
+                        )
+                    }
                 }
-                SettingsDivider()
-                SettingRow(
-                    title = "counting guide",
-                    subtitle = "camera setup, privacy and tips",
-                    onClick = { dialog = SettingsDialog.Guide },
-                    trailing = { Chevron() },
-                )
             }
             Spacer(Modifier.height(20.dp))
 
@@ -413,7 +426,11 @@ fun SettingsScreen(
                 )
                 SettingsDivider()
                 Text(
-                    text = "only a finished workout's rep count, a random install ID and finish time are sent. never camera frames or personal details.",
+                    text = if (BuildConfig.CAMERA_COUNTING) {
+                        "only a finished workout's rep count, a random install ID and finish time are sent. never camera frames or personal details."
+                    } else {
+                        "only a finished workout's rep count, a random install ID and finish time are sent. never personal details."
+                    },
                     color = colors.inkMuted,
                     style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
@@ -469,7 +486,7 @@ fun SettingsScreen(
                     title = "version",
                     trailing = {
                         Text(
-                            text = "0.2.0 (2)",
+                            text = BuildConfig.APP_VERSION_LABEL,
                             color = colors.inkMuted,
                             style = WattsType.caption.copy(
                                 fontSize = 11.sp,
@@ -832,7 +849,11 @@ private fun PrivacyDialog(onDismiss: () -> Unit) {
         ) {
             PrivacyBlock(
                 heading = "stays on this phone",
-                body = "camera frames, face measurements, workout history, streak, settings and reminders.",
+                body = if (BuildConfig.CAMERA_COUNTING) {
+                    "camera frames, face measurements, workout history, streak, settings and reminders."
+                } else {
+                    "workout history, streak, settings and reminders."
+                },
             )
             PrivacyBlock(
                 heading = "leaves only if you opt in",
@@ -886,10 +907,19 @@ private fun LicencesDialog(onDismiss: () -> Unit) {
         ) {
             LicenceLine("Inter Tight", "SIL Open Font License 1.1")
             LicenceLine("JetBrains Mono", "SIL Open Font License 1.1")
-            LicenceLine("AndroidX, Jetpack Compose, CameraX, Room, DataStore, Lifecycle", "Apache License 2.0")
+            LicenceLine(
+                if (BuildConfig.CAMERA_COUNTING) {
+                    "AndroidX, Jetpack Compose, CameraX, Room, DataStore, Lifecycle"
+                } else {
+                    "AndroidX, Jetpack Compose, Room, DataStore, Lifecycle"
+                },
+                "Apache License 2.0",
+            )
             LicenceLine("Kotlin, kotlinx.coroutines, kotlinx.serialization", "Apache License 2.0")
             LicenceLine("OkHttp", "Apache License 2.0")
-            LicenceLine("ML Kit Face Detection", "Google APIs Terms · ML Kit Terms")
+            if (BuildConfig.CAMERA_COUNTING) {
+                LicenceLine("ML Kit Face Detection", "Google APIs Terms · ML Kit Terms")
+            }
             LicenceLine("Bun, TypeScript (server)", "MIT · Apache License 2.0")
             Spacer(Modifier.height(8.dp))
             Text(
