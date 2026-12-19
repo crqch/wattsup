@@ -2,6 +2,12 @@
 
 What changed in each version of watts up. APK downloads are on the [Releases page](https://github.com/crqch/wattsup/releases).
 
+## 0.3.6
+
+- **Per-entry number sessions:** rolling-number settled values are now scoped to each navigation entry via `LocalRollingNumberScope`. `MainViewModel` clears the scope when a screen is pushed or popped, so fresh visits roll in normally again while screens still below the top of the stack (such as Home under History/Detail) keep their settled values during predictive-back previews.
+- **No Home flash on back:** while a predictive-back commit is pending, the preview layer is hidden and the top layer uses zero gesture transform, so popping from a workout detail to History no longer flashes Home for a frame.
+- **Version:** bumped to 0.3.6 (versionCode 9); full suite 156 tests, lite suite 159 tests, lint 0 errors.
+
 ## 0.3.5
 
 - **Day drawer safe area:** added top status-bar padding to the expandable day stats drawer so maximizing it no longer overlaps the clock/status icons.
