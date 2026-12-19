@@ -1,0 +1,939 @@
+package com.wattsup.app.ui.screens
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings as SystemSettings
+import android.text.format.DateFormat
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.wattsup.app.domain.ConnectionState
+import com.wattsup.app.domain.DashboardData
+import com.wattsup.app.domain.GlobalUiState
+import com.wattsup.app.domain.Sensitivity
+import com.wattsup.app.domain.Settings
+import com.wattsup.app.domain.ThemeMode
+import com.wattsup.app.ui.components.CircleIconButton
+import com.wattsup.app.ui.components.FaceDistanceArt
+import com.wattsup.app.ui.components.GhostTextButton
+import com.wattsup.app.ui.components.GlobeGlyph
+import com.wattsup.app.ui.components.MicroLabel
+import com.wattsup.app.ui.components.PillButton
+import com.wattsup.app.ui.components.PillStyle
+import com.wattsup.app.ui.components.RadialGlow
+import com.wattsup.app.ui.components.SegmentedControl
+import com.wattsup.app.ui.components.SettingRow
+import com.wattsup.app.ui.components.SignalRings
+import com.wattsup.app.ui.components.WattsCard
+import com.wattsup.app.ui.components.WattsDialog
+import com.wattsup.app.ui.components.WattsSwitch
+import com.wattsup.app.ui.components.WattsWordmark
+import com.wattsup.app.ui.theme.InterTight
+import com.wattsup.app.ui.theme.JetBrainsMono
+import com.wattsup.app.ui.theme.WattsTheme
+import com.wattsup.app.ui.theme.WattsType
+import com.wattsup.app.util.formatClockTime
+import com.wattsup.app.util.formatCount
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+private sealed interface SettingsDialog {
+    data object Guide : SettingsDialog
+    data object Privacy : SettingsDialog
+    data object Licences : SettingsDialog
+    data object Server : SettingsDialog
+    data object ClearHistory : SettingsDialog
+    data object ReminderTime : SettingsDialog
+}
+
+/**
+ * Settings: appearance, counting sensitivity + guide, daily local reminder with runtime
+ * notification permission, opt-in global sharing + server connection, local data clearing, and
+ * about/privacy/licence dialogs. Everything persists immediately through the ViewModel.
+ */
+@Composable
+fun SettingsScreen(
+    settings: Settings,
+    global: GlobalUiState,
+    dashboard: DashboardData,
+    onBack: () -> Unit,
+    onSetTheme: (ThemeMode) -> Unit,
+    onSetSensitivity: (Sensitivity) -> Unit,
+    onSetRemindersEnabled: (Boolean) -> Unit,
+    onSetReminderMinutes: (Int) -> Unit,
+    onSetGlobalOptIn: (Boolean) -> Unit,
+    onSetServerUrl: (String) -> Unit,
+    onClearHistory: () -> Unit,
+    modifier: Modifier = Modifier,
+    defaultServerUrl: String = DEFAULT_SERVER_URL_HINT,
+) {
+    val colors = WattsTheme.colors
+    val context = LocalContext.current
+    val is24Hour = DateFormat.is24HourFormat(context)
+    var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
+    var notificationsBlocked by remember { mutableStateOf(false) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            notificationsBlocked = false
+            onSetRemindersEnabled(true)
+        } else {
+            notificationsBlocked = true
+        }
+    }
+
+    val onToggleReminders: (Boolean) -> Unit = { enabled ->
+        if (!enabled) {
+            notificationsBlocked = false
+            onSetRemindersEnabled(false)
+        } else {
+            val runtimePermissionMissing = Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+            when {
+                runtimePermissionMissing -> notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                !NotificationManagerCompat.from(context).areNotificationsEnabled() -> notificationsBlocked = true
+                else -> {
+                    notificationsBlocked = false
+                    onSetRemindersEnabled(true)
+                }
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.paper),
+    ) {
+        RadialGlow(
+            modifier = Modifier.matchParentSize(),
+            color = colors.volt,
+            alpha = if (colors.isDark) 0.12f else 0.22f,
+            centerXFraction = 0.95f,
+            centerYFraction = 0.0f,
+            radiusFraction = 0.72f,
+        )
+        SignalRings(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = 170.dp, y = (-150).dp)
+                .size(330.dp),
+            color = if (colors.isDark) colors.volt else colors.ink,
+            baseAlpha = if (colors.isDark) 0.34f else 0.24f,
+            strokeWidth = 1.6.dp,
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircleIconButton(
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "back",
+                    onClick = onBack,
+                    size = 46.dp,
+                    iconSize = 22.dp,
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            MicroLabel(text = "MAKE IT YOURS")
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "settings",
+                color = colors.ink,
+                style = TextStyle(
+                    fontFamily = InterTight,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 46.sp,
+                    lineHeight = 48.sp,
+                    letterSpacing = (-2.3).sp,
+                ),
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "tune the count, your reminders and what you share.",
+                color = colors.inkMuted,
+                style = WattsType.body.copy(fontSize = 15.sp, lineHeight = 21.sp),
+            )
+            Spacer(Modifier.height(22.dp))
+
+            // ---- APPEARANCE --------------------------------------------------------------------
+            SectionLabel("APPEARANCE")
+            SettingsCard {
+                SegmentedControl(
+                    options = listOf("auto", "light", "dark"),
+                    selectedIndex = settings.themeMode.ordinal,
+                    onSelect = { onSetTheme(ThemeMode.entries[it]) },
+                    modifier = Modifier.padding(12.dp),
+                )
+            }
+            Spacer(Modifier.height(20.dp))
+
+            // ---- COUNTING ----------------------------------------------------------------------
+            SectionLabel("COUNTING")
+            SettingsCard {
+                Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp)) {
+                    Text("sensitivity", color = colors.ink, style = WattsType.settingTitle)
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "how far you need to dip before a rep counts.",
+                        color = colors.inkMuted,
+                        style = WattsType.settingSubtitle,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    SegmentedControl(
+                        options = Sensitivity.entries.map { it.label },
+                        selectedIndex = settings.sensitivity.ordinal,
+                        onSelect = { onSetSensitivity(Sensitivity.entries[it]) },
+                    )
+                }
+                SettingsDivider()
+                SettingRow(
+                    title = "counting guide",
+                    subtitle = "camera setup, privacy and tips",
+                    onClick = { dialog = SettingsDialog.Guide },
+                    trailing = { Chevron() },
+                )
+            }
+            Spacer(Modifier.height(20.dp))
+
+            // ---- REMINDERS ---------------------------------------------------------------------
+            SectionLabel("REMINDERS")
+            SettingsCard {
+                SettingRow(
+                    title = "daily nudge",
+                    subtitle = "one local notification a day",
+                    trailing = {
+                        WattsSwitch(
+                            checked = settings.remindersEnabled,
+                            onCheckedChange = onToggleReminders,
+                            contentDescription = "daily nudge",
+                        )
+                    },
+                )
+                if (settings.remindersEnabled) {
+                    SettingsDivider()
+                    SettingRow(
+                        title = "time",
+                        subtitle = formatClockTime(settings.reminderMinutes, is24Hour),
+                        onClick = { dialog = SettingsDialog.ReminderTime },
+                        trailing = { Chevron() },
+                    )
+                }
+                if (notificationsBlocked) {
+                    SettingsDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "notifications are blocked for this app. allow them in system settings to use reminders.",
+                            color = colors.inkMuted,
+                            style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
+                            modifier = Modifier.weight(1f),
+                        )
+                        GhostTextButton(
+                            text = "open settings",
+                            onClick = { openNotificationSettings(context) },
+                            color = colors.danger,
+                            fontSize = 13.sp,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+
+            // ---- GLOBAL COUNT ------------------------------------------------------------------
+            SectionLabel("GLOBAL COUNT")
+            SettingsCard {
+                SettingRow(
+                    title = "share my reps",
+                    subtitle = if (settings.globalOptIn) {
+                        "sharing is on · you've added ${formatCount(settings.sharedReps)} reps to the world count."
+                    } else {
+                        "off · your reps never leave this phone."
+                    },
+                    trailing = {
+                        WattsSwitch(
+                            checked = settings.globalOptIn,
+                            onCheckedChange = onSetGlobalOptIn,
+                            contentDescription = "share my reps",
+                        )
+                    },
+                )
+                SettingsDivider()
+                val connectionText = when (global.connection) {
+                    ConnectionState.LIVE -> "live · connected"
+                    ConnectionState.CONNECTING -> "connecting…"
+                    ConnectionState.OFFLINE -> "offline · will retry"
+                }
+                val dotColor = when (global.connection) {
+                    ConnectionState.LIVE -> colors.volt
+                    else -> colors.inkFaint
+                }
+                SettingRow(
+                    title = "connection",
+                    subtitle = "$connectionText · ${serverHost(settings.serverUrl)}",
+                    onClick = { dialog = SettingsDialog.Server },
+                    leading = {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .background(colors.surfaceAlt, RoundedCornerShape(14.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            GlobeGlyph(
+                                modifier = Modifier.size(21.dp),
+                                tint = colors.ink,
+                                strokeWidth = 1.7.dp,
+                            )
+                        }
+                    },
+                    trailing = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .background(dotColor, CircleShape)
+                                    .border(1.dp, colors.ink.copy(alpha = 0.25f), CircleShape),
+                            )
+                            Spacer(Modifier.width(7.dp))
+                            Chevron()
+                        }
+                    },
+                )
+                SettingsDivider()
+                Text(
+                    text = "only a finished workout's rep count, a random install ID and finish time are sent. never camera frames or personal details.",
+                    color = colors.inkMuted,
+                    style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                )
+            }
+            Spacer(Modifier.height(20.dp))
+
+            // ---- DATA --------------------------------------------------------------------------
+            SectionLabel("DATA")
+            val hasWorkouts = dashboard.workouts.isNotEmpty()
+            SettingsCard {
+                SettingRow(
+                    title = "clear local history",
+                    subtitle = if (hasWorkouts) {
+                        "delete ${dashboard.workouts.size} saved ${if (dashboard.workouts.size == 1) "workout" else "workouts"} and reset your stats."
+                    } else {
+                        "no saved workouts on this phone."
+                    },
+                    titleColor = if (hasWorkouts) colors.danger else colors.inkMuted,
+                    onClick = if (hasWorkouts) {
+                        { dialog = SettingsDialog.ClearHistory }
+                    } else {
+                        null
+                    },
+                    trailing = {
+                        Chevron(tint = if (hasWorkouts) colors.danger else colors.inkFaint)
+                    },
+                )
+            }
+            Spacer(Modifier.height(20.dp))
+
+            // ---- ABOUT -------------------------------------------------------------------------
+            SectionLabel("ABOUT")
+            SettingsCard {
+                SettingRow(
+                    title = "version",
+                    trailing = {
+                        Text(
+                            text = "0.1.0 (1)",
+                            color = colors.inkMuted,
+                            style = WattsType.caption.copy(
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
+                                letterSpacing = 0.4.sp,
+                                fontFamily = JetBrainsMono,
+                            ),
+                        )
+                    },
+                )
+                SettingsDivider()
+                SettingRow(
+                    title = "open source",
+                    subtitle = "GPL-3.0 · view the code on GitHub",
+                    onClick = { openUrl(context, REPOSITORY_URL) },
+                    trailing = { Chevron() },
+                )
+                SettingsDivider()
+                SettingRow(
+                    title = "privacy",
+                    subtitle = "what leaves your phone, in plain words",
+                    onClick = { dialog = SettingsDialog.Privacy },
+                    trailing = { Chevron() },
+                )
+                SettingsDivider()
+                SettingRow(
+                    title = "licences",
+                    subtitle = "open-source software and fonts",
+                    onClick = { dialog = SettingsDialog.Licences },
+                    trailing = { Chevron() },
+                )
+            }
+
+            Spacer(Modifier.height(26.dp))
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                WattsWordmark(fontSize = 21.sp)
+                Spacer(Modifier.height(7.dp))
+                Text(
+                    text = "free & open source · made to move.",
+                    color = colors.inkMuted,
+                    style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 16.sp),
+                )
+            }
+            Spacer(Modifier.height(26.dp))
+        }
+    }
+
+    when (val activeDialog = dialog) {
+        SettingsDialog.Guide -> CountingGuideDialog(onDismiss = { dialog = null })
+        SettingsDialog.Privacy -> PrivacyDialog(onDismiss = { dialog = null })
+        SettingsDialog.Licences -> LicencesDialog(onDismiss = { dialog = null })
+        SettingsDialog.Server -> ServerDialog(
+            currentUrl = settings.serverUrl,
+            defaultUrl = defaultServerUrl,
+            onDismiss = { dialog = null },
+            onSave = { url ->
+                onSetServerUrl(url)
+                dialog = null
+            },
+        )
+
+        SettingsDialog.ClearHistory -> WattsDialog(
+            onDismissRequest = { dialog = null },
+            title = "clear local history?",
+        ) {
+            Text(
+                text = "this deletes every workout on this phone and resets your stats. reps already counted globally stay counted.",
+                color = colors.inkMuted,
+                style = WattsType.body.copy(fontSize = 15.sp, lineHeight = 21.sp),
+            )
+            Spacer(Modifier.height(20.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                PillButton(
+                    text = "keep it",
+                    onClick = { dialog = null },
+                    modifier = Modifier.weight(1f),
+                    style = PillStyle.Surface,
+                    height = 52.dp,
+                )
+                PillButton(
+                    text = "clear",
+                    onClick = {
+                        dialog = null
+                        onClearHistory()
+                    },
+                    modifier = Modifier.weight(1f),
+                    style = PillStyle.Danger,
+                    height = 52.dp,
+                )
+            }
+        }
+
+        SettingsDialog.ReminderTime -> ReminderTimeDialog(
+            initialMinutes = settings.reminderMinutes,
+            onDismiss = { dialog = null },
+            onConfirm = { minutes ->
+                onSetReminderMinutes(minutes)
+                dialog = null
+            },
+        )
+
+        null -> Unit
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    MicroLabel(
+        text = text,
+        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+    )
+}
+
+@Composable
+private fun SettingsCard(content: @Composable () -> Unit) {
+    WattsCard(modifier = Modifier.fillMaxWidth(), radius = 28.dp) {
+        content()
+    }
+}
+
+@Composable
+private fun SettingsDivider() {
+    HorizontalDivider(
+        color = WattsTheme.colors.hairline,
+        modifier = Modifier.padding(horizontal = 20.dp),
+    )
+}
+
+@Composable
+private fun Chevron(tint: Color = WattsTheme.colors.inkMuted) {
+    Icon(
+        imageVector = Icons.Rounded.ChevronRight,
+        contentDescription = null,
+        tint = tint,
+        modifier = Modifier.size(20.dp),
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReminderTimeDialog(
+    initialMinutes: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit,
+) {
+    val context = LocalContext.current
+    val colors = WattsTheme.colors
+    val timeState = rememberTimePickerState(
+        initialHour = (initialMinutes / 60).coerceIn(0, 23),
+        initialMinute = (initialMinutes % 60).coerceIn(0, 59),
+        is24Hour = DateFormat.is24HourFormat(context),
+    )
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp),
+            shape = RoundedCornerShape(32.dp),
+            color = colors.surface,
+            contentColor = colors.ink,
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = "daily nudge",
+                    color = colors.ink,
+                    style = WattsType.dialogTitle,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "pick a time that fits your day.",
+                    color = colors.inkMuted,
+                    style = WattsType.settingSubtitle,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(12.dp))
+                TimePicker(state = timeState)
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    PillButton(
+                        text = "cancel",
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
+                        style = PillStyle.Surface,
+                        height = 52.dp,
+                    )
+                    PillButton(
+                        text = "set time",
+                        onClick = { onConfirm(timeState.hour * 60 + timeState.minute) },
+                        modifier = Modifier.weight(1f),
+                        height = 52.dp,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CountingGuideDialog(onDismiss: () -> Unit) {
+    val colors = WattsTheme.colors
+    WattsDialog(onDismissRequest = onDismiss, title = "counting guide") {
+        Column(
+            modifier = Modifier
+                .heightIn(max = 560.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(160.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(colors.surfaceAlt)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                FaceDistanceArt(modifier = Modifier.fillMaxSize())
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = "set your phone on the floor one to two arms' lengths in front of you, facing up toward your face. start each set in plank position so the tracker can learn your top position.",
+                color = colors.inkMuted,
+                style = WattsType.body.copy(fontSize = 15.sp, lineHeight = 21.sp),
+            )
+            Spacer(Modifier.height(12.dp))
+            GuideTip("1", "front camera only. the rear camera is never used.")
+            GuideTip("2", "even, steady light helps the tracker keep your face in view.")
+            GuideTip("3", "dip close to the floor, then rise fully to finish the rep.")
+            GuideTip("4", "if a rep is missed, tap +1. it counts exactly the same.")
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = "frames are analysed live on-device by ML Kit and are never saved or uploaded.",
+                color = colors.ink,
+                style = WattsType.bodyStrong.copy(fontSize = 14.sp, lineHeight = 19.sp),
+            )
+            Spacer(Modifier.height(18.dp))
+            PillButton(
+                text = "got it",
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+                height = 52.dp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun GuideTip(number: String, text: String) {
+    val colors = WattsTheme.colors
+    Row(
+        modifier = Modifier.padding(vertical = 5.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(top = 1.dp)
+                .size(22.dp)
+                .background(colors.volt, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = number,
+                color = colors.inkOnVolt,
+                style = TextStyle(
+                    fontFamily = JetBrainsMono,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    lineHeight = 13.sp,
+                ),
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = text,
+            color = colors.ink,
+            style = WattsType.settingSubtitle.copy(fontSize = 14.sp, lineHeight = 19.sp),
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun PrivacyDialog(onDismiss: () -> Unit) {
+    val colors = WattsTheme.colors
+    WattsDialog(onDismissRequest = onDismiss, title = "privacy, plainly.") {
+        Column(
+            modifier = Modifier
+                .heightIn(max = 560.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            PrivacyBlock(
+                heading = "stays on this phone",
+                body = "camera frames, face measurements, workout history, streak, settings and reminders.",
+            )
+            PrivacyBlock(
+                heading = "leaves only if you opt in",
+                body = "each finished workout's rep count, a random install ID and its finish time are sent to the global counter server you're connected to.",
+            )
+            PrivacyBlock(
+                heading = "never collected",
+                body = "accounts, names, email, location, contacts, advertising IDs, analytics or crash trackers.",
+            )
+            PrivacyBlock(
+                heading = "you're in control",
+                body = "switch off sharing at any time; queued unsent reps are deleted immediately. reps the server already accepted can't be un-counted.",
+            )
+            Spacer(Modifier.height(16.dp))
+            PillButton(
+                text = "close",
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+                height = 52.dp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PrivacyBlock(heading: String, body: String) {
+    val colors = WattsTheme.colors
+    Column(modifier = Modifier.padding(bottom = 13.dp)) {
+        Text(
+            text = heading,
+            color = colors.ink,
+            style = WattsType.settingTitle.copy(fontSize = 15.sp, lineHeight = 19.sp),
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = body,
+            color = colors.inkMuted,
+            style = WattsType.settingSubtitle.copy(fontSize = 14.sp, lineHeight = 19.sp),
+        )
+    }
+}
+
+@Composable
+private fun LicencesDialog(onDismiss: () -> Unit) {
+    val colors = WattsTheme.colors
+    WattsDialog(onDismissRequest = onDismiss, title = "licences") {
+        Column(
+            modifier = Modifier
+                .heightIn(max = 520.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            LicenceLine("Inter Tight", "SIL Open Font License 1.1")
+            LicenceLine("JetBrains Mono", "SIL Open Font License 1.1")
+            LicenceLine("AndroidX, Jetpack Compose, CameraX, Room, DataStore, Lifecycle", "Apache License 2.0")
+            LicenceLine("Kotlin, kotlinx.coroutines, kotlinx.serialization", "Apache License 2.0")
+            LicenceLine("OkHttp", "Apache License 2.0")
+            LicenceLine("ML Kit Face Detection", "Google APIs Terms · ML Kit Terms")
+            LicenceLine("Bun, TypeScript (server)", "MIT · Apache License 2.0")
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "font licence texts are bundled with the project in docs/licenses.",
+                color = colors.inkMuted,
+                style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
+            )
+            Spacer(Modifier.height(16.dp))
+            PillButton(
+                text = "close",
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+                height = 52.dp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LicenceLine(name: String, licence: String) {
+    val colors = WattsTheme.colors
+    Column(modifier = Modifier.padding(bottom = 11.dp)) {
+        Text(
+            text = name,
+            color = colors.ink,
+            style = WattsType.settingTitle.copy(fontSize = 14.5.sp, lineHeight = 18.sp),
+        )
+        Text(
+            text = licence,
+            color = colors.inkMuted,
+            style = WattsType.caption.copy(fontFamily = JetBrainsMono, fontSize = 10.sp, lineHeight = 14.sp),
+        )
+    }
+}
+
+@Composable
+private fun ServerDialog(
+    currentUrl: String,
+    defaultUrl: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    val colors = WattsTheme.colors
+    var draft by remember { mutableStateOf(currentUrl) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    val submit = {
+        val normalized = draft.trim().trimEnd('/')
+        val parsed = normalized.toHttpUrlOrNull()
+        when {
+            normalized.isEmpty() -> error = "enter a server URL"
+            parsed == null || (parsed.scheme != "http" && parsed.scheme != "https") || parsed.host.isBlank() ->
+                error = "use a full http:// or https:// URL"
+            else -> onSave(normalized)
+        }
+    }
+
+    WattsDialog(onDismissRequest = onDismiss, title = "global counter server") {
+        Text(
+            text = "point watts up at your own counter. the app streams the live total over Server-Sent Events and posts opt-in contributions here.",
+            color = colors.inkMuted,
+            style = WattsType.body.copy(fontSize = 14.5.sp, lineHeight = 20.sp),
+        )
+        Spacer(Modifier.height(14.dp))
+        val fieldShape = RoundedCornerShape(18.dp)
+        BasicTextField(
+            value = draft,
+            onValueChange = {
+                draft = it
+                error = null
+            },
+            singleLine = true,
+            textStyle = WattsType.body.copy(
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                color = colors.ink,
+            ),
+            cursorBrush = SolidColor(colors.ink),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Uri,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
+            modifier = Modifier.fillMaxWidth(),
+            decorationBox = { innerTextField ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(fieldShape)
+                        .background(colors.surfaceAlt, fieldShape)
+                        .border(1.dp, if (error != null) colors.danger else colors.hairline, fieldShape)
+                        .padding(horizontal = 14.dp, vertical = 13.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (draft.isEmpty()) {
+                        Text(
+                            text = "https://your-server:8787",
+                            color = colors.inkFaint,
+                            style = WattsType.body.copy(fontSize = 15.sp, lineHeight = 20.sp),
+                        )
+                    }
+                    innerTextField()
+                }
+            },
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = error ?: "default: $defaultUrl (emulator loopback to your computer's local server).",
+            color = if (error != null) colors.danger else colors.inkMuted,
+            style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
+        )
+        Spacer(Modifier.height(18.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            PillButton(
+                text = "cancel",
+                onClick = onDismiss,
+                modifier = Modifier.weight(1f),
+                style = PillStyle.Surface,
+                height = 52.dp,
+            )
+            PillButton(
+                text = "save",
+                onClick = { submit() },
+                modifier = Modifier.weight(1f),
+                height = 52.dp,
+            )
+        }
+    }
+}
+
+private const val REPOSITORY_URL = "https://github.com/crqch/wattsup"
+private const val DEFAULT_SERVER_URL_HINT = "http://10.0.2.2:8787"
+
+private fun serverHost(url: String): String {
+    val parsed = url.trim().trimEnd('/').toHttpUrlOrNull() ?: return url
+    val defaultPort = (parsed.scheme == "http" && parsed.port == 80) || (parsed.scheme == "https" && parsed.port == 443)
+    return if (defaultPort) parsed.host else "${parsed.host}:${parsed.port}"
+}
+
+private fun openUrl(context: Context, url: String) {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(intent) }
+}
+
+private fun openNotificationSettings(context: Context) {
+    val intent = Intent(SystemSettings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+        data = Uri.fromParts("package", context.packageName, null)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(intent) }
+}

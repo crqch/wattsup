@@ -1,0 +1,219 @@
+package com.wattsup.app.ui
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wattsup.app.BuildConfig
+import com.wattsup.app.MainViewModel
+import com.wattsup.app.domain.DashboardCalculator
+import com.wattsup.app.domain.Screen
+import com.wattsup.app.domain.ThemeMode
+import com.wattsup.app.domain.Workout
+import com.wattsup.app.ui.screens.HistoryDetailScreen
+import com.wattsup.app.ui.screens.HistoryScreen
+import com.wattsup.app.ui.screens.HomeScreen
+import com.wattsup.app.ui.screens.OnboardingScreen
+import com.wattsup.app.ui.screens.SettingsScreen
+import com.wattsup.app.ui.screens.SummaryScreen
+import com.wattsup.app.ui.screens.WorkoutRoute
+import com.wattsup.app.ui.theme.WattsTheme
+import com.wattsup.app.util.shareWorkoutText
+
+/**
+ * Root composable: applies the persisted theme (or system), animates between screens in the
+ * ViewModel-owned navigation stack, wires screen callbacks to the ViewModel and handles system
+ * Back. Onboarding animates its own pages, so the outer BackHandler is disabled there.
+ */
+@Composable
+fun WattsApp(viewModel: MainViewModel) {
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val navStack by viewModel.navStack.collectAsStateWithLifecycle()
+    val dashboard by viewModel.dashboard.collectAsStateWithLifecycle()
+    val global by viewModel.global.collectAsStateWithLifecycle()
+    val active by viewModel.activeWorkout.collectAsStateWithLifecycle()
+    val summary by viewModel.summary.collectAsStateWithLifecycle()
+    val tracking by viewModel.trackingState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    val systemDark = isSystemInDarkTheme()
+    val darkTheme = when (settings.themeMode) {
+        ThemeMode.SYSTEM -> systemDark
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+    val topScreen = navStack.lastOrNull()
+
+    WattsTheme(darkTheme = darkTheme) {
+        val colors = WattsTheme.colors
+        val view = LocalView.current
+        // The workout screen is always dark, so its system icons must always be light.
+        val lightSystemBars = if (topScreen is Screen.Workout) false else !darkTheme
+        if (!view.isInEditMode) {
+            SideEffect {
+                val window = (view.context as? Activity)?.window
+                if (window != null) {
+                    WindowCompat.getInsetsController(window, view).apply {
+                        isAppearanceLightStatusBars = lightSystemBars
+                        isAppearanceLightNavigationBars = lightSystemBars
+                    }
+                }
+            }
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = colors.paper,
+        ) {
+            if (navStack.isEmpty()) {
+                // First frame while DataStore loads the onboarded flag: plain paper, no flash.
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(colors.paper),
+                )
+            } else {
+                BackHandler(
+                    enabled = navStack.size > 1 || (topScreen != null && topScreen != Screen.Onboarding),
+                ) {
+                    viewModel.onBack()
+                }
+
+                AnimatedContent(
+                    targetState = navStack,
+                    modifier = Modifier.fillMaxSize(),
+                    transitionSpec = {
+                        val forward = targetState.size >= initialState.size
+                        (
+                            slideInHorizontally(tween(270)) { width ->
+                                if (forward) width / 5 else -width / 4
+                            } + fadeIn(tween(260))
+                            ) togetherWith (
+                            slideOutHorizontally(tween(220)) { width ->
+                                if (forward) -width / 8 else width / 5
+                            } + fadeOut(tween(160))
+                            ) using SizeTransform(clip = false)
+                    },
+                    label = "appScreens",
+                ) { stack ->
+                    when (val screen = stack.last()) {
+                        Screen.Onboarding -> OnboardingScreen(
+                            onComplete = viewModel::completeOnboarding,
+                        )
+
+                        Screen.Home -> HomeScreen(
+                            dashboard = dashboard,
+                            global = global,
+                            onStartWorkout = viewModel::startWorkout,
+                            onOpenHistory = viewModel::openHistory,
+                            onOpenSettings = viewModel::openSettings,
+                        )
+
+                        Screen.Workout -> {
+                            val session = active
+                            if (session != null) {
+                                WorkoutRoute(
+                                    active = session,
+                                    tracking = tracking,
+                                    onFaceSample = viewModel::onFaceSample,
+                                    onCameraActiveChanged = viewModel::setCameraEnabled,
+                                    onTogglePause = viewModel::togglePause,
+                                    onAddRep = viewModel::addManualRep,
+                                    onFinishSet = viewModel::finishSet,
+                                    onAddRest = viewModel::addRestTime,
+                                    onSkipRest = viewModel::skipRest,
+                                    onFinishWorkout = viewModel::finishWorkout,
+                                )
+                            } else {
+                                // The session just ended; this exiting screen fades out while
+                                // Summary becomes the new target. Never trigger navigation here:
+                                // side effects in an exiting AnimatedContent branch would clobber it.
+                                Box(Modifier.fillMaxSize().background(colors.paper))
+                            }
+                        }
+
+                        is Screen.Summary -> {
+                            val currentSummary = summary
+                            if (currentSummary != null) {
+                                SummaryScreen(
+                                    summary = currentSummary,
+                                    onShare = { workout -> shareWorkout(context, workout) },
+                                    onDone = viewModel::goHome,
+                                )
+                            } else {
+                                Box(Modifier.fillMaxSize().background(colors.paper))
+                            }
+                        }
+
+                        Screen.History -> HistoryScreen(
+                            dashboard = dashboard,
+                            onBack = viewModel::onBack,
+                            onStartWorkout = viewModel::startWorkout,
+                            onOpenWorkout = viewModel::openWorkoutDetail,
+                        )
+
+                        is Screen.HistoryDetail -> {
+                            val workout = dashboard.workouts.firstOrNull { it.id == screen.workoutId }
+                            HistoryDetailScreen(
+                                workout = workout,
+                                isPersonalBest = workout?.let {
+                                    DashboardCalculator.isPersonalBest(it, dashboard.workouts)
+                                } ?: false,
+                                onBack = viewModel::onBack,
+                                onShare = { shareWorkout(context, it) },
+                                onDelete = { viewModel.deleteWorkout(screen.workoutId) },
+                            )
+                        }
+
+                        Screen.Settings -> SettingsScreen(
+                            settings = settings,
+                            global = global,
+                            dashboard = dashboard,
+                            onBack = viewModel::onBack,
+                            onSetTheme = viewModel::setThemeMode,
+                            onSetSensitivity = viewModel::setSensitivity,
+                            onSetRemindersEnabled = viewModel::setRemindersEnabled,
+                            onSetReminderMinutes = viewModel::setReminderMinutes,
+                            onSetGlobalOptIn = viewModel::setGlobalOptIn,
+                            onSetServerUrl = viewModel::setServerUrl,
+                            onClearHistory = viewModel::clearHistory,
+                            defaultServerUrl = BuildConfig.SERVER_URL,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun shareWorkout(context: Context, workout: Workout) {
+    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, shareWorkoutText(workout))
+    }
+    val chooser = Intent.createChooser(sendIntent, "share your workout").apply {
+        if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(chooser) }
+}

@@ -1,0 +1,18 @@
+{
+  "name": "wattsup-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Realtime global push-up counter server for WATTS up",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch src/index.ts",
+    "start": "bun src/index.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "typescript": "^5.9.0"
+  }
+}

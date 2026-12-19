@@ -1,0 +1,873 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F4F3EE">
+  <title>watts up · global push-ups, live</title>
+  <meta name="description" content="The live global push-up counter for watts up. Counted on your phone, shared only if you opt in.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <style>
+    @font-face {
+      font-family: "Inter Tight";
+      src: url("/fonts/InterTight-500.ttf") format("truetype");
+      font-weight: 500;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Inter Tight";
+      src: url("/fonts/InterTight-700.ttf") format("truetype");
+      font-weight: 700;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Inter Tight";
+      src: url("/fonts/InterTight-900.ttf") format("truetype");
+      font-weight: 900;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "JetBrains Mono";
+      src: url("/fonts/JetBrainsMono-500.ttf") format("truetype");
+      font-weight: 500;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "JetBrains Mono";
+      src: url("/fonts/JetBrainsMono-700.ttf") format("truetype");
+      font-weight: 700;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    :root {
+      --paper: #F4F3EE;
+      --surface: #FFFFFF;
+      --surface-alt: #ECEBE4;
+      --ink: #0C0D0B;
+      --ink-soft: #F9F9F5;
+      --ink-muted: #71746B;
+      --ink-faint: #AAA9A0;
+      --hairline: #E2E0D7;
+      --volt: #C9F23C;
+      --ink-on-volt: #0C0D0B;
+      --global: #0C0D0B;
+      --on-global: #F9F9F5;
+      --on-global-muted: #9DA096;
+      --radius-xl: 36px;
+      --radius-lg: 28px;
+      --radius-md: 22px;
+      --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --display: "Inter Tight", "Helvetica Neue", Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--display);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    body {
+      min-height: 100vh;
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    .glow {
+      position: fixed;
+      inset: -20vmax auto auto -10vmax;
+      width: 70vmax;
+      height: 70vmax;
+      background: radial-gradient(circle at center, rgba(201, 242, 60, 0.34) 0%, rgba(201, 242, 60, 0.10) 34%, rgba(201, 242, 60, 0) 66%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .page {
+      position: relative;
+      z-index: 1;
+      width: min(1180px, 100%);
+      margin: 0 auto;
+      padding: 28px clamp(18px, 4vw, 44px) 48px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: clamp(26px, 5vw, 48px);
+    }
+
+    .wordmark {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-weight: 900;
+      font-size: clamp(28px, 3vw, 34px);
+      letter-spacing: -0.055em;
+      line-height: 1;
+      color: var(--ink);
+      text-decoration: none;
+    }
+
+    .up-badge {
+      display: inline-grid;
+      place-items: center;
+      width: 1.02em;
+      height: 1.02em;
+      border-radius: 0.3em;
+      background: var(--ink);
+      color: var(--volt);
+      transform: translateY(0.03em);
+    }
+
+    .up-badge svg { width: 62%; height: 62%; display: block; }
+
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 16px 10px 13px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .dot {
+      position: relative;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--volt);
+      box-shadow: 0 0 0 1.5px rgba(12, 13, 11, 0.85) inset;
+      flex: none;
+    }
+
+    .dot::after {
+      content: "";
+      position: absolute;
+      inset: -5px;
+      border-radius: 50%;
+      border: 1.5px solid var(--volt);
+      opacity: 0;
+      animation: ping 2.4s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
+    }
+
+    .live-pill[data-state="offline"] .dot { background: var(--ink-faint); box-shadow: none; }
+    .live-pill[data-state="offline"] .dot::after { animation: none; border-color: var(--ink-faint); }
+    .live-pill[data-state="connecting"] .dot { background: var(--ink-faint); box-shadow: none; }
+
+    @keyframes ping {
+      0% { transform: scale(0.55); opacity: 0.85; }
+      75%, 100% { transform: scale(1.85); opacity: 0; }
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.62fr) minmax(260px, 0.78fr);
+      gap: 14px;
+      align-items: stretch;
+    }
+
+    .global-card {
+      position: relative;
+      overflow: hidden;
+      border-radius: var(--radius-xl);
+      background: var(--global);
+      color: var(--on-global);
+      padding: clamp(24px, 4vw, 44px);
+      min-height: 430px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      isolation: isolate;
+    }
+
+    .rings {
+      position: absolute;
+      z-index: -1;
+      top: -32%;
+      right: -16%;
+      width: min(72%, 560px);
+      aspect-ratio: 1;
+      opacity: 0.9;
+      pointer-events: none;
+    }
+
+    .card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 18px;
+    }
+
+    .eyebrow {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      margin: 0;
+    }
+
+    .global-card .eyebrow { color: var(--on-global-muted); }
+
+    .globe {
+      width: 50px;
+      height: 50px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(249, 249, 245, 0.3);
+      display: grid;
+      place-items: center;
+      flex: none;
+    }
+
+    .globe svg { width: 25px; height: 25px; display: block; }
+
+    .global-title {
+      font-size: clamp(21px, 2.4vw, 28px);
+      font-weight: 700;
+      letter-spacing: -0.035em;
+      margin: 10px 0 0;
+      line-height: 1.05;
+    }
+
+    .total-wrap {
+      margin: clamp(26px, 4vw, 44px) 0 clamp(18px, 3vw, 30px);
+      overflow: hidden;
+    }
+
+    .total {
+      font-weight: 900;
+      /* Sized by digit count in JS via these custom properties so any total fits the card. */
+      font-size: var(--total-size, clamp(60px, 7.6vw, 114px));
+      line-height: 0.82;
+      letter-spacing: -0.065em;
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+      white-space: nowrap;
+      margin-left: -0.045em;
+      transition: color 180ms ease;
+    }
+
+    .global-card.flash .total { color: var(--volt); }
+
+    .card-foot {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .foot-meta {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--on-global-muted);
+      line-height: 1.55;
+    }
+
+    .today-chip {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 9px;
+      border-radius: 999px;
+      padding: 11px 16px;
+      background: rgba(249, 249, 245, 0.08);
+      border: 1px solid rgba(249, 249, 245, 0.14);
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--on-global-muted);
+      white-space: nowrap;
+    }
+
+    .today-chip strong {
+      font-family: var(--display);
+      font-weight: 700;
+      font-size: 19px;
+      letter-spacing: -0.02em;
+      color: var(--volt);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .side {
+      display: grid;
+      grid-template-rows: 1fr 1fr auto;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .stat-card {
+      border-radius: var(--radius-xl);
+      padding: 24px clamp(20px, 2.4vw, 30px);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 148px;
+      gap: 22px;
+    }
+
+    .stat-card.volt {
+      background: var(--volt);
+      color: var(--ink-on-volt);
+    }
+
+    .stat-card.surface {
+      background: var(--surface);
+      border: 1px solid rgba(12, 13, 11, 0.04);
+    }
+
+    .stat-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.13em;
+      text-transform: uppercase;
+    }
+
+    .stat-label svg { width: 19px; height: 19px; flex: none; }
+    .stat-card.volt .stat-label { color: rgba(12, 13, 11, 0.68); }
+    .stat-card.surface .stat-label { color: var(--ink-muted); }
+
+    .stat-value {
+      font-weight: 900;
+      font-size: clamp(44px, 5.4vw, 68px);
+      line-height: 0.86;
+      letter-spacing: -0.055em;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .stream-card {
+      background: var(--surface);
+      border: 1px solid rgba(12, 13, 11, 0.04);
+      border-radius: var(--radius-md);
+      padding: 17px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .stream-copy { min-width: 0; }
+    .stream-copy .k {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.13em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      margin-bottom: 4px;
+    }
+    .stream-copy .v {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .stream-badge {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--volt);
+      box-shadow: 0 0 0 2px var(--ink);
+      flex: none;
+    }
+    .stream-badge[data-state="offline"], .stream-badge[data-state="connecting"] {
+      background: var(--ink-faint);
+      box-shadow: 0 0 0 2px rgba(12, 13, 11, 0.12);
+    }
+
+    .principles {
+      margin-top: clamp(38px, 6vw, 72px);
+    }
+
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: clamp(28px, 3.6vw, 42px);
+      font-weight: 900;
+      letter-spacing: -0.05em;
+      line-height: 1;
+    }
+
+    .section-sub {
+      margin: 0;
+      color: var(--ink-muted);
+      font-size: 15px;
+      font-weight: 500;
+    }
+
+    .principle-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .principle {
+      background: var(--surface);
+      border: 1px solid rgba(12, 13, 11, 0.04);
+      border-radius: var(--radius-lg);
+      padding: 26px;
+      min-height: 220px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .principle .num {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.13em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .principle .num span:last-child {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--ink);
+    }
+
+    .principle:first-child .num span:last-child { background: var(--volt); box-shadow: 0 0 0 1.5px var(--ink); }
+
+    .principle h3 {
+      margin: 8px 0 0;
+      font-size: 25px;
+      font-weight: 700;
+      letter-spacing: -0.04em;
+      line-height: 1.05;
+    }
+
+    .principle p {
+      margin: 0;
+      color: var(--ink-muted);
+      font-size: 15.5px;
+      font-weight: 500;
+      line-height: 1.45;
+    }
+
+    .principle code {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      background: var(--surface-alt);
+      border-radius: 6px;
+      padding: 2px 5px;
+      color: var(--ink);
+      overflow-wrap: anywhere;
+    }
+
+    footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-top: clamp(34px, 5vw, 56px);
+      padding-top: 22px;
+      border-top: 1px solid var(--hairline);
+      color: var(--ink-muted);
+      font-size: 13.5px;
+      font-weight: 500;
+    }
+
+    footer .links { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    footer a {
+      color: var(--ink);
+      text-decoration: none;
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+    }
+
+    footer a:hover { background: var(--ink); color: var(--ink-soft); border-color: var(--ink); }
+
+    a:focus-visible, button:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 3px;
+    }
+
+    @media (max-width: 880px) {
+      .hero-grid { grid-template-columns: 1fr; }
+      .side { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; }
+      .stream-card { grid-column: 1 / -1; }
+      .global-card { min-height: 380px; }
+      .principle-grid { grid-template-columns: 1fr; }
+      .principle { min-height: 0; }
+    }
+
+    @media (max-width: 560px) {
+      .page { padding-top: 20px; }
+      header { margin-bottom: 22px; }
+      .live-pill { padding: 9px 13px 9px 11px; font-size: 10px; }
+      .global-card { min-height: 350px; border-radius: 30px; padding: 24px; }
+      .side { grid-template-columns: 1fr; }
+      .stat-card { min-height: 136px; border-radius: 28px; padding: 22px 24px; }
+      .total { font-size: var(--total-size-mobile, clamp(44px, 15.5vw, 78px)); }
+      .today-chip { padding: 9px 13px; }
+      .stream-card { grid-column: auto; }
+      .principle { padding: 22px; border-radius: 26px; }
+      footer { align-items: flex-start; flex-direction: column; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .dot::after { animation: none; }
+      .total { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="glow" aria-hidden="true"></div>
+  <div class="page">
+    <header>
+      <a class="wordmark" href="/" aria-label="watts up home">
+        <span>watts</span>
+        <span class="up-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M12 19V6M6.5 11.5 12 6l5.5 5.5" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </a>
+      <div class="live-pill" id="livePill" data-state="connecting" role="status" aria-live="polite">
+        <span class="dot" aria-hidden="true"></span>
+        <span id="liveText">connecting to stream</span>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero-grid" aria-label="Live global push-up counter">
+        <article class="global-card" id="globalCard">
+          <svg class="rings" viewBox="0 0 520 520" fill="none" aria-hidden="true">
+            <g stroke="#CEFB40" stroke-width="1.6">
+              <ellipse cx="300" cy="230" rx="210" ry="190" stroke-opacity="0.06" transform="rotate(-18 300 230)"/>
+              <ellipse cx="300" cy="230" rx="176" ry="158" stroke-opacity="0.08" transform="rotate(-18 300 230)"/>
+              <ellipse cx="300" cy="230" rx="142" ry="126" stroke-opacity="0.11" transform="rotate(-18 300 230)"/>
+              <ellipse cx="300" cy="230" rx="108" ry="95" stroke-opacity="0.15" transform="rotate(-18 300 230)"/>
+              <ellipse cx="300" cy="230" rx="74" ry="64" stroke-opacity="0.21" transform="rotate(-18 300 230)"/>
+              <ellipse cx="300" cy="230" rx="40" ry="34" stroke-opacity="0.30" transform="rotate(-18 300 230)"/>
+            </g>
+          </svg>
+          <div class="card-top">
+            <div>
+              <p class="eyebrow">live · updated in real time</p>
+              <h1 class="global-title">global push-ups</h1>
+            </div>
+            <div class="globe" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9"/>
+                <path d="M3.2 12h17.6M12 3c2.6 2.5 4 5.5 4 9s-1.4 6.5-4 9c-2.6-2.5-4-5.5-4-9s1.4-6.5 4-9Z"/>
+              </svg>
+            </div>
+          </div>
+
+          <div class="total-wrap">
+            <div class="total" id="total" aria-label="Total global push-ups">0</div>
+          </div>
+
+          <div class="card-foot">
+            <div class="foot-meta" id="updatedText">waiting for the first snapshot…</div>
+            <div class="today-chip">
+              <span>today</span>
+              <strong id="todayChip">+0</strong>
+            </div>
+          </div>
+        </article>
+
+        <div class="side">
+          <article class="stat-card volt">
+            <div class="stat-label">
+              <span>today · reps</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12L13 2Z"/>
+              </svg>
+            </div>
+            <div class="stat-value" id="todayValue">0</div>
+          </article>
+
+          <article class="stat-card surface">
+            <div class="stat-label">
+              <span>workouts today</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 8v8M20 8v8M7.5 6v12M16.5 6v12M7.5 12h9"/>
+              </svg>
+            </div>
+            <div class="stat-value" id="workoutsValue">0</div>
+          </article>
+
+          <article class="stream-card">
+            <div class="stream-copy">
+              <div class="k">connection</div>
+              <div class="v" id="streamText">opening live stream…</div>
+            </div>
+            <span class="stream-badge" id="streamBadge" data-state="connecting" aria-hidden="true"></span>
+          </article>
+        </div>
+      </section>
+
+      <section class="principles" aria-labelledby="howTitle">
+        <div class="section-head">
+          <h2 class="section-title" id="howTitle">how the count works.</h2>
+          <p class="section-sub">no accounts. no camera uploads. no fine print.</p>
+        </div>
+        <div class="principle-grid">
+          <article class="principle">
+            <div class="num"><span>01 · counted on-device</span><span aria-hidden="true"></span></div>
+            <h3>reps never leave your phone by default.</h3>
+            <p>your camera counts each rep locally. workouts, streaks and history stay in the app, and sharing is off unless you turn it on.</p>
+          </article>
+          <article class="principle">
+            <div class="num"><span>02 · opt-in only</span><span aria-hidden="true"></span></div>
+            <h3>share a number, not your life.</h3>
+            <p>if you opt in, a finished workout sends only its rep count, a random install ID and finish time. no frames, no face, no location.</p>
+          </article>
+          <article class="principle">
+            <div class="num"><span>03 · real time</span><span aria-hidden="true"></span></div>
+            <h3>every finish updates the world.</h3>
+            <p>this page listens to <code>GET /api/v1/stream</code> over Server-Sent Events, so every new contribution lands here the moment it is counted.</p>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span>watts up · free &amp; open source · every rep counts.</span>
+      <div class="links">
+        <a href="/api/v1/global">GET /api/v1/global</a>
+        <a href="/api/v1/health">GET /api/v1/health</a>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const numberFormat = new Intl.NumberFormat("en-US");
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      const els = {
+        total: document.getElementById("total"),
+        todayValue: document.getElementById("todayValue"),
+        workoutsValue: document.getElementById("workoutsValue"),
+        todayChip: document.getElementById("todayChip"),
+        updatedText: document.getElementById("updatedText"),
+        livePill: document.getElementById("livePill"),
+        liveText: document.getElementById("liveText"),
+        globalCard: document.getElementById("globalCard"),
+        streamText: document.getElementById("streamText"),
+        streamBadge: document.getElementById("streamBadge"),
+      };
+
+      const state = {
+        snapshot: null,
+        shownTotal: 0,
+        reachedAt: 0,
+        receivedAt: 0,
+        connection: "connecting",
+        animationFrame: 0,
+        flashTimer: 0,
+      };
+
+      function compactSince(ms) {
+        const seconds = Math.max(0, Math.floor(ms / 1000));
+        if (seconds < 5) return "just now";
+        if (seconds < 60) return seconds + "s ago";
+        const minutes = Math.floor(seconds / 60);
+        if (minutes < 60) return minutes + "m ago";
+        const hours = Math.floor(minutes / 60);
+        if (hours < 24) return hours + "h ago";
+        return Math.floor(hours / 24) + "d ago";
+      }
+
+      function setConnection(next) {
+        state.connection = next;
+        const label =
+          next === "live" ? "live stream" :
+          next === "offline" ? "reconnecting" : "connecting to stream";
+        els.livePill.dataset.state = next;
+        els.liveText.textContent = label;
+        els.streamBadge.dataset.state = next;
+        els.streamText.textContent =
+          next === "live" ? "live · server-sent events" :
+          next === "offline" ? "stream interrupted · retrying" : "opening live stream…";
+      }
+
+      function renderMeta() {
+        if (!state.snapshot) return;
+        const snap = state.snapshot;
+        els.todayValue.textContent = numberFormat.format(snap.today);
+        els.workoutsValue.textContent = numberFormat.format(snap.workoutsToday);
+        els.todayChip.textContent = "+" + numberFormat.format(snap.today);
+        els.total.setAttribute("aria-label", numberFormat.format(snap.total) + " total global push-ups");
+        if (state.connection === "offline") {
+          els.updatedText.textContent = "offline · last update " + compactSince(Date.now() - state.receivedAt);
+        } else {
+          els.updatedText.textContent = "updated " + compactSince(Date.now() - state.receivedAt) + " · " + numberFormat.format(snap.workoutsToday) + " workouts today";
+        }
+      }
+
+      function animateTotal(target, snap) {
+        cancelAnimationFrame(state.animationFrame);
+        const from = state.shownTotal;
+        const startedAt = performance.now();
+        const duration = reducedMotion ? 0 : 650;
+
+        function step(now) {
+          if (duration === 0) {
+            state.shownTotal = target;
+            els.total.textContent = numberFormat.format(target);
+            return;
+          }
+          const t = Math.min(1, (now - startedAt) / duration);
+          const eased = 1 - Math.pow(1 - t, 3);
+          const value = Math.round(from + (target - from) * eased);
+          state.shownTotal = value;
+          els.total.textContent = numberFormat.format(value);
+          if (t < 1) {
+            state.animationFrame = requestAnimationFrame(step);
+          } else {
+            state.shownTotal = target;
+          }
+        }
+
+        if (duration === 0) {
+          step(startedAt);
+        } else {
+          state.animationFrame = requestAnimationFrame(step);
+        }
+      }
+
+      function applySnapshot(snap, options) {
+        if (!snap || typeof snap.total !== "number") return;
+        const previous = state.snapshot;
+        const isFirst = !previous;
+        const changed = !isFirst && previous.total !== snap.total;
+
+        state.snapshot = snap;
+        state.reachedAt = performance.now();
+        state.receivedAt = Date.now();
+        // Pick a hero size that fits the card for this digit count (9 digits vs. 11+ after years).
+        const digits = numberFormat.format(snap.total).length;
+        const longTotal = digits >= 11;
+        els.total.style.setProperty("--total-size", longTotal ? "clamp(46px, 5.6vw, 80px)" : "clamp(60px, 7.6vw, 114px)");
+        els.total.style.setProperty("--total-size-mobile", longTotal ? "clamp(32px, 10.2vw, 54px)" : "clamp(44px, 15.5vw, 78px)");
+        setConnection("live");
+        renderMeta();
+
+        if (isFirst) {
+          // Short count-up on first paint so the hero feels alive without delaying comprehension.
+          els.total.textContent = "0";
+          state.shownTotal = 0;
+          animateTotal(snap.total, snap);
+        } else if (changed) {
+          animateTotal(snap.total, snap);
+          if (!reducedMotion && (!options || options.flash !== false)) {
+            els.globalCard.classList.add("flash");
+            clearTimeout(state.flashTimer);
+            state.flashTimer = setTimeout(() => els.globalCard.classList.remove("flash"), 520);
+          }
+        } else {
+          els.total.textContent = numberFormat.format(snap.total);
+          state.shownTotal = snap.total;
+        }
+      }
+
+      async function fetchInitial() {
+        try {
+          const response = await fetch("/api/v1/global", { cache: "no-store" });
+          if (!response.ok) throw new Error("bad status " + response.status);
+          applySnapshot(await response.json(), { flash: false });
+        } catch (error) {
+          console.warn("[wattsup] initial snapshot failed", error);
+        }
+      }
+
+      function connectStream() {
+        if (!("EventSource" in window)) {
+          setConnection("offline");
+          return;
+        }
+        const source = new EventSource("/api/v1/stream");
+        source.addEventListener("open", () => {
+          // The server sends a snapshot immediately after opening; LIVE is set on that event.
+          if (!state.snapshot) setConnection("connecting");
+        });
+        source.addEventListener("snapshot", (event) => {
+          try {
+            applySnapshot(JSON.parse(event.data));
+          } catch (error) {
+            console.warn("[wattsup] bad snapshot event", error);
+          }
+        });
+        source.addEventListener("error", () => {
+          // EventSource reconnects automatically; reflect the gap honestly in the meantime.
+          if (source.readyState !== EventSource.OPEN) {
+            setConnection("offline");
+            renderMeta();
+          }
+        });
+      }
+
+      // Keep "updated Xs ago" honest between snapshots and eventually flag a silent stream.
+      setInterval(() => {
+        if (!state.snapshot) return;
+        if (state.connection === "live" && Date.now() - state.receivedAt > 75000) {
+          setConnection("offline");
+        }
+        renderMeta();
+      }, 5000);
+
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) renderMeta();
+      });
+
+      setConnection("connecting");
+      fetchInitial();
+      connectStream();
+    })();
+  </script>
+</body>
+</html>
