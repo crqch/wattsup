@@ -70,6 +70,8 @@ import com.wattsup.app.BuildConfig
 import com.wattsup.app.domain.ConnectionState
 import com.wattsup.app.domain.DashboardData
 import com.wattsup.app.domain.GlobalUiState
+import com.wattsup.app.domain.GoogleDriveAction
+import com.wattsup.app.domain.GoogleDriveState
 import com.wattsup.app.domain.Sensitivity
 import com.wattsup.app.domain.Settings
 import com.wattsup.app.domain.ThemeMode
@@ -95,6 +97,7 @@ import com.wattsup.app.ui.theme.WattsTheme
 import com.wattsup.app.ui.theme.WattsType
 import com.wattsup.app.util.formatClockTime
 import com.wattsup.app.util.formatCount
+import com.wattsup.app.util.formatLongDateTime
 import java.time.LocalDate
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -132,6 +135,11 @@ fun SettingsScreen(
     onImportData: (Uri) -> Unit = {},
     backupMessage: String? = null,
     onDismissBackupMessage: () -> Unit = {},
+    googleDriveState: GoogleDriveState = GoogleDriveState(),
+    onBackupToGoogleDrive: () -> Unit = {},
+    onRestoreFromGoogleDrive: () -> Unit = {},
+    onConfirmGoogleDriveRestore: () -> Unit = {},
+    onCancelGoogleDriveRestore: () -> Unit = {},
 ) {
     val colors = WattsTheme.colors
     val context = LocalContext.current
@@ -479,6 +487,63 @@ fun SettingsScreen(
             }
             Spacer(Modifier.height(20.dp))
 
+            // ---- GOOGLE DRIVE ------------------------------------------------------------------
+            SectionLabel("GOOGLE DRIVE")
+            val driveBusy = googleDriveState.busy
+            SettingsCard {
+                SettingRow(
+                    title = "back up to google drive",
+                    subtitle = if (driveBusy == GoogleDriveAction.BACKUP) {
+                        "saving to google drive…"
+                    } else {
+                        "save a JSON backup in your google account's drive."
+                    },
+                    titleColor = if (driveBusy == null) colors.ink else colors.inkMuted,
+                    onClick = if (driveBusy == null) onBackupToGoogleDrive else null,
+                    trailing = {
+                        if (driveBusy == GoogleDriveAction.BACKUP) {
+                            Text(
+                                text = "working…",
+                                color = colors.inkMuted,
+                                style = WattsType.caption.copy(fontFamily = JetBrainsMono, fontSize = 10.sp),
+                            )
+                        } else {
+                            Chevron(tint = if (driveBusy == null) colors.inkMuted else colors.inkFaint)
+                        }
+                    },
+                )
+                SettingsDivider()
+                SettingRow(
+                    title = "restore from google drive",
+                    subtitle = if (driveBusy == GoogleDriveAction.RESTORE) {
+                        "restoring from google drive…"
+                    } else {
+                        "replace local history with the backup saved in your drive."
+                    },
+                    titleColor = if (driveBusy == null) colors.ink else colors.inkMuted,
+                    onClick = if (driveBusy == null) onRestoreFromGoogleDrive else null,
+                    trailing = {
+                        if (driveBusy == GoogleDriveAction.RESTORE) {
+                            Text(
+                                text = "working…",
+                                color = colors.inkMuted,
+                                style = WattsType.caption.copy(fontFamily = JetBrainsMono, fontSize = 10.sp),
+                            )
+                        } else {
+                            Chevron(tint = if (driveBusy == null) colors.inkMuted else colors.inkFaint)
+                        }
+                    },
+                )
+                SettingsDivider()
+                Text(
+                    text = "optional. uses google sign-in on this device and can only see files watts up creates in drive. nothing is uploaded until you tap back up.",
+                    color = colors.inkMuted,
+                    style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                )
+            }
+            Spacer(Modifier.height(20.dp))
+
             // ---- ABOUT -------------------------------------------------------------------------
             SectionLabel("ABOUT")
             SettingsCard {
@@ -626,6 +691,42 @@ fun SettingsScreen(
                         pendingImportUri = null
                         onImportData(selected)
                     },
+                    modifier = Modifier.weight(1f),
+                    height = 52.dp,
+                )
+            }
+        }
+    }
+
+    googleDriveState.restorePreview?.let { preview ->
+        val noun = if (preview.workoutCount == 1) "workout" else "workouts"
+        val modifiedLine = preview.modifiedAtMs?.let { modifiedAt ->
+            " last modified ${formatLongDateTime(modifiedAt, is24Hour = is24Hour)}."
+        }.orEmpty()
+        WattsDialog(
+            onDismissRequest = onCancelGoogleDriveRestore,
+            title = "restore from google drive?",
+        ) {
+            Text(
+                text = "this replaces your local history (${dashboard.workouts.size} saved) with ${preview.workoutCount} $noun (${formatCount(preview.totalReps)} reps) from google drive.$modifiedLine the calendar starts ${preview.trackingSince}. imported workouts are not sent to the global count, and any unsent contributions are cleared.",
+                color = colors.inkMuted,
+                style = WattsType.body.copy(fontSize = 15.sp, lineHeight = 21.sp),
+            )
+            Spacer(Modifier.height(20.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                PillButton(
+                    text = "keep it",
+                    onClick = onCancelGoogleDriveRestore,
+                    modifier = Modifier.weight(1f),
+                    style = PillStyle.Surface,
+                    height = 52.dp,
+                )
+                PillButton(
+                    text = "restore",
+                    onClick = onConfirmGoogleDriveRestore,
                     modifier = Modifier.weight(1f),
                     height = 52.dp,
                 )
@@ -860,8 +961,12 @@ private fun PrivacyDialog(onDismiss: () -> Unit) {
                 body = "each finished workout's rep count, a random install ID and its finish time are sent to the global counter server you're connected to.",
             )
             PrivacyBlock(
+                heading = "google drive backup",
+                body = "optional. when you tap back up or restore, google sign-in on this device grants access only to files watts up creates in your drive. watts up doesn't store your account or access tokens.",
+            )
+            PrivacyBlock(
                 heading = "never collected",
-                body = "accounts, names, email, location, contacts, advertising IDs, analytics or crash trackers.",
+                body = "location, contacts, advertising IDs, analytics or crash trackers.",
             )
             PrivacyBlock(
                 heading = "you're in control",
@@ -917,6 +1022,7 @@ private fun LicencesDialog(onDismiss: () -> Unit) {
             )
             LicenceLine("Kotlin, kotlinx.coroutines, kotlinx.serialization", "Apache License 2.0")
             LicenceLine("OkHttp", "Apache License 2.0")
+            LicenceLine("Google Play services Auth, Google Drive API", "Google APIs Terms of Service")
             if (BuildConfig.CAMERA_COUNTING) {
                 LicenceLine("ML Kit Face Detection", "Google APIs Terms · ML Kit Terms")
             }

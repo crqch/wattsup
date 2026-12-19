@@ -4,6 +4,9 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
@@ -18,6 +21,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -57,7 +61,26 @@ fun WattsApp(viewModel: MainViewModel) {
     val summary by viewModel.summary.collectAsStateWithLifecycle()
     val tracking by viewModel.trackingState.collectAsStateWithLifecycle()
     val backupMessage by viewModel.backupMessage.collectAsStateWithLifecycle()
+    val googleDriveState by viewModel.googleDriveState.collectAsStateWithLifecycle()
+    val googleDriveAuthIntent by viewModel.googleDriveAuthIntent.collectAsStateWithLifecycle()
     val context = LocalContext.current
+
+    val driveAuthLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        viewModel.onGoogleDriveAuthResult(result.resultCode, result.data)
+    }
+    LaunchedEffect(googleDriveAuthIntent) {
+        val intent = googleDriveAuthIntent ?: return@LaunchedEffect
+        val launched = runCatching {
+            driveAuthLauncher.launch(IntentSenderRequest.Builder(intent).build())
+        }.isSuccess
+        if (launched) {
+            viewModel.onGoogleDriveAuthIntentLaunched()
+        } else {
+            viewModel.onGoogleDriveAuthLaunchFailed()
+        }
+    }
     val today = LocalDate.now()
     val trackingSince = runCatching { LocalDate.parse(settings.trackingSince) }.getOrNull() ?: today
 
@@ -214,6 +237,11 @@ fun WattsApp(viewModel: MainViewModel) {
                             onImportData = viewModel::importData,
                             backupMessage = backupMessage,
                             onDismissBackupMessage = viewModel::clearBackupMessage,
+                            googleDriveState = googleDriveState,
+                            onBackupToGoogleDrive = viewModel::backupToGoogleDrive,
+                            onRestoreFromGoogleDrive = viewModel::restoreFromGoogleDrive,
+                            onConfirmGoogleDriveRestore = viewModel::confirmGoogleDriveRestore,
+                            onCancelGoogleDriveRestore = viewModel::cancelGoogleDriveRestore,
                         )
                     }
                 }

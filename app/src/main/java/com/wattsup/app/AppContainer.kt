@@ -8,6 +8,10 @@ import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
 import com.wattsup.app.data.GlobalApi
 import com.wattsup.app.data.GlobalRepository
+import com.wattsup.app.data.GoogleDriveApi
+import com.wattsup.app.data.GoogleDriveClient
+import com.wattsup.app.data.GoogleDriveGateway
+import com.wattsup.app.data.PlayServicesGoogleDriveAuth
 import com.wattsup.app.data.ReminderScheduler
 import com.wattsup.app.data.SettingsRepository
 import com.wattsup.app.data.WorkoutRepository
@@ -23,6 +27,8 @@ import kotlinx.coroutines.SupervisorJob
 class AppContainer(
     context: Context,
     defaultServerUrl: String,
+    /** Optional override for tests; production builds use Play services auth and Drive REST. */
+    driveGateway: GoogleDriveGateway? = null,
 ) {
     val appContext: Context = context.applicationContext
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -59,4 +65,11 @@ class AppContainer(
     }
 
     val reminderScheduler: ReminderScheduler by lazy { ReminderScheduler(appContext) }
+
+    val googleDrive: GoogleDriveGateway by lazy {
+        driveGateway ?: GoogleDriveClient(
+            auth = PlayServicesGoogleDriveAuth(appContext),
+            api = GoogleDriveApi(),
+        )
+    }
 }

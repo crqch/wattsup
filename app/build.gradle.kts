@@ -36,6 +36,21 @@ val wattsupServerUrl: String = (
 val appVersionName = "0.2.0"
 val appVersionCode = 2
 
+// Google OAuth Android client IDs registered for the debug and release package names and signing
+// certificates. Play services AuthorizationClient matches the installed package and certificate
+// automatically; these are kept in BuildConfig so each build records its matching client ID.
+val googleDriveDebugClientId: String = (
+    (project.findProperty("wattsupGoogleDriveDebugClientId") as String?)
+        ?: System.getenv("WATTSUP_GOOGLE_DRIVE_DEBUG_CLIENT_ID")
+        ?: "1083530918601-6gqmqgbffrc7mlbfk6otn0tpr9t45fhk.apps.googleusercontent.com"
+    ).trim()
+
+val googleDriveProdClientId: String = (
+    (project.findProperty("wattsupGoogleDriveProdClientId") as String?)
+        ?: System.getenv("WATTSUP_GOOGLE_DRIVE_PROD_CLIENT_ID")
+        ?: "1083530918601-b17c0n4vp5kfsu2bpbqrfcoflhfc9igs.apps.googleusercontent.com"
+    ).trim()
+
 android {
     namespace = "com.wattsup.app"
     compileSdk = 35
@@ -87,8 +102,10 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            buildConfigField("String", "GOOGLE_DRIVE_CLIENT_ID", "\"${googleDriveDebugClientId.replace("\"", "\\\"")}\"")
         }
         release {
+            buildConfigField("String", "GOOGLE_DRIVE_CLIENT_ID", "\"${googleDriveProdClientId.replace("\"", "\\\"")}\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -179,6 +196,7 @@ dependencies {
     add("fullImplementation", libs.androidx.camera.lifecycle)
     add("fullImplementation", libs.androidx.camera.view)
     add("fullImplementation", libs.mlkit.face.detection)
+    implementation(libs.play.services.auth)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

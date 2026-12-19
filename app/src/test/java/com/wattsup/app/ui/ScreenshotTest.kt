@@ -522,7 +522,7 @@ class ScreenshotTest {
     // ---------------------------------------------------------------------------------------------
 
     @Test
-    @Config(qualifiers = "w412dp-h1860dp-xhdpi")
+    @Config(qualifiers = "w412dp-h2200dp-xhdpi")
     fun settingsLightTall() {
         setScreen(dark = false) {
             SettingsScreen(
@@ -543,7 +543,7 @@ class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h1860dp-xhdpi")
+    @Config(qualifiers = "w412dp-h2200dp-xhdpi")
     fun settingsDarkTall() {
         setScreen(dark = true) {
             SettingsScreen(
