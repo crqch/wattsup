@@ -242,6 +242,12 @@ x86_64 developer machines no override is needed.
 ./gradlew :app:assembleFullRelease :app:assembleLiteRelease
 ```
 
+For a single-architecture review build, such as an arm64-v8a APK for a Pixel 10:
+
+```bash
+./gradlew :app:assembleFullRelease -PwattsupAbi=arm64-v8a
+```
+
 Release builds enable R8 and resource shrinking. Signing is read from an untracked
 `keystore.properties` at the repo root (keys `storeFile`, `storePassword`, `keyAlias`, `keyPassword`);
 without it the release APK is unsigned. Never commit real signing keys.

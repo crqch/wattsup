@@ -36,6 +36,14 @@ val wattsupServerUrl: String = (
 val appVersionName = "0.3.0"
 val appVersionCode = 3
 
+// Optional ABI filter for single-architecture review builds, e.g. `-PwattsupAbi=arm64-v8a`.
+// Unset (the default) keeps the full edition as one universal APK with every packaged ABI.
+val wattsupAbi: String = (
+    (project.findProperty("wattsupAbi") as String?)
+        ?: System.getenv("WATTSUP_ABI")
+        ?: ""
+    ).trim()
+
 // Google OAuth Android client IDs registered for the debug and release package names and signing
 // certificates. Play services AuthorizationClient matches the installed package and certificate
 // automatically; these are kept in BuildConfig so each build records its matching client ID.
@@ -63,6 +71,11 @@ android {
         versionName = appVersionName
 
         buildConfigField("String", "SERVER_URL", "\"${wattsupServerUrl.replace("\"", "\\\"")}\"")
+        if (wattsupAbi.isNotEmpty()) {
+            ndk {
+                abiFilters += wattsupAbi.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            }
+        }
         vectorDrawables {
             useSupportLibrary = true
         }
