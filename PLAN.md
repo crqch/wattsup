@@ -6,7 +6,8 @@
 This document is the source of truth for product, design and engineering decisions. Everything
 needed to rebuild the app from scratch (copy, colours, type, layout, illustrations, algorithms,
 data shapes and API contracts) lives here. No external artwork, screenshots, fonts or datasets are
-required; all graphics are original vector / Canvas drawings and all typefaces are open source.
+required; all graphics are original to this project (vector / Canvas drawings plus generated
+transparent counting-guide illustrations) and all typefaces are open source.
 
 ---
 
@@ -147,7 +148,7 @@ tabular digits and a single accessibility description of the final value. Values
 - All motion is finite tween/spring based, so screenshots and UI tests settle deterministically;
   there are no infinite decorative animations in the Android UI.
 
-### 2.6 Original artwork (all drawn in code, no bitmaps)
+### 2.6 Original artwork
 
 1. **Signal rings (brand motif):** a set of 5-7 concentric distorted organic bands, offset from a
    focal point and partially cropped by the parent bounds. Each band is a deterministic wobbly
@@ -155,11 +156,15 @@ tabular digits and a single accessibility description of the final value. Values
    main stroke, a partial bright arc and dotted echoes on alternating rings. Appears faintly
    top-right on Home, inside the global card, behind Summary, History, Settings, onboarding and the
    wrong-build screen.
-2. **Face-distance illustration (onboarding + counting guide):** a labelled side-view diagram: a
-   rounded phone with a volt lens dot lying on a ground line at the right (`PHONE ON FLOOR`), a dark
-   circular `UP` head high on the left, a volt `DOWN` head lower and nearer the phone with a dotted
-   curved arrow between them, and 3 expanding arcs from the lens toward the down position. Pill
-   chips name `UP` and `DOWN`; clean strokes, no faces, no photos.
+2. **Face-distance illustration (onboarding + counting guide):** a side-view pose diagram drawn
+   for the project and stored as transparent PNGs (`res/drawable-nodpi/counting_guide_light.png`
+   and `counting_guide_dark.png`). A grey outline shows the raised high-plank position; a solid ink
+   silhouette shows the lowered push-up pose, with a bold curved downward arrow between them. The
+   phone lies flat on the floor at the right in side profile, its top-surface front-camera lens near
+   the person-facing edge, with a lime field-of-view cone, three progressive sensing arcs and
+   corner tracking brackets framing the lowered face. The dark-theme variant recolors the figure
+   to off-white, keeps the volt accents and lifts the phone tones so the artwork works on dark
+   cards. No text, faces or photos; transparent background lets card surfaces show through.
 3. **Opt-in illustration:** an outlined globe circle with two latitude curves and one longitude
    curve, a volt dot in the centre, and three tiny outward ticks, paired with a small lock glyph.
 4. **Depth meter:** eight 4 dp rounded bars with symmetric heights (8, 12, 16, 20, 20, 16, 12,
@@ -841,8 +846,9 @@ ui/
   ArchitectureGate.kt      startup ABI check + WrongArchitectureScreen fallback
   theme/                   Color.kt tokens, Type.kt fonts/styles, Theme.kt (WattsTheme.colors)
   components/
-    Artwork.kt             SignalRings, FaceDistanceArt, ManualCountArt, GlobeLockArt, GlobeGlyph,
-                           RadialGlow, dots
+    Artwork.kt             SignalRings, FaceDistanceArt (light/dark PNGs), ManualCountArt,
+                           GlobeLockArt, GlobeGlyph, RadialGlow, dots
+res/drawable-nodpi/        counting_guide_light.png, counting_guide_dark.png (transparent guide art)
     Components.kt          Wordmark, PillButton, GhostTextButton, CircleIconButton,
                            SegmentedControl, WattsSwitch, WattsCard, SettingRow, WattsDialog,
                            StatCell, MicroLabel

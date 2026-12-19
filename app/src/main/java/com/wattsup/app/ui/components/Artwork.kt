@@ -1,8 +1,10 @@
 package com.wattsup.app.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -16,6 +18,8 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -23,6 +27,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.wattsup.app.R
 import com.wattsup.app.ui.theme.InterTight
 import com.wattsup.app.ui.theme.JetBrainsMono
 import com.wattsup.app.ui.theme.WattsTheme
@@ -214,202 +219,24 @@ fun SignalRings(
 }
 
 /**
- * Original step-by-step counting illustration, redesigned for clarity. A labelled side view shows
- * the phone lying flat on the floor (lens and signal arcs facing left), the head at the top "UP"
- * position (ink) and at the nearer "DOWN" position (volt), a dotted arrow tracing the downward
- * movement, and pill labels naming UP, DOWN and PHONE ON FLOOR. No faces, photos or bitmaps.
+ * Counting guide illustration: a side view of the person moving from the raised plank to the
+ * lowered push-up toward a phone lying flat on the floor, with the lime camera field fanning from
+ * the top-surface lens. Transparent light and dark PNGs match the active theme without a card
+ * background, so the artwork sits cleanly on both paper and dark surfaces.
  */
 @Composable
 fun FaceDistanceArt(modifier: Modifier = Modifier) {
-    val colors = WattsTheme.colors
-    val measurer = rememberTextMeasurer()
-    val labelStyle = TextStyle(
-        fontFamily = JetBrainsMono,
-        fontWeight = FontWeight.Bold,
-        fontSize = 9.sp,
-        lineHeight = 11.sp,
-        letterSpacing = 0.7.sp,
-    )
-    val mutedLabelStyle = TextStyle(
-        fontFamily = JetBrainsMono,
-        fontWeight = FontWeight.Medium,
-        fontSize = 8.5.sp,
-        lineHeight = 11.sp,
-        letterSpacing = 0.5.sp,
-        color = colors.inkMuted,
-    )
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        if (w <= 0f || h <= 0f) return@Canvas
-
-        val stroke = colors.ink
-        val volt = colors.volt
-        val floorY = h * 0.80f
-
-        // Floor line.
-        drawLine(
-            color = colors.inkFaint.copy(alpha = 0.55f),
-            start = Offset(w * 0.05f, floorY),
-            end = Offset(w * 0.95f, floorY),
-            strokeWidth = 2.dp.toPx(),
-            cap = StrokeCap.Round,
-        )
-
-        // Phone lying flat on the floor, lens and signal arcs facing the user on the left.
-        val phoneHeight = h * 0.105f
-        val phoneTop = floorY - phoneHeight
-        val phoneLeft = w * 0.66f
-        val phoneWidth = w * 0.28f
-        drawRoundRect(
-            color = stroke,
-            topLeft = Offset(phoneLeft, phoneTop),
-            size = Size(phoneWidth, phoneHeight),
-            cornerRadius = CornerRadius(phoneHeight * 0.34f, phoneHeight * 0.34f),
-        )
-        drawRoundRect(
-            color = colors.surface.copy(alpha = 0.22f),
-            topLeft = Offset(phoneLeft + phoneHeight * 0.42f, phoneTop + phoneHeight * 0.15f),
-            size = Size(phoneWidth - phoneHeight * 0.72f, phoneHeight * 0.70f),
-            cornerRadius = CornerRadius(phoneHeight * 0.22f, phoneHeight * 0.22f),
-        )
-        val lens = Offset(phoneLeft + phoneHeight * 0.22f, phoneTop + phoneHeight * 0.5f)
-        drawCircle(color = volt, radius = phoneHeight * 0.17f, center = lens)
-        drawCircle(color = stroke, radius = phoneHeight * 0.07f, center = lens)
-
-        // Signal arcs fan from the lens toward the face.
-        for (index in 0 until 3) {
-            val radius = w * (0.075f + index * 0.068f)
-            drawArc(
-                color = volt.copy(alpha = 0.95f - index * 0.24f),
-                startAngle = 178f,
-                sweepAngle = 72f,
-                useCenter = false,
-                topLeft = Offset(lens.x - radius, lens.y - radius),
-                size = Size(radius * 2f, radius * 2f),
-                style = Stroke(width = 2.3.dp.toPx(), cap = StrokeCap.Round),
-            )
-        }
-
-        val headRadius = minOf(w, h) * 0.086f
-        val farCenter = Offset(w * 0.25f, h * 0.27f)
-        val nearCenter = Offset(w * 0.48f, h * 0.585f)
-
-        // Dotted movement path with an arrowhead pointing from the UP head to the DOWN head.
-        val pathStart = Offset(farCenter.x - headRadius * 0.55f, farCenter.y + headRadius + 3.dp.toPx())
-        val pathControl1 = Offset(w * 0.11f, h * 0.40f)
-        val pathControl2 = Offset(w * 0.31f, h * 0.50f)
-        val pathEnd = Offset(nearCenter.x - headRadius - 4.dp.toPx(), nearCenter.y - headRadius - 3.dp.toPx())
-        val motionPath = Path().apply {
-            moveTo(pathStart.x, pathStart.y)
-            cubicTo(
-                pathControl1.x, pathControl1.y,
-                pathControl2.x, pathControl2.y,
-                pathEnd.x, pathEnd.y,
-            )
-        }
-        drawPath(
-            path = motionPath,
-            color = colors.inkMuted,
-            style = Stroke(
-                width = 2.dp.toPx(),
-                cap = StrokeCap.Round,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.2.dp.toPx(), 5.2.dp.toPx()), 0f),
-            ),
-        )
-        // Arrowhead along the final tangent of the curve.
-        val tangent = Offset(pathEnd.x - pathControl2.x, pathEnd.y - pathControl2.y)
-        val tangentLength = sqrt(tangent.x * tangent.x + tangent.y * tangent.y).coerceAtLeast(0.001f)
-        val dir = Offset(tangent.x / tangentLength, tangent.y / tangentLength)
-        val normal = Offset(-dir.y, dir.x)
-        val barb = 6.dp.toPx()
-        val spread = 0.55f
-        val barb1 = Offset(
-            pathEnd.x - dir.x * barb * cos(spread) + normal.x * barb * sin(spread),
-            pathEnd.y - dir.y * barb * cos(spread) + normal.y * barb * sin(spread),
-        )
-        val barb2 = Offset(
-            pathEnd.x - dir.x * barb * cos(spread) - normal.x * barb * sin(spread),
-            pathEnd.y - dir.y * barb * cos(spread) - normal.y * barb * sin(spread),
-        )
-        drawLine(colors.inkMuted, pathEnd, barb1, strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
-        drawLine(colors.inkMuted, pathEnd, barb2, strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
-
-        // UP head (ink) with its label above.
-        drawCircle(color = stroke, radius = headRadius, center = farCenter)
-        drawChip(
-            measurer = measurer,
-            text = "UP",
-            style = labelStyle.copy(color = colors.ink),
-            center = Offset(farCenter.x, farCenter.y - headRadius - 16.dp.toPx()),
-            background = colors.surface,
-            border = colors.hairline,
-        )
-
-        // DOWN head (volt with halo and ink outline) with its label to the left.
-        drawCircle(color = volt.copy(alpha = 0.22f), radius = headRadius * 1.6f, center = nearCenter)
-        drawCircle(color = volt, radius = headRadius, center = nearCenter)
-        drawCircle(color = stroke, radius = headRadius, center = nearCenter, style = Stroke(width = 2.5.dp.toPx()))
-        val downLayout = measurer.measure("DOWN", labelStyle.copy(color = colors.inkOnVolt))
-        val downPillWidth = downLayout.size.width + 16.dp.toPx()
-        drawChip(
-            measurer = measurer,
-            text = "DOWN",
-            style = labelStyle.copy(color = colors.inkOnVolt),
-            center = Offset(
-                nearCenter.x - headRadius - 7.dp.toPx() - downPillWidth / 2f,
-                nearCenter.y,
-            ),
-            background = volt,
-            border = null,
-        )
-
-        // Label under the floor line, aligned with the phone.
-        val phoneLabel = measurer.measure("PHONE ON FLOOR", mutedLabelStyle)
-        drawText(
-            textLayoutResult = phoneLabel,
-            topLeft = Offset(
-                x = (phoneLeft + phoneWidth / 2f - phoneLabel.size.width / 2f)
-                    .coerceIn(4.dp.toPx(), (w - phoneLabel.size.width - 4.dp.toPx()).coerceAtLeast(4.dp.toPx())),
-                y = floorY + 6.dp.toPx(),
-            ),
-        )
+    val artwork = if (WattsTheme.colors.isDark) {
+        R.drawable.counting_guide_dark
+    } else {
+        R.drawable.counting_guide_light
     }
-}
-
-private fun DrawScope.drawChip(
-    measurer: androidx.compose.ui.text.TextMeasurer,
-    text: String,
-    style: TextStyle,
-    center: Offset,
-    background: Color,
-    border: Color?,
-) {
-    val layout = measurer.measure(text, style)
-    val padH = 8.dp.toPx()
-    val padV = 4.dp.toPx()
-    val chipWidth = layout.size.width + padH * 2f
-    val chipHeight = layout.size.height + padV * 2f
-    val topLeft = Offset(center.x - chipWidth / 2f, center.y - chipHeight / 2f)
-    val corner = CornerRadius(chipHeight / 2f, chipHeight / 2f)
-    drawRoundRect(
-        color = background,
-        topLeft = topLeft,
-        size = Size(chipWidth, chipHeight),
-        cornerRadius = corner,
-    )
-    if (border != null) {
-        drawRoundRect(
-            color = border,
-            topLeft = topLeft,
-            size = Size(chipWidth, chipHeight),
-            cornerRadius = corner,
-            style = Stroke(width = 1.dp.toPx()),
-        )
-    }
-    drawText(
-        textLayoutResult = layout,
-        topLeft = Offset(topLeft.x + padH, topLeft.y + padV),
+    Image(
+        painter = painterResource(artwork),
+        contentDescription = null,
+        modifier = modifier,
+        contentScale = ContentScale.Fit,
+        alignment = Alignment.Center,
     )
 }
 

@@ -64,7 +64,8 @@ and, only if you opt in, adds your reps to a live global counter.</p>
   nothing preselected. You can change your mind at any time; turning sharing off clears every queued
   unsent rep immediately. No account, no ads, no analytics, no paywall.
 - **Crafted interface.** A complete original design system: Inter Tight + JetBrains Mono, warm paper
-  and ink, electric volt accent, rounded cards, hand-drawn Canvas artwork, light/dark/system themes
+  and ink, electric volt accent, rounded cards, original Canvas artwork and illustrated guide,
+  light/dark/system themes
   with a crossfaded theme switch, sliding segmented controls and an optional daily reminder.
 - **Open-source server included.** A zero-runtime-dependency Bun + TypeScript + SQLite service with a
   live web dashboard, SSE fan-out, idempotent contributions, validation, rate limits, tests and a
@@ -78,6 +79,7 @@ and, only if you opt in, adds your reps to a live global counter.</p>
 | Google Drive backup | Optional on-device Google authorization with the narrow `drive.file` scope and a visible `wattsup-backup.json` in the user's Drive. Restore validates with `BackupCodec`, asks for confirmation and never queues imported workouts. |
 | Signal ring artwork | Brand rings are now distorted organic bands with radial gradient bloom, sweep gradient highlights, partial bright arcs, dotted echoes and soft halos in Home, the global counter card, onboarding, History, Summary, Settings and the wrong-build screen. |
 | Install diagnostics | Startup ABI inspection catches mismatched full/lite sideloads with a friendly explanation and release link. |
+| Counting guide illustration | Replaced the abstract schematic with a clear pose illustration: raised-plank outline, lowered push-up silhouette, downward motion arrow, flat phone and lime camera field with face-tracking brackets. Transparent light and dark PNGs swap with the active theme so the artwork sits cleanly on both surfaces. |
 | Test coverage | 106 full-edition tests and 109 lite-edition tests, including Drive REST, consent resolution, confirmed restore and manual-edition checks. |
 
 ## 0.2.0 highlights
@@ -89,7 +91,7 @@ and, only if you opt in, adds your reps to a live global counter.</p>
 | Calendar and week start | List/calendar switch in History, month navigation limited to the tracking window, ringed start date, today dot, per-month reps/active days/best streak, Sunday or Monday week start in Settings. |
 | Backups | JSON export and import via the Android file picker, confirmation before replacing local history, strict schema validation, tracking start date round-trip, imported workouts never shared. |
 | Session flow | 3 second get-ready countdown with `start now` skip; hold-for-3s finish-set button with left-to-right volt fill; hold-to-finish modal for Back, the close button and finishing from rest. |
-| Counting guide art | Redesigned labelled side-view illustration: UP head, DOWN head, dotted arrow, lens signal arcs and `PHONE ON FLOOR` label, verified in light and dark themes. |
+| Counting guide art | Side-view pose diagram showing the raised plank, lowered push-up and phone on the floor with its camera field. |
 | Default server | New installs use the hosted counter at `https://wattsup.crqch.dev`; local development URLs remain one build flag or one Settings edit away. |
 
 ## Editions
@@ -343,8 +345,9 @@ automated suites above. See "Manual verification checklist" in
 - [`docs/API.md`](docs/API.md): server API reference and operations.
 - **Fonts:** Inter Tight and JetBrains Mono under the SIL Open Font License 1.1; licence texts are in
   [`docs/licenses/`](docs/licenses/) and listed in the in-app licences dialog.
-- **Artwork:** every illustration, ring motif and icon is drawn in Compose/vector code in this
-  repository. `assets/icon.svg` is the master brand mark used to derive the adaptive launcher icon.
+- **Artwork:** every ring motif and icon is drawn in Compose/vector code in this repository, and the
+  counting guide uses project-generated transparent light and dark PNGs in `app/src/main/res/drawable-nodpi/`.
+  `assets/icon.svg` is the master brand mark used to derive the adaptive launcher icon.
 
 ## License
 
