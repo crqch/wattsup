@@ -73,7 +73,7 @@ class LiteEditionTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h1860dp-xhdpi")
+    @Config(qualifiers = "w412dp-h2200dp-xhdpi")
     fun settingsHasManualCountingAndNoCameraRows() {
         setContent {
             SettingsScreen(
@@ -93,7 +93,7 @@ class LiteEditionTest {
         composeRule.onNodeWithText("manual counting").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("sensitivity").assertDoesNotExist()
         composeRule.onNodeWithText("counting guide").assertDoesNotExist()
-        composeRule.onNodeWithText("0.2.0-lite (2)").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("0.3.0-lite (3)").performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithText("privacy").performScrollTo().performClick()
         composeRule.waitForIdle()

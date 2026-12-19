@@ -33,8 +33,8 @@ val wattsupServerUrl: String = (
         ?: "https://wattsup.crqch.dev"
     ).trim().trimEnd('/')
 
-val appVersionName = "0.2.0"
-val appVersionCode = 2
+val appVersionName = "0.3.0"
+val appVersionCode = 3
 
 // Google OAuth Android client IDs registered for the debug and release package names and signing
 // certificates. Play services AuthorizationClient matches the installed package and certificate

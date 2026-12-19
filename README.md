@@ -11,14 +11,14 @@ and, only if you opt in, adds your reps to a live global counter.</p>
 <p align="center">
   <a href="LICENSE"><img alt="GPL-3.0-or-later license" src="https://img.shields.io/badge/license-GPL--3.0--or--later-0C0D0B?style=flat-square"></a>
   <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-C9F23C?style=flat-square&labelColor=0C0D0B">
-  <img alt="Version 0.2.0" src="https://img.shields.io/badge/version-0.2.0-C9F23C?style=flat-square&labelColor=0C0D0B">
+  <img alt="Version 0.3.0" src="https://img.shields.io/badge/version-0.3.0-C9F23C?style=flat-square&labelColor=0C0D0B">
   <img alt="Kotlin + Jetpack Compose" src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-C9F23C?style=flat-square&labelColor=0C0D0B">
   <img alt="Server: Bun + SQLite" src="https://img.shields.io/badge/server-Bun%20%2B%20SQLite-C9F23C?style=flat-square&labelColor=0C0D0B">
 </p>
 
 <p align="center">
   <a href="https://wattsup.crqch.dev"><strong>Live global dashboard</strong></a> ·
-  <a href="https://github.com/crqch/wattsup/releases/tag/v0.2.0"><strong>Latest release (0.2.0)</strong></a> ·
+  <a href="https://github.com/crqch/wattsup/releases/tag/v0.3.0"><strong>Latest release (0.3.0)</strong></a> ·
   <a href="https://github.com/crqch/wattsup"><strong>Source</strong></a>
 </p>
 
@@ -69,6 +69,16 @@ and, only if you opt in, adds your reps to a live global counter.</p>
 - **Open-source server included.** A zero-runtime-dependency Bun + TypeScript + SQLite service with a
   live web dashboard, SSE fan-out, idempotent contributions, validation, rate limits, tests and a
   Dockerfile.
+
+## 0.3.0 highlights
+
+| Area | What changed |
+| --- | --- |
+| Full and lite editions | Two flavors share the same application ID and signing key. `full` ships the unified CameraX + ML Kit build; `lite` drops camera code, camera permission and detector libraries for a tiny manual `+1` APK with its own onboarding copy and artwork. |
+| Google Drive backup | Optional on-device Google authorization with the narrow `drive.file` scope and a visible `wattsup-backup.json` in the user's Drive. Restore validates with `BackupCodec`, asks for confirmation and never queues imported workouts. |
+| Signal ring artwork | Brand rings are now distorted organic bands with radial gradient bloom, sweep gradient highlights, partial bright arcs, dotted echoes and soft halos in Home, the global counter card, onboarding, History, Summary, Settings and the wrong-build screen. |
+| Install diagnostics | Startup ABI inspection catches mismatched full/lite sideloads with a friendly explanation and release link. |
+| Test coverage | 106 full-edition tests and 109 lite-edition tests, including Drive REST, consent resolution, confirmed restore and manual-edition checks. |
 
 ## 0.2.0 highlights
 
@@ -302,7 +312,7 @@ for endpoints and status codes.
 | Compose screenshot renders (18) | `./gradlew :app:recordRoborazziFullDebug --tests "com.wattsup.app.ui.ScreenshotTest"` | Real Compose renders through Robolectric 4.18.1 native graphics + Roborazzi at 412 dp widths (xhdpi), SDK 35, fixed sample data: onboarding, Home light/dark/offline, get-ready countdown, counting, rest, manual, Summary, History list/empty/calendar, detail, Settings light/dark with the tall layout, and the counting guide illustration in dark theme. |
 | Robolectric UI flows (17) + back test (1) | `./gradlew :app:testFullDebugUnitTest` | `FlowTest`: onboarding gating, Home callbacks, workout disabled/paused/counting/rest wiring, quick tap vs 3 second hold for finishing a set, finish modal keep-going and hold-to-finish, prepare countdown and skip, Summary, History list and empty state, detail delete, Settings segments, week start, labeled switches, backup result dialog and dialogs, URL validation, and the wrong-architecture fallback screen. `WorkoutBackTest`: system Back on an active workout opens the modal and only the full hold finishes. |
 | End-to-end wiring (6) | `./gradlew :app:testFullDebugUnitTest` | `AppIntegrationTest` drives the real `WattsApp` + `MainViewModel` + `AppContainer`: onboarding opt-out, prepare countdown skip, manual reps, hold-to-finish set, rest sheet, finish modal hold, Summary, Home, History, Settings opt-in toggle, backup export to a real file, import replacing history with an older start date, clear-history reset and re-import. `GlobalSyncIntegrationTest` drives opt-in delivery against MockWebServer: 503 retry with identical payload, duplicate-safe acknowledgement, shared-reps counter, snapshot cache and opt-out queue clearing. `GoogleDriveIntegrationTest` and `GoogleDriveAuthFlowTest` cover Drive backup/restore and Google sign-in consent resolution, cancellation and failure paths. |
-| Lite edition (3) | `./gradlew :app:testLiteDebugUnitTest` | `LiteEditionTest` verifies manual-only onboarding copy and artwork labels, settings without sensitivity or camera guide (and the `0.2.0-lite (2)` version row), manual mode workout copy, no camera controls and `onCameraActiveChanged(false)`. |
+| Lite edition (3) | `./gradlew :app:testLiteDebugUnitTest` | `LiteEditionTest` verifies manual-only onboarding copy and artwork labels, settings without sensitivity or camera guide (and the `0.3.0-lite (3)` version row), manual mode workout copy, no camera controls and `onCameraActiveChanged(false)`. |
 | Server tests (16) | `cd server && bun test` | Happy path, idempotency, UUID normalisation, timestamp clamping, UTC day rollover, validation matrix (400/413/415/429), rate limits, SSE initial/broadcast/heartbeat, CORS, health, static dashboard/fonts and SQLite persistence across reopen. |
 | TypeScript | `cd server && bun run typecheck` | Strict typecheck of server and tests. |
 | Android lint | `./gradlew :app:lintFullDebug :app:lintLiteDebug` | Passes with no errors. |

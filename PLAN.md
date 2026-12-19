@@ -149,9 +149,12 @@ tabular digits and a single accessibility description of the final value. Values
 
 ### 2.6 Original artwork (all drawn in code, no bitmaps)
 
-1. **Signal rings (brand motif):** a set of 5-7 concentric rounded rings, offset from a focal point
-   and partially cropped by the parent bounds. Drawn with `Canvas` strokes at decreasing alpha.
-   Appears faintly top-right on Home, inside the global card, behind Summary and in onboarding.
+1. **Signal rings (brand motif):** a set of 5-7 concentric distorted organic bands, offset from a
+   focal point and partially cropped by the parent bounds. Each band is a deterministic wobbly
+   closed path with a radial gradient bloom behind the group, a soft halo, a rotated sweep gradient
+   main stroke, a partial bright arc and dotted echoes on alternating rings. Appears faintly
+   top-right on Home, inside the global card, behind Summary, History, Settings, onboarding and the
+   wrong-build screen.
 2. **Face-distance illustration (onboarding + counting guide):** a labelled side-view diagram: a
    rounded phone with a volt lens dot lying on a ground line at the right (`PHONE ON FLOOR`), a dark
    circular `UP` head high on the left, a volt `DOWN` head lower and nearer the phone with a dotted
@@ -442,7 +445,7 @@ internal dividers. Rows are 62 dp min-height with title 17 sp SemiBold; secondar
    are stored by the app, and local export/import remains the fallback. While busy the rows are
    disabled with a `working…` trailing hint; setup, fingerprints and limits are in
    [`docs/GOOGLE_DRIVE.md`](docs/GOOGLE_DRIVE.md).
-7. **ABOUT**: `version` row (`0.2.0 (2)` full, `0.2.0-lite (2)` lite, read from
+7. **ABOUT**: `version` row (`0.3.0 (3)` full, `0.3.0-lite (3)` lite, read from
    `BuildConfig.APP_VERSION_LABEL`), `open source` row (opens repository URL in browser),
    `privacy` row (chevron → plain-language privacy dialog), `licences` row (chevron → dialog listing
    Inter Tight OFL, JetBrains Mono OFL, AndroidX, OkHttp, Kotlin, kotlinx.serialization, and in the
@@ -986,7 +989,7 @@ tests add another 16.
   authorization failure.
 - **Lite edition tests (`LiteEditionTest`, 3 tests in `src/testLite`):** manual-only onboarding copy
   and footer, settings with `manual counting` copy and no sensitivity/camera guide plus the
-  `0.2.0-lite (2)` version row, and `WorkoutRoute` reporting camera inactive with no camera controls
+  `0.3.0-lite (3)` version row, and `WorkoutRoute` reporting camera inactive with no camera controls
   while manual `+1` still fires.
 - **End-to-end wiring tests:** `AppIntegrationTest` drives the real `WattsApp` + `MainViewModel`
   + `AppContainer` (DataStore, Room, repositories) through onboarding → keep it local → get-ready
@@ -1048,7 +1051,7 @@ tests add another 16.
 ### 7.3 Release checklist
 
 1. Bump `appVersionCode` / `appVersionName` in `app/build.gradle.kts`; the version row reads
-   `BuildConfig.APP_VERSION_LABEL` per edition (`0.2.0 (2)` full, `0.2.0-lite (2)` lite).
+   `BuildConfig.APP_VERSION_LABEL` per edition (`0.3.0 (3)` full, `0.3.0-lite (3)` lite).
 2. Confirm the default server URL points at the deployed HTTPS endpoint
    (`https://wattsup.crqch.dev`) or override with `-PwattsupServerUrl=https://...`.
 3. Run server `bun test`, `bunx tsc --noEmit`; deploy container with persistent volume.
@@ -1064,7 +1067,7 @@ tests add another 16.
 
 ---
 
-## 8. Out of scope for 0.2.0 / next ideas
+## 8. Out of scope for 0.3.0 / next ideas
 
 - Google Fit / Health Connect export (v1 keeps sharing to the Android Sharesheet).
 - iOS client, accounts, friend leaderboards, teams, custom daily goals, widgets.
