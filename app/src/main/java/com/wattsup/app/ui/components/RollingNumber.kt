@@ -12,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
+import com.wattsup.app.domain.Screen
 import com.wattsup.app.util.formatCount
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -85,8 +87,9 @@ fun RollingNumber(
 ) {
     // Re-entering a screen (for example during predictive-back preview) should keep the number
     // at its last settled value instead of replaying the initial count-up from zero.
+    val scope = LocalRollingNumberScope.current
     val identity = contentDescription ?: formatter(value)
-    val initialValue = remember { cachedRollingValue(identity) }
+    val initialValue = remember { cachedRollingValue(scope, identity) }
     // Continuous displayed count, in value units. It is only read in the draw/layer phases so
     // animation frames invalidate drawing without recomposing this composable.
     val animated = remember { Animatable(initialValue) }
@@ -101,7 +104,7 @@ fun RollingNumber(
         if (durationMs <= 0 || abs(target - from) <= 0.001f) {
             animated.snapTo(target)
             rollStart = target
-            cacheRollingValue(identity, target)
+            cacheRollingValue(scope, identity, target)
             return@LaunchedEffect
         }
         animated.animateTo(
@@ -112,7 +115,7 @@ fun RollingNumber(
         // Float during the animation.
         animated.snapTo(target)
         rollStart = target
-        cacheRollingValue(identity, target)
+        cacheRollingValue(scope, identity, target)
     }
 
     val density = LocalDensity.current
@@ -320,19 +323,47 @@ fun RollingNumber(
     }
 }
 
-// Small bounded session memory of settled RollingNumber values keyed by accessible/formatted
-// identity. Re-entering screens (including predictive-back previews) reads from it so count-up
-// animations do not restart from zero.
+/** Rolling-number cache scope for the currently composed navigation entry. */
+val LocalRollingNumberScope = staticCompositionLocalOf { "app" }
+
+/** Stable cache scope name for a navigation destination. */
+fun screenRollingScope(screen: Screen): String = when (screen) {
+    Screen.Onboarding -> "onboarding"
+    Screen.Home -> "home"
+    Screen.Workout -> "workout"
+    is Screen.Summary -> "summary:${screen.workoutId}"
+    Screen.History -> "history"
+    is Screen.HistoryDetail -> "detail:${screen.workoutId}"
+    Screen.Settings -> "settings"
+}
+
+// Small bounded session memory of settled RollingNumber values keyed by navigation scope and
+// accessible/formatted identity. Re-entering the same live navigation entry (including through a
+// predictive-back preview) reads from it so count-up animations do not restart from zero. Entries
+// are cleared when their navigation entry is popped or freshly pushed.
 private val rollingValueMemory = object : LinkedHashMap<String, Float>(64, 0.75f, true) {
     override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Float>?): Boolean =
         size > 256
 }
 
-private fun cachedRollingValue(identity: String): Float =
-    synchronized(rollingValueMemory) { rollingValueMemory[identity] } ?: 0f
+object RollingNumberSession {
+    fun clearScope(scope: String) {
+        val prefix = "$scope\u0000"
+        synchronized(rollingValueMemory) {
+            rollingValueMemory.keys.removeAll { it.startsWith(prefix) }
+        }
+    }
+}
 
-private fun cacheRollingValue(identity: String, value: Float) {
-    synchronized(rollingValueMemory) { rollingValueMemory[identity] = value }
+private fun rollingMemoryKey(scope: String, identity: String): String = "$scope\u0000$identity"
+
+private fun cachedRollingValue(scope: String, identity: String): Float =
+    synchronized(rollingValueMemory) { rollingValueMemory[rollingMemoryKey(scope, identity)] } ?: 0f
+
+private fun cacheRollingValue(scope: String, identity: String, value: Float) {
+    synchronized(rollingValueMemory) {
+        rollingValueMemory[rollingMemoryKey(scope, identity)] = value
+    }
 }
 
 private const val MIN_BLUR_PX = 0.5f

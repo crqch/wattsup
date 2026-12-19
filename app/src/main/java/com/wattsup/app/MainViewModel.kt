@@ -32,6 +32,8 @@ import com.wattsup.app.domain.Settings
 import com.wattsup.app.domain.ThemeMode
 import com.wattsup.app.domain.TrackingState
 import com.wattsup.app.domain.WeekStart
+import com.wattsup.app.ui.components.RollingNumberSession
+import com.wattsup.app.ui.components.screenRollingScope
 import com.wattsup.app.domain.Workout
 import com.wattsup.app.domain.WorkoutSummary
 import java.time.Instant
@@ -106,6 +108,23 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.Eagerly, GlobalUiState(ConnectionState.CONNECTING))
 
     val navStack: StateFlow<List<Screen>> = _navStack.asStateFlow()
+
+    private fun setNavStack(newStack: List<Screen>) {
+        val oldStack = _navStack.value
+        if (oldStack == newStack) return
+        val oldScreens = oldStack.toSet()
+        val newScreens = newStack.toSet()
+        // Popped entries end their number-cache session; fresh pushes start clean so numbers roll
+        // in again. Entries that stay in the stack (for example Home under History) keep their
+        // settled values across predictive-back previews.
+        for (screen in oldScreens - newScreens) RollingNumberSession.clearScope(screenRollingScope(screen))
+        for (screen in newScreens - oldScreens) RollingNumberSession.clearScope(screenRollingScope(screen))
+        _navStack.value = newStack
+    }
+
+    private fun updateNavStack(transform: (List<Screen>) -> List<Screen>) {
+        setNavStack(transform(_navStack.value))
+    }
     val activeWorkout: StateFlow<ActiveWorkout?> = _active.asStateFlow()
     val summary: StateFlow<WorkoutSummary?> = _summary.asStateFlow()
     val trackingState: StateFlow<TrackingState> = repCounter.state
@@ -119,7 +138,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             val initial = settingsRepository.settings.first()
             repCounter.setSensitivity(initial.sensitivity)
-            _navStack.value = listOf(if (initial.onboarded) Screen.Home else Screen.Onboarding)
+            setNavStack(listOf(if (initial.onboarded) Screen.Home else Screen.Onboarding))
         }
         viewModelScope.launch {
             // Fresh installs start tracking today. Upgrading from a pre-calendar build has no saved
@@ -150,28 +169,28 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             settingsRepository.completeOnboarding(optIn)
             globalRepository.onOptInChanged(optIn)
-            _navStack.value = listOf(Screen.Home)
+            setNavStack(listOf(Screen.Home))
         }
     }
 
     fun openHistory() {
-        _navStack.update { stack -> if (stack.lastOrNull() == Screen.History) stack else stack + Screen.History }
+        updateNavStack { stack -> if (stack.lastOrNull() == Screen.History) stack else stack + Screen.History }
     }
 
     fun openSettings() {
-        _navStack.update { stack -> if (stack.lastOrNull() == Screen.Settings) stack else stack + Screen.Settings }
+        updateNavStack { stack -> if (stack.lastOrNull() == Screen.Settings) stack else stack + Screen.Settings }
     }
 
     fun openWorkoutDetail(workoutId: String) {
         if (workouts.value.none { it.id == workoutId }) return
-        _navStack.update { stack ->
+        updateNavStack { stack ->
             if (stack.lastOrNull() == Screen.HistoryDetail(workoutId)) stack else stack + Screen.HistoryDetail(workoutId)
         }
     }
 
     fun goHome() {
         _summary.value = null
-        _navStack.value = listOf(Screen.Home)
+        setNavStack(listOf(Screen.Home))
     }
 
     /**
@@ -189,7 +208,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         if (stack.size > 1) {
             val next = stack.dropLast(1)
             if (top is Screen.Summary) _summary.value = null
-            _navStack.value = next
+            setNavStack(next)
         }
     }
 
@@ -504,7 +523,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             refreshHeatmapWidget()
             val top = _navStack.value.lastOrNull()
             if (top is Screen.HistoryDetail && top.workoutId == workoutId) {
-                _navStack.update { it.dropLast(1) }
+                updateNavStack { it.dropLast(1) }
             }
         }
     }
@@ -526,7 +545,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             preparing = true,
             prepareRemainingMs = PREPARE_DURATION_MS,
         )
-        _navStack.update { stack ->
+        updateNavStack { stack ->
             if (stack.lastOrNull() == Screen.Workout) stack else stack + Screen.Workout
         }
     }
@@ -684,7 +703,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         _summary.value = null
 
         if (totalReps <= 0) {
-            _navStack.value = listOf(Screen.Home)
+            setNavStack(listOf(Screen.Home))
             return
         }
 
@@ -705,7 +724,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         )
         val personalBest = DashboardCalculator.isPersonalBest(workout, workouts.value)
         _summary.value = WorkoutSummary(workout = workout, isPersonalBest = personalBest)
-        _navStack.value = listOf(Screen.Home, Screen.Summary(workout.id))
+        setNavStack(listOf(Screen.Home, Screen.Summary(workout.id)))
 
         viewModelScope.launch {
             val optIn = settings.value.globalOptIn

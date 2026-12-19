@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -53,6 +54,8 @@ import com.wattsup.app.ui.screens.OnboardingScreen
 import com.wattsup.app.ui.screens.SettingsScreen
 import com.wattsup.app.ui.screens.SummaryScreen
 import com.wattsup.app.ui.screens.WorkoutRoute
+import com.wattsup.app.ui.components.LocalRollingNumberScope
+import com.wattsup.app.ui.components.screenRollingScope
 import com.wattsup.app.ui.theme.WattsTheme
 import com.wattsup.app.util.shareWorkoutText
 import java.time.LocalDate
@@ -151,7 +154,9 @@ fun WattsApp(viewModel: MainViewModel) {
         }
 
         val renderScreen: @Composable (List<Screen>) -> Unit = { stack ->
-                    when (val screen = stack.last()) {
+            val screen = stack.last()
+            CompositionLocalProvider(LocalRollingNumberScope provides screenRollingScope(screen)) {
+                when (screen) {
                         Screen.Onboarding -> OnboardingScreen(
                             onComplete = viewModel::completeOnboarding,
                         )
@@ -252,6 +257,7 @@ fun WattsApp(viewModel: MainViewModel) {
                             onSetHapticsEnabled = viewModel::setHapticsEnabled,
                         )
                     }
+            }
         }
 
         PredictiveBackHandler(enabled = canPredictiveBack) { backEvent ->
@@ -292,7 +298,7 @@ fun WattsApp(viewModel: MainViewModel) {
             } else {
                 Box(modifier = Modifier.fillMaxSize()) {
                     val previousStack = navStack.dropLast(1)
-                    if (backPreviewActive && previousStack.isNotEmpty()) {
+                    if (backPreviewActive && !pendingPredictiveNavigation && previousStack.isNotEmpty()) {
                         // Predictive back preview: show the destination screen underneath while
                         // the current screen follows the back gesture to the right.
                         Box(modifier = Modifier.fillMaxSize()) {
@@ -303,7 +309,11 @@ fun WattsApp(viewModel: MainViewModel) {
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                val progress = backProgress.value.coerceIn(0f, 1f)
+                                val progress = if (pendingPredictiveNavigation) {
+                                    0f
+                                } else {
+                                    backProgress.value.coerceIn(0f, 1f)
+                                }
                                 translationX = progress * 120.dp.toPx()
                                 val scale = 1f - progress * 0.04f
                                 scaleX = scale
