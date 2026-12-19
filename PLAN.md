@@ -193,11 +193,17 @@ Full-screen `paper` background with a subtle volt radial glow top-right. Top row
   your reps hands-free, keeps your streak alive, and shows you the world pushing with you."*
   Supporting muted paragraph: *"no account. no paywall. your workouts stay on your phone."* Primary
   CTA: `let's go`.
-- **Page 2: Hands-free counting.** Card with the Face-distance illustration. Label:
+- **Page 2: Hands-free counting (full edition).** Card with the Face-distance illustration. Label:
   `HOW IT COUNTS`. Title: `hands-free reps.` Body: *"set your phone on the floor facing you. watts
   up watches how close your face gets to the camera and counts every clean rep. no wearables, no
   tapping."* Small bullet list with check icons: `front camera only`, `frames stay on your phone`,
   `tap +1 anytime to add a missed rep`. Primary CTA: `got it`.
+- **Page 2: Manual counting (lite edition).** Card with the original tap-target illustration
+  (`ManualCountArt`: volt "+1" button, ripple rings and `TAP +1 AFTER EACH REP` pill). Label:
+  `HOW IT COUNTS`. Title: `tap to count.` Body: *"keep your phone within reach. tap +1 after every
+  rep. no camera, no setup, no wearables, and it works on any phone."* Bullets: `no camera
+  permission needed`, `works on any phone`, `hold finish set when a set is done`. Primary CTA:
+  `got it`. Page 1 body and the page 3 footer omit camera/hands-free wording in this edition.
 - **Page 3: Global count is opt-in.** Card with the globe/lock illustration. Label: `YOUR CALL`.
   Title: `your reps. your call.` Body: *"you can always see the live global push-up count. sharing
   is opt-in: we only send the number of reps in a finished workout and a random install ID."*
@@ -206,8 +212,9 @@ Full-screen `paper` background with a subtle volt radial glow top-right. Top row
   keep a 1 dp `hairline` border and an empty outlined circle:
   - **join the global count**: *"add my workout totals to the live world count."*
   - **keep it local**: *"nothing leaves this phone. you can change this anytime."*
-  CTA: `start moving` (disabled until one option is selected). Footer note: *"never shared: camera
-  frames, face data, location, contacts or an account."*
+  CTA: `start moving` (disabled until one option is selected). Footer note (full): *"never shared:
+  camera frames, face data, location, contacts or an account."* Lite omits camera frames and face
+  data from that note.
 
 Completing page 3 writes `onboarded = true` and `globalOptIn = selection` then opens Home.
 
@@ -266,7 +273,10 @@ value updates live when returning from a workout or changing settings.
   manual rep controls are hidden, and the camera analyzer stays idle until the countdown ends or
   is skipped.
 - **Top bar:** 46 dp glass circle `X` (opens the finish confirmation modal); centre column: mono
-  `SET 01` and a tracking status chip; right 46 dp glass circle camera toggle (on/off). Chip content:
+  `SET 01` and a tracking status chip; right 46 dp glass circle camera toggle (on/off) in the full
+  edition. The lite edition hides the camera toggle and keeps a 46 dp spacer so the chip stays
+  centred. Chip content:
+  - `manual mode` with a volt dot in the lite edition when the session is running
   - `camera off` whenever the pipeline is unavailable (denied permission or binding failure)
   - `find a spot for your phone` while searching for a face (calibrating without a face, or no
     face in view)
@@ -275,8 +285,11 @@ value updates live when returning from a workout or changing settings.
   - overridden by `paused` or `resting` when those states apply.
 - **Centre stage:** giant rolling current-set count (Inter Tight Black, 148 sp for ≤2 digits),
   with a subtle scale pop + haptic per rep. Under it, a mono row `TOTAL 24` (rolling, dims to
-  `TOTAL 0` before the first rep) and the 8-bar **depth meter** which fills volt as the face
-  approaches the down threshold; bars stay faint when not tracking.
+  `TOTAL 0` before the first rep) and, in the full edition, the 8-bar **depth meter** which fills
+  volt as the face approaches the down threshold; bars stay faint when not tracking. The lite
+  edition replaces the meter with a mono `TAP +1 FOR EVERY REP` hint, and its get-ready copy reads
+  `get set, then tap +1 after every rep. counting starts in a moment.` with
+  `get comfortable and ready to count your reps.` above `start now`.
 - **Bottom dock** (`#141612` at 94 % alpha, 1 dp white-14 % border, 32 dp radius, 16 dp inner
   padding, 10 × 16 dp outer margin above the navigation inset):
   - Row 1: timer chip (`timer icon + mm:ss`, glass pill) on the left; dot + mono `LIVE` or
@@ -383,10 +396,12 @@ internal dividers. Rows are 62 dp min-height with title 17 sp SemiBold; secondar
    applies immediately and persists, crossfading the palette over 300 ms. Below a divider, `week
    starts on` offers `sunday / monday` in a sliding segmented control; it updates the Home week
    strip, weekday labels and the History calendar together and persists.
-2. **COUNTING**: `sensitivity` row + description *"how far you need to dip before a rep counts."*
-   with segmented `relaxed / balanced / strict`; divider; `counting guide` row (chevron) opens the
-   guide dialog: Face-distance illustration, 4 numbered tips, and the privacy note *"frames are
-   analysed live on-device by ML Kit and are never saved or uploaded."*
+2. **COUNTING**: full edition: `sensitivity` row + description *"how far you need to dip before a
+   rep counts."* with segmented `relaxed / balanced / strict`; divider; `counting guide` row
+   (chevron) opens the guide dialog: Face-distance illustration, 4 numbered tips, and the privacy
+   note *"frames are analysed live on-device by ML Kit and are never saved or uploaded."* Lite
+   edition: a single card reading `manual counting` / *"tap +1 after every rep. no camera, no
+   detector, no extra permission needed."* with no sensitivity control or camera guide.
 3. **REMINDERS**: `daily nudge` switch; when on, divider row `time` showing e.g. `7:00 AM` with
    chevron → custom Material 3 time picker dialog in 12/24 h system format. Turning on from Android
    13+ first requests `POST_NOTIFICATIONS`; if denied (or notifications are disabled at OS level)
@@ -419,10 +434,19 @@ internal dividers. Rows are 62 dp min-height with title 17 sp SemiBold; secondar
      sets the local shared-reps counter to 0 and sets the tracking start date to today; settings
      and opt-in choice stay intact.
    - Backup result/failure messages also open in a dialog with an `ok` action.
-6. **ABOUT**: `version` row (`0.2.0 (2)`), `open source` row (opens repository URL in browser),
+6. **GOOGLE DRIVE**: optional on-device Google authorization and Drive backup. Rows
+   `back up to google drive` (saves the same JSON backup in the user's Drive) and
+   `restore from google drive` (downloads, validates, asks for confirmation, then replaces local
+   history and restores the calendar start date; imported workouts are never queued). Uses the
+   non-sensitive `drive.file` scope via Play services `AuthorizationClient`; no accounts or tokens
+   are stored by the app, and local export/import remains the fallback. While busy the rows are
+   disabled with a `working…` trailing hint; setup, fingerprints and limits are in
+   [`docs/GOOGLE_DRIVE.md`](docs/GOOGLE_DRIVE.md).
+7. **ABOUT**: `version` row (`0.2.0 (2)` full, `0.2.0-lite (2)` lite, read from
+   `BuildConfig.APP_VERSION_LABEL`), `open source` row (opens repository URL in browser),
    `privacy` row (chevron → plain-language privacy dialog), `licences` row (chevron → dialog listing
-   Inter Tight OFL, JetBrains Mono OFL, AndroidX, OkHttp, Kotlin, kotlinx.serialization, ML Kit,
-   CameraX). Footer: small wordmark + `free & open source · made to move.`
+   Inter Tight OFL, JetBrains Mono OFL, AndroidX, OkHttp, Kotlin, kotlinx.serialization, and in the
+   full edition ML Kit and CameraX). Footer: small wordmark + `free & open source · made to move.`
 
 Toggles use a custom animated 50 × 30 dp track (on = `ink` track with `onInk` thumb and volt dot;
 off = `surfaceAlt` track with `inkFaint` thumb) whose track, border, thumb and dot colours ease
@@ -580,6 +604,12 @@ clamped to 0..1. While DOWN the meter stays mostly filled until the rep returns 
   anything. Import strictly validates the file before replacing workouts, restores the backup's
   tracking start date and never queues imported workouts for the global counter. Imported history
   can earn local stats but produces no network requests.
+- **Google Drive backup** is optional and only runs when the user taps back up or restore. Play
+  services `AuthorizationClient` performs the Google account chooser and consent on-device for the
+  `drive.file` scope; the app never stores accounts or tokens. `GoogleDriveApi` calls Drive v3 REST
+  directly (search, resumable upload, download) to store a visible `wattsup-backup.json`, and
+  `GoogleDriveClient` validates downloads with `BackupCodec`. Restoring asks for confirmation and
+  replaces local history without queueing imported workouts. No watts up backend is involved.
 - **Deleting a workout** removes any pending unsent queue row for it; accepted contributions stay.
 - No accounts, no device fingerprinting beyond the random install ID, no IP storage in the
   database. The server hashes the install ID with a configurable pepper before storing (for abuse
@@ -735,8 +765,26 @@ opt-in off waits for any in-flight request to finish and then clears every remai
 - Unidirectional data flow: `MainViewModel` exposes immutable UI states via `StateFlow`; screens are
   stateless composables receiving state + lambdas. The ViewModel coordinates repositories, workout
   session state, timers and navigation stack, and survives configuration changes.
-- Camera: CameraX `LifecycleCameraController` + `PreviewView` in an `AndroidView`; ML Kit bundled
-  face detector; a single-thread analyzer executor shut down on dispose. Camera errors never crash.
+- Editions: one product flavor dimension (`edition`) with two flavors sharing the same
+  `applicationId` (`com.wattsup.app`) and signing key so switching between them is an in-place
+  update that preserves local data.
+  - `full`: unified universal APK containing every ABI (`arm64-v8a`, `armeabi-v7a`, `x86`,
+    `x86_64`), CameraX and bundled ML Kit face detection. Camera: CameraX
+    `LifecycleCameraController` + `PreviewView` in an `AndroidView`; ML Kit bundled face detector;
+    a single-thread analyzer executor shut down on dispose. Camera errors, including native
+    `UnsatisfiedLinkError`/`Throwable` failures, never crash and fall back to manual +1.
+  - `lite`: manual `+1` counting only; no CameraX, no ML Kit, no `CAMERA` permission (manifest
+    overlay in `src/full/AndroidManifest.xml`), version suffix `-lite`, universal tiny APK. Shared
+    UI reads `BuildConfig.CAMERA_COUNTING` to swap onboarding copy/art, settings rows, privacy and
+    licence text, workout copy and camera controls. `src/full/java` and `src/lite/java` each
+    provide a `WorkoutRoute` with the same signature; `CameraPreview.kt` lives only in `full`.
+- Install diagnostics: `ArchitectureGate` wraps `WattsApp` at startup and runs
+  `ApkArchitecture.inspect(sourceDir, Build.SUPPORTED_ABIS)` on a background dispatcher. It reads
+  `lib/<abi>/` entries from the installed APK zip and compares them with the device ABIs; an APK
+  with no native libraries or an unreadable archive fails open. Mismatches show
+  `WrongArchitectureScreen` (lists both ABI sets and links to the releases page). Android Package
+  Manager normally blocks mismatched installs before launch, so this is a defensive fallback for
+  future splits or single-ABI sideloads. The unified full APK always passes.
 - Persistence:
   - **Room** `wattsup.db`: `workouts` (id TEXT PK, startedAt, completedAt, localDate, reps, setsCsv,
     durationMs, restMs) and `pending_contributions` (workoutId TEXT PK, reps, completedAt).
@@ -750,6 +798,10 @@ opt-in off waits for any in-flight request to finish and then clears every remai
   development server (for example `http://10.0.2.2:8787`) works; production builds point at HTTPS.
 - Backups: SAF CreateDocument/OpenDocument streams JSON through `ContentResolver` with an 8 MB
   import cap; `BackupCodec` performs strict schema validation with friendly messages.
+- Google Drive backup: Play services Auth (`play-services-auth` 21.4.0) supplies short-lived
+  on-device OAuth tokens for the `drive.file` scope; `GoogleDriveApi` calls Drive v3 REST through
+  OkHttp (`files.list`, resumable `files.create`/`files.update`, `files.get?alt=media`). No client
+  ID or API key is embedded in the APK, and no refresh tokens are stored on the device.
 - Reminders: `AlarmManager.setInexactRepeating` daily + `ReminderReceiver` + `BootReceiver`;
   notification channel `daily_nudge`; runtime `POST_NOTIFICATIONS` on API 33+.
 - Sharing: Android Sharesheet via `Intent.ACTION_SEND` plain text (no image generation required).
@@ -761,8 +813,9 @@ opt-in off waits for any in-flight request to finish and then clears every remai
 ```
 WattsApplication.kt        Application + AppContainer creation + notification channel
 AppContainer.kt            manual dependency graph
-MainActivity.kt            edge-to-edge host, sets content
-MainViewModel.kt           navigation stack, settings, dashboard, workout session, tracker, collection
+MainActivity.kt            edge-to-edge host, sets content inside ArchitectureGate
+MainViewModel.kt           navigation stack, settings, dashboard, workout session, tracker,
+                           collection, Google Drive consent/backup/restore state
 data/
   db/                      Entities.kt, Daos.kt, WattsDatabase.kt (Room)
   WorkoutRepository.kt     Room-backed workouts + pending contribution queue
@@ -770,25 +823,34 @@ data/
   GlobalRepository.kt      SSE loop, snapshot state/cache, contribution drain, backoff
   ReminderScheduler.kt     AlarmManager scheduler, notification channel, Reminder/Boot receivers
   GlobalApi.kt             OkHttp contribution POST, PostResult, GlobalJson snapshot parsing
+  GoogleDriveAuth.kt       GoogleDriveAuth interface + Play services AuthorizationClient wrapper
+  GoogleDriveApi.kt        Drive v3 REST client: find, resumable upload, download, friendly errors
+  GoogleDriveClient.kt     GoogleDriveGateway contract + BackupCodec validation and restore wiring
 domain/
   Models.kt                Workout, Settings, DashboardData, DayMark, GlobalUiState, CalendarDay,
                            CalendarWeek, MonthCalendar, WeekStart, ActiveWorkout, enums
   DashboardCalculator.kt   pure stats/streak/week/personal-best/7-day-chart/month-calendar logic
   BackupCodec.kt           backup schema v1 encode/decode, strict validation, friendly error messages
   RepCounter.kt            pure face-scale state machine (calibration, sensitivity, robustness)
+  ApkArchitecture.kt       reads APK lib/<abi> entries and checks compatibility with device ABIs
 ui/
   WattsApp.kt              theme application + AnimatedContent navigation + global back handling
+  ArchitectureGate.kt      startup ABI check + WrongArchitectureScreen fallback
   theme/                   Color.kt tokens, Type.kt fonts/styles, Theme.kt (WattsTheme.colors)
   components/
-    Artwork.kt             SignalRings, FaceDistanceArt, GlobeLockArt, GlobeGlyph, RadialGlow, dots
+    Artwork.kt             SignalRings, FaceDistanceArt, ManualCountArt, GlobeLockArt, GlobeGlyph,
+                           RadialGlow, dots
     Components.kt          Wordmark, PillButton, GhostTextButton, CircleIconButton,
                            SegmentedControl, WattsSwitch, WattsCard, SettingRow, WattsDialog,
                            StatCell, MicroLabel
     RollingNumber.kt       shared odometer digit-window number with vertical roll + motion blur
-    CameraPreview.kt       WorkoutCameraPreview + FaceAnalyzer (CameraX + ML Kit, single in-flight)
-  screens/                 OnboardingScreen, HomeScreen, WorkoutScreen (WorkoutRoute, RestSheet),
+  screens/                 OnboardingScreen, HomeScreen, WorkoutScreen (RestSheet),
                            SummaryScreen, HistoryScreen, HistoryDetailScreen, WorkoutDetailParts,
-                           SettingsScreen (guide/privacy/licences/server/clear/time dialogs)
+                           SettingsScreen (Google Drive, guide/privacy/licences/server/clear/time
+                           dialogs)
+full/java/...              CameraPreview.kt (CameraX + ML Kit), WorkoutRoute.kt (camera permission
+                           host)
+lite/java/...              WorkoutRoute.kt (manual-only host, no camera permission)
 util/Formatters.kt         number/date/duration/clock/share formatting helpers
 ```
 
@@ -867,11 +929,12 @@ CORS/OPTIONS, health and static dashboard.
 
 ### 7.1 Automated tests
 
-The complete Android JVM suite is **87 tests**: 50 unit tests, 18 Compose screenshot renders, 16
-screen-flow tests, 1 dedicated Back-navigation test and 2 end-to-end integration tests. Server tests
-add another 16.
+The complete full-edition Android JVM suite is **106 tests**: 64 unit tests, 18 Compose screenshot
+renders, 17 screen-flow tests, 1 dedicated Back-navigation test and 6 end-to-end integration tests.
+The lite edition adds 3 manual-only edition tests (109 total via `testLiteDebugUnitTest`). Server
+tests add another 16.
 
-- **JVM unit tests (JUnit 4, 50 tests):**
+- **JVM unit tests (JUnit 4, 64 tests):**
   - `RepCounterTest` (13 tests): median calibration ignoring outliers, sample+time calibration
     gate, five clean reps with max one count per sample, holding down/up without extras, one- and
     two-frame spike rejection, relaxed vs balanced vs strict thresholds, cooldown bounce
@@ -894,6 +957,13 @@ add another 16.
   - `GlobalApiTest` (8 tests, MockWebServer): exact four-field payload, UTC ISO `completedAt`,
     accepted/duplicate parsing, permanent vs retryable status classification, malformed success
     bodies, network/unused-port failures, invalid base URLs, snapshot parser edge cases.
+  - `GoogleDriveApiTest` (9 tests, MockWebServer): Drive search query and scope headers, resumable
+    create and update uploads, download and `BackupCodec` validation, missing/invalid backup
+    messages, 401 reconnection, quota/429/missing-session errors, oversized download rejection,
+    network errors and metadata tolerance.
+  - `ApkArchitectureTest` (5 tests): unified APK is compatible with Arm and x86 devices, single-ABI
+    APKs reject devices with other architectures, APKs without native libraries pass everywhere,
+    unreadable/non-zip sources fail open and an empty device ABI list fails open.
 - **Robolectric + Roborazzi screenshot tests (`ScreenshotTest`, 18 screenshots):** real Compose
   rendering through Robolectric 4.18.1 native graphics at 412 dp widths xhdpi, SDK 35, with fixed
   sample data (UTC, `en-US`): Onboarding welcome / counting with the redesigned guide artwork /
@@ -903,15 +973,21 @@ add another 16.
   theme. PNGs are recorded into `app/build/outputs/roborazzi/` and copied to
   `docs/screenshots/`; the server dashboard is captured separately from the running Bun server in
   headless Chromium (`16-server-dashboard.png`).
-- **Robolectric UI flow tests (`FlowTest`, 16 tests):** onboarding gating and both opt-in
+- **Robolectric UI flow tests (`FlowTest`, 17 tests):** onboarding gating and both opt-in
   outcomes; Home live values and primary callbacks; workout zero-rep/disabled, paused, counting
   and rest-sheet control wiring; prepare countdown and skip; quick tap vs 3 second hold for
   finishing a set and finish modal keep-going/hold-to-finish; Summary share/done; empty/populated
   History; History detail delete cancel/confirm; Settings segments, week-start selection, labeled
   switches, backup result dialog, guide/privacy/clear dialogs, server URL validation and
-  empty-history disabled clear row. `WorkoutBackTest` drives AndroidX back dispatch while a workout
-  is active: system Back opens the finish modal without finishing, quick taps do nothing and only
-  the full hold ends the session.
+  empty-history disabled clear row; and the `WrongArchitectureScreen` mismatch explanation plus
+  releases link. `WorkoutBackTest` drives AndroidX back dispatch while a workout is active: system
+  Back opens the finish modal without finishing, quick taps do nothing and only the full hold ends
+  the session. `GoogleDriveAuthFlowTest` (3 tests) covers consent resolution, cancellation and
+  authorization failure.
+- **Lite edition tests (`LiteEditionTest`, 3 tests in `src/testLite`):** manual-only onboarding copy
+  and footer, settings with `manual counting` copy and no sensitivity/camera guide plus the
+  `0.2.0-lite (2)` version row, and `WorkoutRoute` reporting camera inactive with no camera controls
+  while manual `+1` still fires.
 - **End-to-end wiring tests:** `AppIntegrationTest` drives the real `WattsApp` + `MainViewModel`
   + `AppContainer` (DataStore, Room, repositories) through onboarding → keep it local → get-ready
   countdown skip → manual workout → hold-to-finish set → rest → finish modal hold → Summary → Home
@@ -921,7 +997,10 @@ add another 16.
   the real opt-in pipeline against MockWebServer: an initial 503 keeps the queue row, the retry
   posts a byte-identical idempotent payload, success clears the queue, increments `sharedReps` and
   caches the snapshot; turning opt-in off removes an undelivered row and sends nothing afterwards;
-  workouts saved while off create no queue row.
+  workouts saved while off create no queue row. `GoogleDriveIntegrationTest` drives Settings →
+  Google Drive backup and restore through the real ViewModel and repository with a fake gateway,
+  including JSON validation, confirmation cancel/confirm, tracking-date restore and no queued
+  imports.
 - **Server tests (`bun test`, 16 tests):** end-to-end over HTTP/SSE with temporary SQLite files:
   health/static routes, dashboard/fonts, CORS/OPTIONS/method/404 handling, contribution happy
   path and duplicate idempotency, UUID case normalisation and salted-hash storage, old-vs-today
@@ -931,9 +1010,11 @@ add another 16.
 - **Live smoke check:** the Bun server was started against a seeded throwaway database and
   exercised with curl (`/api/v1/health`, `/api/v1/global`, `/`) plus a headless Chromium capture
   of the dashboard (`EventSource` reached `live stream` and rendered the formatted total).
-- **Lint & build:** `./gradlew :app:lintDebug` (no errors), `:app:testDebugUnitTest`,
-  `:app:assembleDebug`, `:app:assembleRelease` (signed locally with an untracked keystore; release
-  R8 + resource shrinking). `bun test` and `bun run typecheck` in `server/`.
+- **Lint & build:** `./gradlew :app:lintFullDebug :app:lintLiteDebug` (no errors),
+  `:app:testFullDebugUnitTest`, `:app:testLiteDebugUnitTest`, `:app:assembleFullDebug`,
+  `:app:assembleLiteDebug`, `:app:assembleFullRelease`, `:app:assembleLiteRelease` (signed locally
+  with an untracked keystore; release R8 + resource shrinking). `bun test` and `bun run typecheck`
+  in `server/`.
 
 ### 7.2 Manual verification checklist (device)
 
@@ -956,19 +1037,29 @@ add another 16.
   day taps, older/newer navigation clamping, month reps/active days/best streak, dark and light.
 - Backup export/import with the system document picker: JSON file content, import confirmation,
   invalid-file rejection, tracking date restore, clear-history reset of calendar and shared reps.
+- Google Drive backup on a Play-services device after registering the Android OAuth client: first
+  consent sheet, backup creating visible `wattsup-backup.json`, second backup updating in place,
+  restore confirmation/cancel, tracking-date restore, no queued imports, revoked access message,
+  and fallback behavior when Play services is unavailable.
 - Reminders (toggle, permission request, time picker, notification on trigger, reboot), share
   sheet, delete workout, clear history, server URL validation.
 - 320 dp / 360 dp / 430 dp widths, large font scale 1.3×, gesture navigation, dark and light.
 
 ### 7.3 Release checklist
 
-1. Bump `versionCode` / `versionName` in `app/build.gradle.kts` and version row copy.
+1. Bump `appVersionCode` / `appVersionName` in `app/build.gradle.kts`; the version row reads
+   `BuildConfig.APP_VERSION_LABEL` per edition (`0.2.0 (2)` full, `0.2.0-lite (2)` lite).
 2. Confirm the default server URL points at the deployed HTTPS endpoint
    (`https://wattsup.crqch.dev`) or override with `-PwattsupServerUrl=https://...`.
 3. Run server `bun test`, `bunx tsc --noEmit`; deploy container with persistent volume.
-4. Run `./gradlew clean :app:testDebugUnitTest :app:lintDebug :app:assembleRelease`.
-5. Sign with a private release keystore (never committed); verify APK signature + install on device.
-6. Tag release, attach APK and server image digest, update README screenshots if the UI changed.
+4. Run `./gradlew clean :app:testFullDebugUnitTest :app:testLiteDebugUnitTest :app:lintFullDebug :app:lintLiteDebug :app:assembleFullRelease :app:assembleLiteRelease`.
+   For Google Drive, register the Android OAuth clients for the release package and signing
+   certificate as described in [`docs/GOOGLE_DRIVE.md`](docs/GOOGLE_DRIVE.md).
+5. Sign with a private release keystore (never committed); verify both APK signatures, confirm the
+   full APK is the unified bundle with every ABI and the lite APK has no `CAMERA` permission or
+   native face-detector libraries, then install both on device.
+6. Tag release, attach both APKs (full unified and lite) and server image digest, update README
+   screenshots if the UI changed.
 7. Confirm `PLAN.md`, `README.md` and app copy contain no third-party trademarks or references.
 
 ---

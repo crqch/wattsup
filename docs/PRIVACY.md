@@ -4,11 +4,17 @@ WATTS up is built so you never have to trade your data for a push-up counter. Th
 what the app does with information in the shipped open-source code. If you run your own server,
 that server's operator is responsible for its logs and hosting environment.
 
+WATTS up ships in two editions built from the same codebase. The **full** edition uses the optional
+front camera for hands-free counting. The **lite** edition has manual `+1` counting only: it
+contains no camera code or ML Kit Face Detection, does not request the `CAMERA` permission and is
+suitable for low-end or camera-free devices. Everything else in this policy applies to both.
+
 ## What stays on your phone
 
-- **Camera frames.** The front camera is read only while a workout screen is open and the camera
-  is switched on. ML Kit Face Detection runs entirely on-device. Frames are closed as soon as each
-  detection finishes and are never written to storage, uploaded or shared.
+- **Camera frames (full edition only).** The front camera is read only while a workout screen is
+  open and the camera is switched on. ML Kit Face Detection runs entirely on-device. Frames are
+  closed as soon as each detection finishes and are never written to storage, uploaded or shared.
+  The lite edition never accesses the camera.
 - **Face measurements.** Only a derived `faceScale` number (relative bounding-box size) is passed
   to the rep counter in memory. It disappears when the set ends.
 - **Workouts, streaks and stats.** Saved workouts, set breakdowns, today/week/month/all-time totals,
@@ -28,10 +34,29 @@ that server's operator is responsible for its logs and hosting environment.
   not encrypted, so store or share it like any other personal fitness record. Nothing is uploaded by
   the app as part of export.
 
-There are no accounts, names, email addresses, phone numbers, contacts, location access, advertising
-IDs, analytics SDKs, crash reporters or third-party trackers in the app. The only network code talks
-to the one global counter server you configure. New installs default to the community instance at
-`https://wattsup.crqch.dev`; you can point the app at your own server at any time in Settings.
+There are no watts up accounts, names, email addresses, phone numbers, contacts, location access,
+advertising IDs, analytics SDKs, crash reporters or third-party trackers in the app. The network
+code talks only to the global counter server you configure (new installs default to the community
+instance at `https://wattsup.crqch.dev`) and, if you explicitly use Google Drive backup, Google's
+OAuth and Drive APIs.
+
+## Google Drive backup, only when you tap
+
+- **What happens:** Settings → Google Drive → `back up to google drive` or
+  `restore from google drive` opens Google's on-device account chooser and consent through Google
+  Play services. No watts up server is involved.
+- **What Google receives:** the OAuth request for
+  `https://www.googleapis.com/auth/drive.file`, then the JSON backup file when you back up or the
+  request to read that file when you restore. This scope only covers files watts up creates or you
+  open with it; it does not grant access to the rest of your Drive.
+- **What watts up stores:** nothing about your Google account. Access tokens are short lived and
+  handled by Google Play services in memory, never written to watts up's database or DataStore.
+- **What is in the file:** the same workouts and tracking start date as local export data. No
+  install ID, opt-in choice, shared-reps counter, theme, reminders or server URL are included.
+- **Your control:** you can skip Drive entirely or revoke watts up's access in your Google Account
+  permissions. A backup is a visible `wattsup-backup.json` in your Drive, protected by your Google
+  account, and is not separately encrypted by watts up. Restoring replaces local history only after
+  you confirm; imported workouts are never sent to the global counter.
 
 ## What leaves your phone, only if you opt in
 
@@ -108,7 +133,7 @@ addresses and request metadata; that is outside the app's database and under the
 
 | Permission | Why |
 | --- | --- |
-| `CAMERA` | Optional hands-free counting with the front camera. Deny it and the workout screen remains fully usable with the manual `+1` button. |
+| `CAMERA` | Full edition only: optional hands-free counting with the front camera. Deny it and the workout screen remains fully usable with the manual `+1` button. The lite edition does not declare this permission. |
 | `POST_NOTIFICATIONS` | Optional daily reminder. Requested only when you turn on "daily nudge" on Android 13+. |
 | `INTERNET` | Reading the live global counter and, only when opted in, sending contribution totals. |
 | `RECEIVE_BOOT_COMPLETED` | Restores your chosen daily reminder after a phone restart. |

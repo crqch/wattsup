@@ -26,9 +26,12 @@ and, only if you opt in, adds your reps to a live global counter.</p>
 
 ## What it does
 
-- **Hands-free counting.** Put your phone on the floor facing you. The front camera watches how close
-  your face gets and counts clean reps on-device with CameraX + ML Kit Face Detection. Frames never
-  leave the phone, are never saved, and manual `+1` is always one tap away.
+- **Hands-free counting (full edition).** Put your phone on the floor facing you. The front camera
+  watches how close your face gets and counts clean reps on-device with CameraX + ML Kit Face
+  Detection. Frames never leave the phone, are never saved, and manual `+1` is always one tap away.
+- **A light manual edition.** The `lite` flavor skips CameraX and ML Kit entirely, requests no
+  camera permission, and counts every rep with the `+1` button. It is a tiny universal APK for
+  low-end phones, camera-free devices, or anyone who prefers to keep it simple.
 - **A calmer start and safer finish.** Every workout opens with a 3 second get-ready countdown before
   counting begins. Finishing a set requires holding the button for 3 seconds while it fills with volt
   color; leaving an active session with system Back or the close button opens a confirmation modal
@@ -49,6 +52,11 @@ and, only if you opt in, adds your reps to a live global counter.</p>
   tracking start date; import replaces local history and restores that start date. Clearing local
   history restarts tracking today and resets the local shared-reps counter. Imported workouts are
   never queued for the global count.
+- **Optional Google Drive backup.** Connect through Google sign-in on the device and save the same
+  JSON backup as a visible `wattsup-backup.json` in your own Drive using only the narrow
+  `drive.file` scope. No watts up account or access token is stored; local export and import remain
+  the fallback if Play services is unavailable. Cloud setup is in
+  [`docs/GOOGLE_DRIVE.md`](docs/GOOGLE_DRIVE.md).
 - **A real global counter.** Home shows the live world total streamed from the hosted server at
   [wattsup.crqch.dev](https://wattsup.crqch.dev) over Server-Sent Events. Finishing a workout while
   opted in queues one tiny, idempotent contribution and retries safely if the network drops.
@@ -73,6 +81,23 @@ and, only if you opt in, adds your reps to a live global counter.</p>
 | Session flow | 3 second get-ready countdown with `start now` skip; hold-for-3s finish-set button with left-to-right volt fill; hold-to-finish modal for Back, the close button and finishing from rest. |
 | Counting guide art | Redesigned labelled side-view illustration: UP head, DOWN head, dotted arrow, lens signal arcs and `PHONE ON FLOOR` label, verified in light and dark themes. |
 | Default server | New installs use the hosted counter at `https://wattsup.crqch.dev`; local development URLs remain one build flag or one Settings edit away. |
+
+## Editions
+
+Two builds share the same application ID (`com.wattsup.app`) and signing key, so switching between
+them is an in-place update that keeps workouts, settings, streaks and backups intact.
+
+| Edition | What it includes | Counting | Camera permission | APK |
+| --- | --- | --- | --- | --- |
+| **full** | Unified universal APK with `arm64-v8a`, `armeabi-v7a`, `x86` and `x86_64` native libraries, CameraX + bundled ML Kit Face Detection | Hands-free front camera plus manual `+1` | Optional, requested only when a workout opens | `~41 MB` (`app-full-release.apk`) |
+| **lite** | No CameraX, no ML Kit, no camera code and no `CAMERA` permission; original manual tap-target illustration and manual-only copy | Manual `+1` only | None | `~2.9 MB` (`app-lite-release.apk`) |
+
+The full edition is intentionally one unified build rather than per-ABI splits, so a single
+download works on every phone. As a defensive check (for example if a future split or a single-ABI
+build is ever sideloaded onto the wrong processor), the app inspects the installed APK's
+`lib/<abi>/` folders against `Build.SUPPORTED_ABIS` at startup and shows an explanatory "wrong
+build" screen with a link to the releases page instead of failing later on a native library. Android
+usually blocks mismatched installs before the app can launch, so this screen is a fallback.
 
 ## Screenshots
 
@@ -121,10 +146,11 @@ by `server/` with the stream connected. Offline, empty-state, detail and compone
 ├── assets/icon.svg         master brand mark (adapted into the Android adaptive icon)
 ├── docs/
 │   ├── PRIVACY.md          plain-language privacy policy
+│   ├── GOOGLE_DRIVE.md     optional Drive backup and Google Cloud OAuth setup
 │   ├── API.md              server API reference, env vars, Docker, smoke tests
 │   ├── licenses/           SIL OFL texts for Inter Tight and JetBrains Mono
 │   └── screenshots/        18 generated Compose renders + server dashboard capture
-├── app/                    Android app (Kotlin 2.0, Jetpack Compose, Room, CameraX, ML Kit)
+├── app/                    Android app (Kotlin 2.0, Jetpack Compose, Room; full + lite flavors)
 ├── server/                 Bun + TypeScript realtime counter + web dashboard + tests
 └── output/                 built debug/release APKs (gitignored)
 ```
@@ -160,18 +186,23 @@ Requirements: JDK 17+ (JDK 21 tested), Android SDK Platform 35 and Build-Tools 3
 `ANDROID_HOME` environment variable or `local.properties` with `sdk.dir=...`.
 
 ```bash
-./gradlew :app:assembleDebug
-# → app/build/outputs/apk/debug/app-debug.apk  (application ID com.wattsup.app.debug)
+./gradlew :app:assembleFullDebug
+# → app/build/outputs/apk/full/debug/app-full-debug.apk  (application ID com.wattsup.app.debug)
+
+./gradlew :app:assembleLiteDebug
+# → app/build/outputs/apk/lite/debug/app-lite-debug.apk  (application ID com.wattsup.app.debug)
 ```
 
-Install on an emulator or device with `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
+Install on an emulator or device with `adb install -r app/build/outputs/apk/full/debug/app-full-debug.apk`
+(or the lite APK instead). Release builds use the same flavor names:
+`./gradlew :app:assembleFullRelease :app:assembleLiteRelease`.
 
 Builds point at the hosted counter (`https://wattsup.crqch.dev`) by default, so the live global card
 works out of the box. For local development, bake in the emulator loopback to a server started with
 `bun start`:
 
 ```bash
-./gradlew :app:assembleDebug -PwattsupServerUrl=http://10.0.2.2:8787
+./gradlew :app:assembleFullDebug -PwattsupServerUrl=http://10.0.2.2:8787
 ```
 
 On a physical phone, open **Settings → Global count → Connection** and enter your computer or server's
@@ -185,7 +216,7 @@ x86_64 developer machines no override is needed.
 ### Release builds
 
 ```bash
-./gradlew :app:assembleRelease
+./gradlew :app:assembleFullRelease :app:assembleLiteRelease
 ```
 
 Release builds enable R8 and resource shrinking. Signing is read from an untracked
@@ -253,6 +284,13 @@ the total is zero.
   counter to zero and restarts the calendar today, so a backup made after a reset carries the new
   start date.
 
+- **Google Drive backup** is optional and user triggered. The app asks Google Play services on the
+  device for a short-lived access token with the `drive.file` scope, then calls the Drive v3 REST
+  API to store `wattsup-backup.json` in the user's Drive. Restore downloads and validates the file
+  with `BackupCodec` before showing a confirmation dialog. No account details or access tokens are
+  stored by watts up, and imported workouts are never queued for the global counter. See
+  [`docs/GOOGLE_DRIVE.md`](docs/GOOGLE_DRIVE.md) for Google Cloud setup and the package fingerprints.
+
 Read [`docs/PRIVACY.md`](docs/PRIVACY.md) for the complete data inventory and [`docs/API.md`](docs/API.md)
 for endpoints and status codes.
 
@@ -260,20 +298,22 @@ for endpoints and status codes.
 
 | Suite | Command | What it covers |
 | --- | --- | --- |
-| JVM unit tests (50) | `./gradlew :app:testDebugUnitTest` | `RepCounterTest`, `DashboardCalculatorTest` (including calendar window, start-date clamping, month stats and week-start overrides), `FormattersTest`, `BackupCodecTest` (round trip, normalisation and strict rejection matrix), `GlobalApiTest` (minimal payload and response classification against MockWebServer). |
-| Compose screenshot renders (18) | `./gradlew :app:recordRoborazziDebug --tests "com.wattsup.app.ui.ScreenshotTest"` | Real Compose renders through Robolectric 4.18.1 native graphics + Roborazzi at 412 dp widths (xhdpi), SDK 35, fixed sample data: onboarding, Home light/dark/offline, get-ready countdown, counting, rest, manual, Summary, History list/empty/calendar, detail, Settings light/dark with the tall layout, and the counting guide illustration in dark theme. |
-| Robolectric UI flows (16) + back test (1) | `./gradlew :app:testDebugUnitTest` | `FlowTest`: onboarding gating, Home callbacks, workout disabled/paused/counting/rest wiring, quick tap vs 3 second hold for finishing a set, finish modal keep-going and hold-to-finish, prepare countdown and skip, Summary, History list and empty state, detail delete, Settings segments, week start, labeled switches, backup result dialog and dialogs, URL validation. `WorkoutBackTest`: system Back on an active workout opens the modal and only the full hold finishes. |
-| End-to-end wiring (2) | `./gradlew :app:testDebugUnitTest` | `AppIntegrationTest` drives the real `WattsApp` + `MainViewModel` + `AppContainer`: onboarding opt-out, prepare countdown skip, manual reps, hold-to-finish set, rest sheet, finish modal hold, Summary, Home, History, Settings opt-in toggle, backup export to a real file, import replacing history with an older start date, clear-history reset and re-import. `GlobalSyncIntegrationTest` drives opt-in delivery against MockWebServer: 503 retry with identical payload, duplicate-safe acknowledgement, shared-reps counter, snapshot cache and opt-out queue clearing. |
+| JVM unit tests (64) | `./gradlew :app:testFullDebugUnitTest` | `RepCounterTest`, `DashboardCalculatorTest` (including calendar window, start-date clamping, month stats and week-start overrides), `FormattersTest`, `BackupCodecTest` (round trip, normalisation and strict rejection matrix), `GlobalApiTest` (minimal payload and response classification against MockWebServer), `GoogleDriveApiTest` (Drive REST client, backup/restore payloads and token-free error paths) and `ApkArchitectureTest` (unified APK compatibility, single-ABI mismatch, no-native-libraries and fail-open cases). |
+| Compose screenshot renders (18) | `./gradlew :app:recordRoborazziFullDebug --tests "com.wattsup.app.ui.ScreenshotTest"` | Real Compose renders through Robolectric 4.18.1 native graphics + Roborazzi at 412 dp widths (xhdpi), SDK 35, fixed sample data: onboarding, Home light/dark/offline, get-ready countdown, counting, rest, manual, Summary, History list/empty/calendar, detail, Settings light/dark with the tall layout, and the counting guide illustration in dark theme. |
+| Robolectric UI flows (17) + back test (1) | `./gradlew :app:testFullDebugUnitTest` | `FlowTest`: onboarding gating, Home callbacks, workout disabled/paused/counting/rest wiring, quick tap vs 3 second hold for finishing a set, finish modal keep-going and hold-to-finish, prepare countdown and skip, Summary, History list and empty state, detail delete, Settings segments, week start, labeled switches, backup result dialog and dialogs, URL validation, and the wrong-architecture fallback screen. `WorkoutBackTest`: system Back on an active workout opens the modal and only the full hold finishes. |
+| End-to-end wiring (6) | `./gradlew :app:testFullDebugUnitTest` | `AppIntegrationTest` drives the real `WattsApp` + `MainViewModel` + `AppContainer`: onboarding opt-out, prepare countdown skip, manual reps, hold-to-finish set, rest sheet, finish modal hold, Summary, Home, History, Settings opt-in toggle, backup export to a real file, import replacing history with an older start date, clear-history reset and re-import. `GlobalSyncIntegrationTest` drives opt-in delivery against MockWebServer: 503 retry with identical payload, duplicate-safe acknowledgement, shared-reps counter, snapshot cache and opt-out queue clearing. `GoogleDriveIntegrationTest` and `GoogleDriveAuthFlowTest` cover Drive backup/restore and Google sign-in consent resolution, cancellation and failure paths. |
+| Lite edition (3) | `./gradlew :app:testLiteDebugUnitTest` | `LiteEditionTest` verifies manual-only onboarding copy and artwork labels, settings without sensitivity or camera guide (and the `0.2.0-lite (2)` version row), manual mode workout copy, no camera controls and `onCameraActiveChanged(false)`. |
 | Server tests (16) | `cd server && bun test` | Happy path, idempotency, UUID normalisation, timestamp clamping, UTC day rollover, validation matrix (400/413/415/429), rate limits, SSE initial/broadcast/heartbeat, CORS, health, static dashboard/fonts and SQLite persistence across reopen. |
 | TypeScript | `cd server && bun run typecheck` | Strict typecheck of server and tests. |
-| Android lint | `./gradlew :app:lintDebug` | Passes with no errors. |
+| Android lint | `./gradlew :app:lintFullDebug :app:lintLiteDebug` | Passes with no errors. |
 | Live smoke check | manual / headless Chromium | Hosted Bun server verified over HTTPS: health, global snapshot, dashboard HTML, SSE initial snapshot and invalid POST returning 400 without counting fake reps. |
 
-Android JVM tests total **87** (50 unit + 18 screenshot + 16 flow + 1 back + 2 integration). Screenshot
-recording writes PNGs to `app/build/outputs/roborazzi/`; the curated set is copied to
-`docs/screenshots/`. Robolectric native graphics makes these renders possible on Linux aarch64 without
-an emulator. Reproducing screenshots on a different CPU architecture can shift a few anti-aliasing
-channel values, so record and verify on the same architecture.
+The full edition's Android JVM suite totals **106 tests** (64 unit + 18 screenshot + 17 flow + 1 back
++ 6 integration). The lite edition runs the same shared suite plus its 3 edition-specific tests (109
+total). Screenshot recording writes PNGs to `app/build/outputs/roborazzi/`; the curated set is copied
+to `docs/screenshots/`. Robolectric native graphics makes these renders possible on Linux aarch64
+without an emulator. Reproducing screenshots on a different CPU architecture can shift a few
+anti-aliasing channel values, so record and verify on the same architecture.
 
 ### Manual verification notes
 
