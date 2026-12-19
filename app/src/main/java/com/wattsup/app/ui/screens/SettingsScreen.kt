@@ -102,7 +102,7 @@ import com.wattsup.app.ui.theme.InterTight
 import com.wattsup.app.ui.theme.JetBrainsMono
 import com.wattsup.app.ui.theme.WattsTheme
 import com.wattsup.app.ui.theme.WattsType
-import com.wattsup.app.ui.theme.WorkoutBg
+import com.wattsup.app.ui.theme.FieldBlack
 import com.wattsup.app.ui.theme.WorkoutDanger
 import com.wattsup.app.ui.theme.WorkoutDock
 import com.wattsup.app.ui.theme.WorkoutFaint
@@ -211,7 +211,7 @@ fun SettingsScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(WorkoutBg),
+            .background(FieldBlack),
     ) {
         Column(
             modifier = Modifier

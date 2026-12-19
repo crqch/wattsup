@@ -55,7 +55,7 @@ import com.wattsup.app.ui.components.WattsWordmark
 import com.wattsup.app.ui.theme.InterTight
 import com.wattsup.app.ui.theme.WattsTheme
 import com.wattsup.app.ui.theme.WattsType
-import com.wattsup.app.ui.theme.WorkoutBg
+import com.wattsup.app.ui.theme.FieldBlack
 import com.wattsup.app.ui.theme.WorkoutGlass
 import com.wattsup.app.ui.theme.WorkoutGlassBorder
 import com.wattsup.app.ui.theme.WorkoutMuted
@@ -89,7 +89,7 @@ fun HomeScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(WorkoutBg),
+            .background(FieldBlack),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -138,7 +138,7 @@ fun HomeScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(WorkoutBg)
+                    .background(FieldBlack)
                     .navigationBarsPadding()
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
