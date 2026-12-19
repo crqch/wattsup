@@ -21,7 +21,7 @@ What changed in each version of watts up. APK downloads are on the [Releases pag
 
 ## 0.3.4
 
-- **License:** the app and project are now licensed under GPL-3.0; updated the About row, licences dialog and repository LICENSE.
+- **Licence details:** the About row and licences dialog show GPL-3.0 for watts up alongside the licences of bundled fonts and libraries.
 - **Seamless predictive back:** the back gesture now continues from the live gesture offset to completion instead of resetting and replaying a second animation. The destination screen stays visible underneath and the navigation swap is instant once the fade completes.
 - **Digit spacing while rolling:** selective rolling now clips the full text layout instead of stitching separately measured substrings, so spacing and letter gaps between moving and static digits stay identical after the transition.
 - **Animated Advanced accordion:** expanding and collapsing the Advanced settings card now animates its height and chevron.
