@@ -17,7 +17,7 @@ and shows you the world pushing with you. Only if you feel like sharing.</p>
 <p align="center">
   <a href="LICENSE"><img alt="GPL-3.0-or-later license" src="https://img.shields.io/badge/license-GPL--3.0--or--later-0C0D0B?style=flat-square"></a>
   <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-C9F23C?style=flat-square&labelColor=0C0D0B">
-  <img alt="Version 0.3.3" src="https://img.shields.io/badge/version-0.3.3-C9F23C?style=flat-square&labelColor=0C0D0B">
+  <img alt="Version 0.3.4" src="https://img.shields.io/badge/version-0.3.4-C9F23C?style=flat-square&labelColor=0C0D0B">
   <img alt="Kotlin + Jetpack Compose" src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-C9F23C?style=flat-square&labelColor=0C0D0B">
 </p>
 
@@ -40,7 +40,7 @@ and shows you the world pushing with you. Only if you feel like sharing.</p>
 - **Counts while you push.** Put your phone on the floor facing you. The front camera watches how close your face gets and counts clean reps on-device. Frames never leave the phone and are never saved. If the camera is off, denied or unavailable, manual `+1` is always one tap away.
 - **A workout screen that gets out of the way.** A short get-ready countdown, a giant rolling rep count, a 1.5 second hold to finish a set, a 30 second rest sheet with a smoothly moving bar, pause, and a stop button that opens a bottom drawer. Haptics tick on each rep, rise while you hold finish, and play a happy little pattern when you switch haptics on in Settings.
 - **Progress you can actually see.** Today, this week, this month and all-time totals. The `your progress` view keeps today centered, has lowercase short month labels, scrolls back through your whole history beyond 105 days, and opens any day's sets and stats in a bottom drawer. Streaks, a full workout log, personal bests, and a minimal resizable home-screen widget with the watts wordmark, a big rep count and the progress grid.
-- **Settings that stay out of the way.** About, privacy and licences live in a dark card on the black lower field, while export, import and clear history sit in a collapsible `advanced` section at the bottom of Settings. Your data stays yours: no account, no ads, no analytics. If you use Google Drive, you can back up to your own Drive with on-device sign-in and the narrow `drive.file` scope.
+- **Settings that stay out of the way.** About, privacy and licences live in a dark card on the black lower field, while export, import and clear history sit in an animated collapsible `advanced` section at the bottom of Settings; clearing local history opens a drawer with a hold-to-confirm button. Your data stays yours: no account, no ads, no analytics. If you use Google Drive, you can back up to your own Drive with on-device sign-in and the narrow `drive.file` scope.
 - **A global counter, if you opt in.** Home shows the live world total from [wattsup.crqch.dev](https://wattsup.crqch.dev). Sharing is off unless you turn it on during onboarding or later in Settings. Only the rep count, finish time and a random install ID are sent.
 
 <p align="center">
@@ -66,7 +66,7 @@ APKs are on the [Releases page](https://github.com/crqch/wattsup/releases). The 
 | **full** | Hands-free front-camera counting plus manual `+1`. This is the one to grab for most phones. |
 | **lite** | Manual `+1` only. No camera permission, no camera libraries, a tiny APK for low-end or camera-free devices. |
 
-Both builds share the same app ID and signing key, so moving between them keeps your workouts, settings and streaks. The newest version is **0.3.3**.
+Both builds share the same app ID and signing key, so moving between them keeps your workouts, settings and streaks. The newest version is **0.3.4**.
 
 ## Privacy in one breath
 

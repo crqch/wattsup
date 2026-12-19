@@ -2,6 +2,16 @@
 
 What changed in each version of watts up. APK downloads are on the [Releases page](https://github.com/crqch/wattsup/releases).
 
+## 0.3.4
+
+- **License:** the app and project are now licensed under GPL-3.0; updated the About row, licences dialog and repository LICENSE.
+- **Seamless predictive back:** the back gesture now continues from the live gesture offset to completion instead of resetting and replaying a second animation. The destination screen stays visible underneath and the navigation swap is instant once the fade completes.
+- **Digit spacing while rolling:** selective rolling now clips the full text layout instead of stitching separately measured substrings, so spacing and letter gaps between moving and static digits stay identical after the transition.
+- **Animated Advanced accordion:** expanding and collapsing the Advanced settings card now animates its height and chevron.
+- **Clear history drawer:** clear local history opens as a dark bottom drawer, and its final `clear` action is a 1.5 second hold button with rising haptics.
+- **Expandable day drawer:** the heatmap day stats drawer now opens partially and can be swiped up to maximize to full screen.
+- **Version:** bumped to 0.3.4 (versionCode 7); full suite 156 tests, lite suite 159 tests, lint 0 errors.
+
 ## 0.3.3
 
 - **Progress view fixes:** current week now sits centered in the grid using seven trailing future columns instead of hugging the right edge. The day-one/today emoji badge is clamped inside the grid so it stays visible even at edges, month labels align to the left edge of their starting column, and they use lowercase Plus Jakarta Sans instead of uppercase mono. Removed `EVERY SET COUNTS` from History.
