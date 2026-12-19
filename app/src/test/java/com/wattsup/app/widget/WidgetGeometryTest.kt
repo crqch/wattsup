@@ -15,7 +15,7 @@ class WidgetGeometryTest {
         assertEquals(WidgetSize(250f, 110f), WidgetGeometry.sanitize(null, null))
         assertEquals(WidgetSize(250f, 110f), WidgetGeometry.sanitize(0f, -4f))
         assertEquals(WidgetSize(250f, 110f), WidgetGeometry.sanitize(Float.NaN, Float.POSITIVE_INFINITY))
-        assertEquals(WidgetSize(104f, 88f), WidgetGeometry.sanitize(10f, 10f))
+        assertEquals(WidgetSize(104f, 48f), WidgetGeometry.sanitize(10f, 10f))
         assertEquals(WidgetSize(720f, 720f), WidgetGeometry.sanitize(2000f, 2000f))
     }
 
@@ -66,12 +66,24 @@ class WidgetGeometryTest {
             WidgetGeometry.modeFor(WidgetGeometry.sanitize(320f, 130f)),
         )
         assertEquals(
-            WidgetLayoutMode.STACKED,
+            WidgetLayoutMode.WIDE,
+            WidgetGeometry.modeFor(WidgetGeometry.sanitize(366f, 199f)),
+        )
+        assertEquals(
+            WidgetLayoutMode.WIDE,
             WidgetGeometry.modeFor(WidgetGeometry.sanitize(250f, 180f)),
         )
         assertEquals(
-            WidgetLayoutMode.STACKED,
+            WidgetLayoutMode.WIDE,
             WidgetGeometry.modeFor(WidgetGeometry.sanitize(320f, 230f)),
+        )
+        assertEquals(
+            WidgetLayoutMode.STACKED,
+            WidgetGeometry.modeFor(WidgetGeometry.sanitize(320f, 280f)),
+        )
+        assertEquals(
+            WidgetLayoutMode.STACKED,
+            WidgetGeometry.modeFor(WidgetGeometry.sanitize(250f, 200f)),
         )
         assertEquals(
             WidgetLayoutMode.COMPACT,

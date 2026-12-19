@@ -133,6 +133,7 @@ class ScreenshotTest {
         today = today,
         weekStart = WeekStart.SUNDAY,
         trackingSince = LocalDate.of(2026, 11, 1),
+        scrollableHistory = true,
     )
 
     private fun liveGlobal(): GlobalUiState = GlobalUiState(

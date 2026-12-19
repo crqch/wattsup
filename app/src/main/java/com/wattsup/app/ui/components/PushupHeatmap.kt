@@ -38,7 +38,7 @@ import com.wattsup.app.domain.HeatmapBadge
 import com.wattsup.app.domain.HeatmapDay
 import com.wattsup.app.domain.HeatmapCalculator
 import com.wattsup.app.domain.PushupHeatmap
-import com.wattsup.app.ui.theme.JetBrainsMono
+import com.wattsup.app.ui.theme.InterTight
 import com.wattsup.app.ui.theme.WattsTheme
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -58,7 +58,7 @@ internal fun heatmapMonthLabels(
     if (heatmap.weeks.isEmpty()) return emptyList()
     val formatter = DateTimeFormatter.ofPattern("MMM", locale)
     fun labelFor(date: java.time.LocalDate): String =
-        formatter.format(date).uppercase(locale)
+        formatter.format(date).trimEnd('.').lowercase(locale)
     val labels = mutableListOf<HeatmapMonthLabel>()
     val firstDate = heatmap.weeks.first().days.firstOrNull()?.date ?: return emptyList()
     var currentMonth: YearMonth = YearMonth.from(firstDate)
@@ -119,6 +119,9 @@ fun PushupHeatmapGrid(
         val contentWidth = slotWidth * columns
         val scrollState = rememberScrollState()
         val monthLabels = remember(heatmap) { heatmapMonthLabels(heatmap) }
+        val gap = 3.dp
+        val stepY = gridHeight / 7f
+        val cellSize = minOf(slotWidth - gap, stepY - gap).coerceAtLeast(1.dp)
         LaunchedEffect(columns, totalWidth) {
             if (columns > visibleColumns) {
                 snapshotFlow { scrollState.maxValue }.first { it > 0 }
@@ -136,24 +139,22 @@ fun PushupHeatmapGrid(
                     .height(totalHeight),
             ) {
                 monthLabels.forEach { monthLabel ->
+                    val columnCellLeft = slotWidth * monthLabel.column + (slotWidth - cellSize) / 2f
                     Text(
                         text = monthLabel.label,
                         color = colors.inkMuted,
                         style = TextStyle(
-                            fontFamily = JetBrainsMono,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 9.sp,
+                            fontFamily = InterTight,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 9.5.sp,
                             lineHeight = 12.sp,
-                            letterSpacing = 0.2.sp,
+                            letterSpacing = 0.1.sp,
                         ),
                         maxLines = 1,
                         softWrap = false,
-                        modifier = Modifier.offset(x = slotWidth * monthLabel.column + 1.dp),
+                        modifier = Modifier.offset(x = columnCellLeft, y = 0.dp),
                     )
                 }
-                val gap = 3.dp
-                val stepY = gridHeight / 7f
-                val cellSize = minOf(slotWidth - gap, stepY - gap).coerceAtLeast(1.dp)
                 Box(
                     modifier = Modifier
                         .offset(y = labelHeight + labelGap)
@@ -214,11 +215,20 @@ fun PushupHeatmapGrid(
                         }
                     }
 
-                    val emojiSize = (cellSize.value * 1.28f).coerceIn(12f, 17f).sp
+                    val emojiSizeValue = (cellSize.value * 1.28f).coerceIn(12f, 17f)
+                    val emojiSize = emojiSizeValue.sp
+                    val emojiBoxWidth = (emojiSizeValue * 1.25f).dp
+                    val emojiBoxHeight = (emojiSizeValue * 1.15f).dp
+                    val maxEmojiX = (contentWidth - emojiBoxWidth).coerceAtLeast(0.dp)
+                    val maxEmojiY = (gridHeight - emojiBoxHeight).coerceAtLeast(0.dp)
                     heatmap.badges.forEach { badge ->
                         val position = badgePosition(heatmap, badge) ?: return@forEach
-                        val emojiLeft = slotWidth * position.first + (slotWidth - cellSize) / 2f + cellSize - 4.dp
-                        val emojiTop = stepY * position.second + (stepY - cellSize) / 2f - 5.dp
+                        val rawLeft = slotWidth * position.first + (slotWidth - cellSize) / 2f + cellSize - emojiBoxWidth * 0.42f
+                        val rawTop = stepY * position.second + (stepY - cellSize) / 2f - emojiBoxHeight * 0.35f
+                        // Keep the sticker fully inside the grid even when its day sits in the
+                        // first or last column (for example tracking started today).
+                        val emojiLeft = rawLeft.coerceIn(0.dp, maxEmojiX)
+                        val emojiTop = rawTop.coerceIn(0.dp, maxEmojiY)
                         Text(
                             text = badge.emoji,
                             color = colors.ink,

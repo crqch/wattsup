@@ -53,6 +53,9 @@ object HeatmapCalculator {
     const val DEFAULT_WEEKS = 15
     const val MAX_HISTORY_WEEKS = 520
 
+    /** Future columns appended on the in-app progress view so the current week sits centered. */
+    const val FUTURE_TRAILING_WEEKS = 7
+
     /**
      * @param scrollableHistory when true, the grid grows older than [weeks] as far back as the
      * earliest tracked day or workout (capped at [MAX_HISTORY_WEEKS]), so the in-app heatmap can
@@ -68,7 +71,6 @@ object HeatmapCalculator {
     ): PushupHeatmap {
         val requestedWeeks = weeks.coerceIn(4, MAX_HISTORY_WEEKS)
         val startOfCurrentWeek = startOfWeek(today, weekStart)
-        val endDate = startOfCurrentWeek.plusDays(6)
         val effectiveTracking = trackingSince?.let { if (it.isAfter(today)) today else it }
         val earliestWorkoutDate = workouts.mapNotNull { workout ->
             runCatching { LocalDate.parse(workout.localDate) }.getOrNull()
@@ -84,8 +86,12 @@ object HeatmapCalculator {
             val daysBetween = ChronoUnit.DAYS.between(earliestWeekStart, startOfCurrentWeek)
             (max(0L, daysBetween) / 7L).toInt() + 1
         } ?: requestedWeeks
-        val columnCount = max(requestedWeeks, neededWeeks).coerceAtMost(MAX_HISTORY_WEEKS)
-        val startDate = startOfCurrentWeek.minusWeeks((columnCount - 1).toLong())
+        val trailingFutureWeeks = if (scrollableHistory) FUTURE_TRAILING_WEEKS else 0
+        val pastColumnCount = max(requestedWeeks, neededWeeks)
+            .coerceAtMost(MAX_HISTORY_WEEKS - trailingFutureWeeks)
+        val columnCount = pastColumnCount + trailingFutureWeeks
+        val startDate = startOfCurrentWeek.minusWeeks((pastColumnCount - 1).toLong())
+        val endDate = startOfCurrentWeek.plusWeeks(trailingFutureWeeks.toLong()).plusDays(6)
         val repsByDate = HashMap<LocalDate, Int>()
         for (workout in workouts) {
             val date = runCatching { LocalDate.parse(workout.localDate) }.getOrNull() ?: continue

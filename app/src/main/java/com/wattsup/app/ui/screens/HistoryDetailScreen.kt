@@ -38,7 +38,7 @@ import com.wattsup.app.ui.components.GhostTextButton
 import com.wattsup.app.ui.components.PillButton
 import com.wattsup.app.ui.components.PillStyle
 import com.wattsup.app.ui.components.RadialGlow
-import com.wattsup.app.ui.components.WattsDialog
+import com.wattsup.app.ui.components.WattsBottomSheet
 import com.wattsup.app.ui.theme.WattsTheme
 import com.wattsup.app.ui.theme.WattsType
 import com.wattsup.app.util.formatLongDateTime
@@ -46,7 +46,7 @@ import java.util.Locale
 
 /**
  * Detail view for a saved workout: same hero + stats card as Summary, full date, share action and
- * a delete flow with a confirm dialog that explains already-shared reps stay counted.
+ * a delete flow with a confirm drawer that explains already-shared reps stay counted.
  */
 @Composable
 fun HistoryDetailScreen(
@@ -71,7 +71,7 @@ fun HistoryDetailScreen(
 
     val context = LocalContext.current
     val is24Hour = DateFormat.is24HourFormat(context)
-    var showDeleteDialog by remember { mutableStateOf(false) }
+    var showDeleteDrawer by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -141,7 +141,7 @@ fun HistoryDetailScreen(
             Spacer(Modifier.height(8.dp))
             GhostTextButton(
                 text = "delete workout",
-                onClick = { showDeleteDialog = true },
+                onClick = { showDeleteDrawer = true },
                 color = colors.danger,
                 fontSize = 15.sp,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -150,11 +150,16 @@ fun HistoryDetailScreen(
         }
     }
 
-    if (showDeleteDialog) {
-        WattsDialog(
-            onDismissRequest = { showDeleteDialog = false },
-            title = "delete this workout?",
+    if (showDeleteDrawer) {
+        WattsBottomSheet(
+            onDismissRequest = { showDeleteDrawer = false },
         ) {
+            Text(
+                text = "delete this workout?",
+                color = colors.ink,
+                style = WattsType.dialogTitle,
+            )
+            Spacer(Modifier.height(12.dp))
             Text(
                 text = "it disappears from your history, but reps already shared to the global count stay counted.",
                 color = colors.inkMuted,
@@ -167,7 +172,7 @@ fun HistoryDetailScreen(
             ) {
                 PillButton(
                     text = "keep it",
-                    onClick = { showDeleteDialog = false },
+                    onClick = { showDeleteDrawer = false },
                     modifier = Modifier.weight(1f),
                     style = PillStyle.Surface,
                     height = 52.dp,
@@ -175,7 +180,7 @@ fun HistoryDetailScreen(
                 PillButton(
                     text = "delete",
                     onClick = {
-                        showDeleteDialog = false
+                        showDeleteDrawer = false
                         onDelete()
                     },
                     modifier = Modifier.weight(1f),

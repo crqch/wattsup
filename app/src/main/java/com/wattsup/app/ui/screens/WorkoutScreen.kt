@@ -1,12 +1,18 @@
 package com.wattsup.app.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -69,7 +75,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.animation.core.LinearEasing
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.unit.sp
 import com.wattsup.app.domain.ActiveWorkout
@@ -1046,13 +1051,31 @@ fun HoldPillButton(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
-            Text(
-                text = if (p > 0.02f && enabled) "keep holding" else text,
-                color = WorkoutBg,
-                style = WattsType.button.copy(fontSize = 16.sp),
-                maxLines = 1,
-                softWrap = false,
-            )
+            AnimatedContent(
+                targetState = if (p > 0.02f && enabled) "keep holding" else text,
+                transitionSpec = {
+                    (
+                        slideInVertically(
+                            animationSpec = tween(180, easing = FastOutSlowInEasing),
+                        ) { height -> height } +
+                            fadeIn(tween(140))
+                        ) togetherWith (
+                        slideOutVertically(
+                            animationSpec = tween(150, easing = FastOutSlowInEasing),
+                        ) { height -> -height } +
+                            fadeOut(tween(110))
+                        ) using SizeTransform(clip = false)
+                },
+                label = "holdButtonLabel",
+            ) { label ->
+                Text(
+                    text = label,
+                    color = WorkoutBg,
+                    style = WattsType.button.copy(fontSize = 16.sp),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
             Spacer(Modifier.width(6.dp))
             Text(
                 text = "hold ${holdSeconds}s",

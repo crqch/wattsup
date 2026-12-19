@@ -109,7 +109,7 @@ class WidgetRendererTest {
 
     @Test
     fun stackedFourByThreeRendersCleanly() {
-        val bitmap = render("widget-stacked-4x3", 320f, 200f)
+        val bitmap = render("widget-stacked-4x3", 320f, 240f)
         assertHasVisiblePixels(bitmap)
     }
 

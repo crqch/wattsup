@@ -189,6 +189,9 @@ class HeatmapCalculatorTest {
             scrollableHistory = true,
         )
         assertTrue(scrollable.weeks.size > 15)
+        assertEquals(HeatmapCalculator.FUTURE_TRAILING_WEEKS, scrollable.weeks.count { week ->
+            week.days.all { it.isFuture }
+        })
         assertEquals(LocalDate.of(2026, 5, 31), scrollable.startDate)
         assertEquals(since, scrollable.badges.single().date)
         assertTrue(scrollable.weeks.first().days.any { it.date == since && it.isFirstDay })

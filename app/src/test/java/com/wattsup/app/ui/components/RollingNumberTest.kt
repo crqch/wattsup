@@ -83,6 +83,37 @@ class RollingNumberTest {
     }
 
     @Test
+    fun diffOnlyRollsChangingCharacters() {
+        val seconds = rollingTextDiff("0:18", "0:19")
+        assertTrue(seconds.sameLength)
+        assertEquals("0:1", seconds.prefix)
+        assertEquals("8", seconds.lowMiddle)
+        assertEquals("9", seconds.highMiddle)
+        assertEquals("", seconds.suffix)
+
+        val carry = rollingTextDiff("0:19", "0:20")
+        assertEquals("0:", carry.prefix)
+        assertEquals("19", carry.lowMiddle)
+        assertEquals("20", carry.highMiddle)
+
+        val suffix = rollingTextDiff("set 1 logged.", "set 2 logged.")
+        assertEquals("set ", suffix.prefix)
+        assertEquals("1", suffix.lowMiddle)
+        assertEquals("2", suffix.highMiddle)
+        assertEquals(" logged.", suffix.suffix)
+
+        val grouped = rollingTextDiff("1,240", "1,241")
+        assertEquals("1,24", grouped.prefix)
+        assertEquals("0", grouped.lowMiddle)
+        assertEquals("1", grouped.highMiddle)
+
+        val growing = rollingTextDiff("9", "10")
+        assertTrue(!growing.sameLength)
+        assertEquals("9", growing.lowMiddle)
+        assertEquals("10", growing.highMiddle)
+    }
+
+    @Test
     fun motionBlurRadiusFollowsVelocityAndRespectsCap() {
         assertEquals(0f, motionBlurRadiusPx(0f, pitchPx = 100f, maxBlurPx = 12f), EPSILON)
         val rising = motionBlurRadiusPx(5f, pitchPx = 100f, maxBlurPx = 12f)

@@ -22,7 +22,7 @@ object WidgetGeometry {
     const val DEFAULT_WIDTH_DP = 250f
     const val DEFAULT_HEIGHT_DP = 110f
     const val MIN_WIDTH_DP = 104f
-    const val MIN_HEIGHT_DP = 88f
+    const val MIN_HEIGHT_DP = 48f
     const val MAX_WIDTH_DP = 720f
     const val MAX_HEIGHT_DP = 720f
 
@@ -79,7 +79,10 @@ object WidgetGeometry {
         val aspectRatio = size.widthDp / size.heightDp
         return when {
             size.widthDp < 190f -> WidgetLayoutMode.COMPACT
-            aspectRatio >= 1.85f || (aspectRatio >= 1.5f && size.heightDp <= 160f) -> WidgetLayoutMode.WIDE
+            // Real 4x2 widgets on Pixel launchers measure around 366x200 dp (ratio ~1.8);
+            // keep any clearly landscape widget in the side-by-side layout so wordmark, count and
+            // grid never collapse into one column.
+            aspectRatio >= 1.35f -> WidgetLayoutMode.WIDE
             else -> WidgetLayoutMode.STACKED
         }
     }

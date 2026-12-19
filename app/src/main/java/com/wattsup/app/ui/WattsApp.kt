@@ -3,7 +3,7 @@ package com.wattsup.app.ui
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,13 +21,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wattsup.app.BuildConfig
@@ -124,43 +129,11 @@ fun WattsApp(viewModel: MainViewModel) {
             }
         }
 
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = colors.paper,
-        ) {
-            if (navStack.isEmpty()) {
-                // First frame while DataStore loads the onboarded flag: plain paper, no flash.
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(colors.paper),
-                )
-            } else {
-                BackHandler(
-                    enabled = topScreen != Screen.Workout && (
-                        navStack.size > 1 || (topScreen != null && topScreen != Screen.Onboarding)
-                        ),
-                ) {
-                    viewModel.onBack()
-                }
+        val canPredictiveBack = topScreen != Screen.Workout && navStack.size > 1
+        var backProgress by remember { mutableFloatStateOf(0f) }
+        val backPreviewActive by remember { derivedStateOf { backProgress > 0.001f } }
 
-                AnimatedContent(
-                    targetState = navStack,
-                    modifier = Modifier.fillMaxSize(),
-                    transitionSpec = {
-                        val forward = targetState.size >= initialState.size
-                        (
-                            slideInHorizontally(tween(270)) { width ->
-                                if (forward) width / 5 else -width / 4
-                            } + fadeIn(tween(260))
-                            ) togetherWith (
-                            slideOutHorizontally(tween(220)) { width ->
-                                if (forward) -width / 8 else width / 5
-                            } + fadeOut(tween(160))
-                            ) using SizeTransform(clip = false)
-                    },
-                    label = "appScreens",
-                ) { stack ->
+        val renderScreen: @Composable (List<Screen>) -> Unit = { stack ->
                     when (val screen = stack.last()) {
                         Screen.Onboarding -> OnboardingScreen(
                             onComplete = viewModel::completeOnboarding,
@@ -261,6 +234,72 @@ fun WattsApp(viewModel: MainViewModel) {
                             onCancelGoogleDriveRestore = viewModel::cancelGoogleDriveRestore,
                             onSetHapticsEnabled = viewModel::setHapticsEnabled,
                         )
+                    }
+        }
+
+        PredictiveBackHandler(enabled = canPredictiveBack) { backEvent ->
+            try {
+                backEvent.collect { event ->
+                    backProgress = event.progress.coerceIn(0f, 1f)
+                }
+                viewModel.onBack()
+            } finally {
+                backProgress = 0f
+            }
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = colors.paper,
+        ) {
+            if (navStack.isEmpty()) {
+                // First frame while DataStore loads the onboarded flag: plain paper, no flash.
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(colors.paper),
+                )
+            } else {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    val previousStack = navStack.dropLast(1)
+                    if (backPreviewActive && previousStack.isNotEmpty()) {
+                        // Predictive back preview: show the destination screen underneath while
+                        // the current screen follows the back gesture to the right.
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            renderScreen(previousStack)
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val progress = backProgress.coerceIn(0f, 1f)
+                                translationX = progress * 110.dp.toPx()
+                                val scale = 1f - progress * 0.04f
+                                scaleX = scale
+                                scaleY = scale
+                                alpha = 1f - progress * 0.06f
+                            },
+                    ) {
+                        AnimatedContent(
+                            targetState = navStack,
+                            modifier = Modifier.fillMaxSize(),
+                            transitionSpec = {
+                                val forward = targetState.size >= initialState.size
+                                (
+                                    slideInHorizontally(tween(270)) { width ->
+                                        if (forward) width / 5 else -width / 4
+                                    } + fadeIn(tween(260))
+                                    ) togetherWith (
+                                    slideOutHorizontally(tween(220)) { width ->
+                                        if (forward) -width / 8 else width / 5
+                                    } + fadeOut(tween(160))
+                                    ) using SizeTransform(clip = false)
+                            },
+                            label = "appScreens",
+                        ) { stack ->
+                            renderScreen(stack)
+                        }
                     }
                 }
             }

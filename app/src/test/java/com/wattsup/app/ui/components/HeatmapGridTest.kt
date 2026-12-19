@@ -52,12 +52,12 @@ class HeatmapGridTest {
             weekStart = WeekStart.SUNDAY,
         )
         val labels = heatmapMonthLabels(calendar, java.util.Locale.US)
-        assertEquals("SEP", labels.first().label)
+        assertEquals("sep", labels.first().label)
         assertEquals(0, labels.first().column)
-        assertTrue(labels.any { it.label == "OCT" })
-        assertTrue(labels.any { it.label == "NOV" })
-        assertEquals("DEC", labels.last().label)
-        assertTrue(labels.all { it.label.length == 3 })
+        assertTrue(labels.any { it.label == "oct" })
+        assertTrue(labels.any { it.label == "nov" })
+        assertEquals("dec", labels.last().label)
+        assertTrue(labels.all { it.label.length in 3..4 && it.label == it.label.lowercase(java.util.Locale.US) })
         assertTrue(labels.zipWithNext().all { (a, b) -> b.column > a.column })
     }
 

@@ -191,7 +191,7 @@ class AppIntegrationTest {
 
         // History lists the saved workout and can open its detail screen.
         composeRule.onNodeWithContentDescription("your history").performClick()
-        waitForText("EVERY SET COUNTS")
+        waitForText("last 7 days")
         waitForText("TODAY")
         composeRule.onNodeWithText("global push-ups").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("back").performClick()

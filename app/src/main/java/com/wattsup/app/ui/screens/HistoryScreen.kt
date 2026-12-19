@@ -148,8 +148,6 @@ fun HistoryScreen(
                 }
             }
             Spacer(Modifier.height(16.dp))
-            MicroLabel(text = "EVERY SET COUNTS")
-            Spacer(Modifier.height(6.dp))
             Text(
                 text = "your history",
                 color = colors.ink,

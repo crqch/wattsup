@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -182,12 +183,29 @@ fun RollingNumber(
             this.contentDescription = contentDescription ?: formatter(value)
         },
     ) {
+        // Static layer: unchanged characters stay crisp and never move or blur while neighbours
+        // roll. Settled frames draw the exact formatted target here.
+        Canvas(
+            modifier = Modifier.size(widthDp, heightDp),
+        ) {
+            val displayed = animated.value
+            drawStaticTextFrame(
+                displayed = displayed,
+                settled = displayed == targetFloat,
+                targetLayout = targetLayout,
+                measurer = measurer,
+                style = tabularStyle,
+                color = color,
+                formatter = formatter,
+            )
+        }
+        // Rolling layer: only characters that differ between adjacent whole values animate.
         Canvas(
             modifier = Modifier
                 .size(widthDp, heightDp)
                 .graphicsLayer {
                     val displayed = animated.value
-                    val rolling = displayed != targetFloat
+                    val rolling = displayed != targetFloat && fractionalChange(displayed) != null
                     if (rolling) {
                         val velocity = animated.velocity
                         val blur = motionBlurRadiusPx(velocity, boxHeightPx, maxBlurPx)
@@ -215,55 +233,85 @@ fun RollingNumber(
                 },
         ) {
             val displayed = animated.value
-            val settled = displayed == targetFloat
-            if (settled) {
-                // Exact target text: no fractional slide, no blur, no depth shading or tilt.
-                val left = (size.width - targetLayout.size.width) * 0.5f
-                val top = (size.height - targetLayout.size.height) * 0.5f
-                drawText(
-                    textLayoutResult = targetLayout,
-                    color = color,
-                    topLeft = Offset(left, top),
-                )
-                return@Canvas
-            }
-
+            val change = fractionalChange(displayed) ?: return@Canvas
+            val lowText = formatter(change.low)
+            val highText = formatter(change.high)
+            if (lowText == highText) return@Canvas
             val velocity = animated.velocity
             val blurPx = motionBlurRadiusPx(velocity, boxHeightPx, maxBlurPx)
             val depth = rollDepthAmount(blurPx, maxBlurPx)
             val trailDirection = sign(velocity).let { if (it == 0f) 1f else it }
-
-            clipRect(left = 0f, top = 0f, right = size.width, bottom = size.height) {
-                if (!useRenderEffect && blurPx >= MIN_BLUR_PX) {
-                    // API < 31 fallback: a short directional ghost trail approximates the blur.
-                    val samples = 4
-                    for (index in samples downTo 1) {
-                        val t = index / samples.toFloat()
-                        val alpha = 0.22f * (1f - t * 0.65f)
-                        drawRollingFrame(
-                            displayed = displayed,
-                            pitchPx = boxHeightPx,
-                            extraY = trailDirection * t * blurPx,
-                            alpha = alpha,
-                            measurer = measurer,
-                            style = tabularStyle,
-                            color = color,
-                            formatter = formatter,
-                        )
-                    }
-                }
-                drawRollingFrame(
-                    displayed = displayed,
-                    pitchPx = boxHeightPx,
-                    extraY = 0f,
-                    alpha = 1f,
+            val diff = rollingTextDiff(lowText, highText)
+            if (diff.sameLength) {
+                val segments = measureRollingSegments(
+                    diff = diff,
                     measurer = measurer,
                     style = tabularStyle,
-                    color = color,
-                    formatter = formatter,
+                    canvasWidth = size.width,
                 )
+                if (segments.midSlotWidth <= 0f) return@Canvas
+                val regionLeft = segments.startX + segments.prefixWidth
+                val regionRight = regionLeft + segments.midSlotWidth
+                clipRect(left = 0f, top = 0f, right = size.width, bottom = size.height) {
+                    if (!useRenderEffect && blurPx >= MIN_BLUR_PX) {
+                        val samples = 4
+                        for (index in samples downTo 1) {
+                            val t = index / samples.toFloat()
+                            val alpha = 0.22f * (1f - t * 0.65f)
+                            drawRollingMiddleFrame(
+                                displayed = displayed,
+                                segments = segments,
+                                pitchPx = boxHeightPx,
+                                extraY = trailDirection * t * blurPx,
+                                alpha = alpha,
+                                color = color,
+                            )
+                        }
+                    }
+                    drawRollingMiddleFrame(
+                        displayed = displayed,
+                        segments = segments,
+                        pitchPx = boxHeightPx,
+                        extraY = 0f,
+                        alpha = 1f,
+                        color = color,
+                    )
+                    clipRect(left = regionLeft, top = 0f, right = regionRight, bottom = size.height) {
+                        drawDrumShading(depth)
+                    }
+                }
+            } else {
+                clipRect(left = 0f, top = 0f, right = size.width, bottom = size.height) {
+                    if (!useRenderEffect && blurPx >= MIN_BLUR_PX) {
+                        val samples = 4
+                        for (index in samples downTo 1) {
+                            val t = index / samples.toFloat()
+                            val alpha = 0.22f * (1f - t * 0.65f)
+                            drawRollingFrame(
+                                displayed = displayed,
+                                pitchPx = boxHeightPx,
+                                extraY = trailDirection * t * blurPx,
+                                alpha = alpha,
+                                measurer = measurer,
+                                style = tabularStyle,
+                                color = color,
+                                formatter = formatter,
+                            )
+                        }
+                    }
+                    drawRollingFrame(
+                        displayed = displayed,
+                        pitchPx = boxHeightPx,
+                        extraY = 0f,
+                        alpha = 1f,
+                        measurer = measurer,
+                        style = tabularStyle,
+                        color = color,
+                        formatter = formatter,
+                    )
+                    drawDrumShading(depth)
+                }
             }
-            drawDrumShading(depth)
         }
     }
 }
@@ -329,6 +377,243 @@ internal fun perspectiveScaleX(pitchOffset: Float): Float {
 internal fun edgeFadeAlpha(pitchOffset: Float): Float {
     val p = clampPitchOffset(pitchOffset)
     return 1f - DEPTH_EDGE_FADE * p * p
+}
+
+internal data class RollingTextDiff(
+    val sameLength: Boolean,
+    val prefix: String,
+    val lowMiddle: String,
+    val highMiddle: String,
+    val suffix: String,
+)
+
+/**
+ * Splits two formatted strings into unchanged prefix/suffix and the middle that actually changes.
+ * Equal-length strings keep overlapping characters locked in place so only changing digits roll;
+ * length changes fall back to rolling the whole string.
+ */
+internal fun rollingTextDiff(from: String, to: String): RollingTextDiff {
+    if (from.length != to.length) {
+        return RollingTextDiff(
+            sameLength = false,
+            prefix = "",
+            lowMiddle = from,
+            highMiddle = to,
+            suffix = "",
+        )
+    }
+    var prefixLength = 0
+    while (prefixLength < from.length && from[prefixLength] == to[prefixLength]) {
+        prefixLength++
+    }
+    var suffixLength = 0
+    while (
+        suffixLength < from.length - prefixLength &&
+        from[from.length - 1 - suffixLength] == to[to.length - 1 - suffixLength]
+    ) {
+        suffixLength++
+    }
+    return RollingTextDiff(
+        sameLength = true,
+        prefix = from.substring(0, prefixLength),
+        lowMiddle = from.substring(prefixLength, from.length - suffixLength),
+        highMiddle = to.substring(prefixLength, to.length - suffixLength),
+        suffix = if (suffixLength > 0) from.substring(from.length - suffixLength) else "",
+    )
+}
+
+private data class FractionalChange(
+    val low: Int,
+    val high: Int,
+    val frac: Float,
+)
+
+private fun fractionalChange(displayed: Float): FractionalChange? {
+    if (!displayed.isFinite()) return null
+    val floored = floor(displayed)
+    val frac = displayed - floored
+    if (frac < FRACTION_EPSILON || frac > 1f - FRACTION_EPSILON) return null
+    val low = floored.toInt()
+    val high = ceil(displayed).toInt()
+    if (high == low) return null
+    return FractionalChange(low = low, high = high, frac = frac)
+}
+
+private data class RollingSegmentMetrics(
+    val prefixLayout: TextLayoutResult?,
+    val lowMiddleLayout: TextLayoutResult,
+    val highMiddleLayout: TextLayoutResult,
+    val suffixLayout: TextLayoutResult?,
+    val prefixWidth: Float,
+    val midSlotWidth: Float,
+    val startX: Float,
+    val midCenterX: Float,
+)
+
+private fun measureRollingSegments(
+    diff: RollingTextDiff,
+    measurer: TextMeasurer,
+    style: TextStyle,
+    canvasWidth: Float,
+): RollingSegmentMetrics {
+    fun measure(text: String): TextLayoutResult = measurer.measure(
+        text = text,
+        style = style,
+        softWrap = false,
+        maxLines = 1,
+    )
+    val prefixLayout = if (diff.prefix.isNotEmpty()) measure(diff.prefix) else null
+    val lowMiddleLayout = measure(diff.lowMiddle)
+    val highMiddleLayout = measure(diff.highMiddle)
+    val suffixLayout = if (diff.suffix.isNotEmpty()) measure(diff.suffix) else null
+    val prefixWidth = prefixLayout?.size?.width?.toFloat() ?: 0f
+    val suffixWidth = suffixLayout?.size?.width?.toFloat() ?: 0f
+    val midSlotWidth = max(lowMiddleLayout.size.width, highMiddleLayout.size.width).toFloat()
+    val totalWidth = prefixWidth + midSlotWidth + suffixWidth
+    val startX = (canvasWidth - totalWidth) / 2f
+    return RollingSegmentMetrics(
+        prefixLayout = prefixLayout,
+        lowMiddleLayout = lowMiddleLayout,
+        highMiddleLayout = highMiddleLayout,
+        suffixLayout = suffixLayout,
+        prefixWidth = prefixWidth,
+        midSlotWidth = midSlotWidth,
+        startX = startX,
+        midCenterX = startX + prefixWidth + midSlotWidth / 2f,
+    )
+}
+
+private fun DrawScope.drawStaticTextFrame(
+    displayed: Float,
+    settled: Boolean,
+    targetLayout: TextLayoutResult,
+    measurer: TextMeasurer,
+    style: TextStyle,
+    color: Color,
+    formatter: (Int) -> String,
+) {
+    val centerX = size.width * 0.5f
+    val centerY = size.height * 0.5f
+    fun drawFull(layout: TextLayoutResult) {
+        drawText(
+            textLayoutResult = layout,
+            color = color,
+            topLeft = Offset(
+                x = centerX - layout.size.width * 0.5f,
+                y = centerY - layout.size.height * 0.5f,
+            ),
+        )
+    }
+    if (settled) {
+        drawFull(targetLayout)
+        return
+    }
+    val floored = floor(displayed)
+    val frac = displayed - floored
+    val low = floored.toInt()
+    val high = ceil(displayed).toInt()
+    if (frac < FRACTION_EPSILON) {
+        drawFull(measurer.measure(formatter(low), style, softWrap = false, maxLines = 1))
+        return
+    }
+    if (frac > 1f - FRACTION_EPSILON) {
+        val shown = if (high != low) high else low
+        drawFull(measurer.measure(formatter(shown), style, softWrap = false, maxLines = 1))
+        return
+    }
+    if (high == low) {
+        drawFull(measurer.measure(formatter(low), style, softWrap = false, maxLines = 1))
+        return
+    }
+    val lowText = formatter(low)
+    val highText = formatter(high)
+    if (lowText == highText) {
+        drawFull(measurer.measure(lowText, style, softWrap = false, maxLines = 1))
+        return
+    }
+    val diff = rollingTextDiff(lowText, highText)
+    if (!diff.sameLength) {
+        // Rolling layer draws the whole string while its width changes.
+        return
+    }
+    val segments = measureRollingSegments(
+        diff = diff,
+        measurer = measurer,
+        style = style,
+        canvasWidth = size.width,
+    )
+    segments.prefixLayout?.let { layout ->
+        drawText(
+            textLayoutResult = layout,
+            color = color,
+            topLeft = Offset(
+                x = segments.startX,
+                y = centerY - layout.size.height * 0.5f,
+            ),
+        )
+    }
+    segments.suffixLayout?.let { layout ->
+        drawText(
+            textLayoutResult = layout,
+            color = color,
+            topLeft = Offset(
+                x = segments.startX + segments.prefixWidth + segments.midSlotWidth,
+                y = centerY - layout.size.height * 0.5f,
+            ),
+        )
+    }
+}
+
+private fun DrawScope.drawRollingMiddleFrame(
+    displayed: Float,
+    segments: RollingSegmentMetrics,
+    pitchPx: Float,
+    extraY: Float,
+    alpha: Float,
+    color: Color,
+) {
+    val change = fractionalChange(displayed) ?: return
+    val windowCenterY = size.height * 0.5f
+    val centerX = segments.midCenterX
+    fun drawLayout(
+        layout: TextLayoutResult,
+        centerY: Float,
+        pitchOffset: Float,
+        frameAlpha: Float,
+    ) {
+        val fade = edgeFadeAlpha(pitchOffset)
+        val combined = frameAlpha * fade
+        if (combined <= 0.001f) return
+        val drawColor = if (combined >= 1f) color else color.copy(alpha = color.alpha * combined)
+        val scaleX = perspectiveScaleX(pitchOffset)
+        val scaleY = perspectiveScaleY(pitchOffset)
+        val left = centerX - layout.size.width * 0.5f
+        val top = centerY - layout.size.height * 0.5f
+        if (scaleX == 1f && scaleY == 1f) {
+            drawText(layout, drawColor, topLeft = Offset(left, top))
+        } else {
+            scale(scaleX = scaleX, scaleY = scaleY, pivot = Offset(centerX, centerY)) {
+                drawText(layout, drawColor, topLeft = Offset(left, top))
+            }
+        }
+    }
+    val seamY = windowCenterY + extraY + (0.5f - change.frac) * pitchPx
+    val lowOffset = -change.frac + extraY / pitchPx
+    val lowScaleY = perspectiveScaleY(lowOffset)
+    drawLayout(
+        layout = segments.lowMiddleLayout,
+        centerY = seamY - 0.5f * pitchPx * lowScaleY,
+        pitchOffset = lowOffset,
+        frameAlpha = alpha,
+    )
+    val highOffset = (1f - change.frac) + extraY / pitchPx
+    val highScaleY = perspectiveScaleY(highOffset)
+    drawLayout(
+        layout = segments.highMiddleLayout,
+        centerY = seamY + 0.5f * pitchPx * highScaleY,
+        pitchOffset = highOffset,
+        frameAlpha = alpha,
+    )
 }
 
 private fun DrawScope.drawDrumShading(strength: Float) {
