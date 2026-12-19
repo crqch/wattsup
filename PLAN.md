@@ -9,7 +9,7 @@ data shapes and API contracts) lives here. No external artwork, screenshots, fon
 required; all graphics are original to this project (vector / Canvas drawings plus generated
 transparent counting-guide illustrations) and all typefaces are open source.
 
-> **0.3.4 revision note:** the wider Plus Jakarta Sans replaces Inter Tight across the app and
+> **0.3.5 revision note:** the wider Plus Jakarta Sans replaces Inter Tight across the app and
 > widget renderer. Home and Settings use inverse bottom-radius panels over a black field. Workout
 > haptics use direct platform vibrator effects with a Settings toggle, and a first-launch camera
 > throughput probe chooses the analysis resolution. The in-app `your progress` heatmap centers the
@@ -20,7 +20,10 @@ transparent counting-guide illustrations) and all typefaces are open source.
 > progress grid. Predictive back follows the gesture and continues to completion without
 > restarting. Selective rolling digits clip the full text layout so spacing never shifts. The
 > Advanced settings accordion animates, and clear local history uses a drawer with a hold-to-clear
-> action. The project is licensed under GPL-3.0. See [`CHANGELOG.md`](CHANGELOG.md) for details.
+> action. The project is licensed under GPL-3.0. The expandable day drawer now respects the
+> status-bar inset at full height, and RollingNumber remembers settled values during the session
+> so back navigation does not replay number transitions. See [`CHANGELOG.md`](CHANGELOG.md) for
+> details.
 
 ---
 
@@ -543,7 +546,7 @@ Black lower field, in order:
 
 6. **about** (dark themed even in light mode): section label in `WorkoutMuted`, then a rounded-28
    `WorkoutDock` card with a `WorkoutGlassBorder` hairline and `WorkoutText`/`WorkoutMuted` rows:
-   `version` (`0.3.4 (7)` full, `0.3.4-lite (7)` lite, read from `BuildConfig.APP_VERSION_LABEL`),
+   `version` (`0.3.5 (8)` full, `0.3.5-lite (8)` lite, read from `BuildConfig.APP_VERSION_LABEL`),
    `open source` (`GPL-3.0 · view the code on GitHub`), `privacy` (`what leaves your phone, in plain
    words`, chevron → plain-language privacy dialog), `licences` (`open-source software and fonts`,
    chevron → dialog listing Plus Jakarta Sans OFL, JetBrains Mono OFL, AndroidX, OkHttp, Kotlin,
@@ -592,7 +595,8 @@ Custom `WattsBottomSheet`: Material 3 modal bottom drawer with 32 dp top corners
 handle and navigation-bar padding. Used by the heatmap day detail, the counting guide, workout
 deletion, clear-history confirmation and the finish-session confirmation (dark `WorkoutDock`
 surface). The day detail drawer opens at the partially-expanded anchor and can be swiped up to
-maximize to full screen; the delete and clear-history drawers use normal expanded sheets (clear
+maximize to full screen, with status-bar top padding on the drag handle so the title clears the
+clock and status icons; the delete and clear-history drawers use normal expanded sheets (clear
 history's final button is a 1.5 second hold). `stop` never ends a session on tap; its drawer has
 no `FINISH SESSION` text. Predictive back is enabled through
 `android:enableOnBackInvokedCallback="true"` and a `PredictiveBackHandler` drives an interactive
@@ -600,7 +604,9 @@ preview: while gesturing back from History, Settings, detail or Summary, the des
 rendered underneath and the top screen translates right, scales slightly and fades with gesture
 progress. Releasing continues from the current offset to full completion and swaps the stack with
 no second animation; cancelling eases back to zero. On Home the handler is disabled so the system
-predictive home animation runs.
+predictive home animation runs. `RollingNumber` keeps a bounded session memory of settled values
+so destination numbers are already settled during the preview and after the swap instead of
+replaying their count-up transitions.
 
 Status bar and navigation bar are transparent. Status icons follow the active theme except on the
 dark workout surface; Home and Settings keep light navigation-bar icons in both themes because
@@ -1240,7 +1246,7 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
   failure.
 - **Lite edition tests (`LiteEditionTest`, 3 tests in `src/testLite`):** manual-only onboarding copy
   and footer, settings with `manual counting` copy and no sensitivity/camera guide plus the
-  `0.3.4-lite (7)` version row, and `WorkoutRoute` reporting camera inactive with no camera controls
+  `0.3.5-lite (8)` version row, and `WorkoutRoute` reporting camera inactive with no camera controls
   while manual `+1` still fires.
 - **End-to-end wiring tests (6 tests):** `AppIntegrationTest` drives the real `WattsApp` +
   `MainViewModel` + `AppContainer` (DataStore, Room, repositories) through onboarding -> keep it
@@ -1342,9 +1348,9 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
 ### 7.3 Release checklist
 
 1. Release candidate work stays on the `dev` branch; merge to `main` and tag only after sign-off.
-   Version is `0.3.4` / version code `7` in `app/build.gradle.kts`; the version row reads
-   `BuildConfig.APP_VERSION_LABEL` per edition (`0.3.4 (7)` full, `0.3.4-lite (7)` lite). `main`
-   stays at the last published release (`0.2.0`) until sign-off; no `0.3.4` tag or GitHub release
+   Version is `0.3.5` / version code `8` in `app/build.gradle.kts`; the version row reads
+   `BuildConfig.APP_VERSION_LABEL` per edition (`0.3.5 (8)` full, `0.3.5-lite (8)` lite). `main`
+   stays at the last published release (`0.2.0`) until sign-off; no `0.3.5` tag or GitHub release
    is created beforehand.
 2. Confirm the default server URL points at the deployed HTTPS endpoint
    (`https://wattsup.crqch.dev`) or override with `-PwattsupServerUrl=https://...`.
@@ -1367,7 +1373,7 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
 
 ---
 
-## 8. Out of scope for 0.3.4 / next ideas
+## 8. Out of scope for 0.3.5 / next ideas
 
 - Saving additional heatmap achievement emojis from the UI beyond the first-day chick: the
   `(date, emoji, rotationDegrees, label)` badge list and day drawer already render any pinned

@@ -2,6 +2,12 @@
 
 What changed in each version of watts up. APK downloads are on the [Releases page](https://github.com/crqch/wattsup/releases).
 
+## 0.3.5
+
+- **Day drawer safe area:** added top status-bar padding to the expandable day stats drawer so maximizing it no longer overlaps the clock/status icons.
+- **No number replay on back:** `RollingNumber` remembers its last settled value for each display identity during the session, so returning via predictive back (preview or committed navigation) keeps numbers settled instead of replaying the count-up animation.
+- **Version:** bumped to 0.3.5 (versionCode 8); full suite 156 tests, lite suite 159 tests, lint 0 errors.
+
 ## 0.3.4
 
 - **License:** the app and project are now licensed under GPL-3.0; updated the About row, licences dialog and repository LICENSE.
