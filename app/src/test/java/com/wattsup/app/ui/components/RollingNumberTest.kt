@@ -77,6 +77,7 @@ class RollingNumberTest {
         composeRule.waitForIdle()
         composeRule.mainClock.advanceTimeBy(120L)
         composeRule.runOnUiThread { target = 10 }
+        composeRule.waitForIdle()
         composeRule.mainClock.advanceTimeBy(500L)
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("10").assertExists()

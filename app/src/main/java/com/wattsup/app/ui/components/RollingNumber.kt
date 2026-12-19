@@ -83,11 +83,15 @@ fun RollingNumber(
     formatter: (Int) -> String = { formatCount(it) },
     contentDescription: String? = null,
 ) {
+    // Re-entering a screen (for example during predictive-back preview) should keep the number
+    // at its last settled value instead of replaying the initial count-up from zero.
+    val identity = contentDescription ?: formatter(value)
+    val initialValue = remember { cachedRollingValue(identity) }
     // Continuous displayed count, in value units. It is only read in the draw/layer phases so
     // animation frames invalidate drawing without recomposing this composable.
-    val animated = remember { Animatable(0f) }
+    val animated = remember { Animatable(initialValue) }
     // Start of the current roll, used only to keep layout width stable during the animation.
-    var rollStart by remember { mutableFloatStateOf(0f) }
+    var rollStart by remember { mutableFloatStateOf(initialValue) }
     val targetFloat = value.toFloat()
 
     LaunchedEffect(value) {
@@ -97,6 +101,7 @@ fun RollingNumber(
         if (durationMs <= 0 || abs(target - from) <= 0.001f) {
             animated.snapTo(target)
             rollStart = target
+            cacheRollingValue(identity, target)
             return@LaunchedEffect
         }
         animated.animateTo(
@@ -107,6 +112,7 @@ fun RollingNumber(
         // Float during the animation.
         animated.snapTo(target)
         rollStart = target
+        cacheRollingValue(identity, target)
     }
 
     val density = LocalDensity.current
@@ -312,6 +318,21 @@ fun RollingNumber(
             }
         }
     }
+}
+
+// Small bounded session memory of settled RollingNumber values keyed by accessible/formatted
+// identity. Re-entering screens (including predictive-back previews) reads from it so count-up
+// animations do not restart from zero.
+private val rollingValueMemory = object : LinkedHashMap<String, Float>(64, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Float>?): Boolean =
+        size > 256
+}
+
+private fun cachedRollingValue(identity: String): Float =
+    synchronized(rollingValueMemory) { rollingValueMemory[identity] } ?: 0f
+
+private fun cacheRollingValue(identity: String, value: Float) {
+    synchronized(rollingValueMemory) { rollingValueMemory[identity] = value }
 }
 
 private const val MIN_BLUR_PX = 0.5f

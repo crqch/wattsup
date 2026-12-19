@@ -33,8 +33,8 @@ val wattsupServerUrl: String = (
         ?: "https://wattsup.crqch.dev"
     ).trim().trimEnd('/')
 
-val appVersionName = "0.3.4"
-val appVersionCode = 7
+val appVersionName = "0.3.5"
+val appVersionCode = 8
 
 // Optional ABI filter for single-architecture review builds, e.g. `-PwattsupAbi=arm64-v8a`.
 // Unset (the default) keeps the full edition as one universal APK with every packaged ABI.

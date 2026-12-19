@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -744,6 +745,7 @@ fun WattsBottomSheet(
         dragHandle = {
             Box(
                 modifier = Modifier
+                    .then(if (fillAvailableHeight) Modifier.statusBarsPadding() else Modifier)
                     .padding(top = 12.dp, bottom = 10.dp)
                     .width(40.dp)
                     .height(4.dp)
