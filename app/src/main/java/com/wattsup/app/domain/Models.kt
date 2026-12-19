@@ -57,6 +57,7 @@ data class Settings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val sensitivity: Sensitivity = Sensitivity.BALANCED,
     val weekStart: WeekStart = WeekStart.SUNDAY,
+    val hapticsEnabled: Boolean = true,
     val remindersEnabled: Boolean = false,
     val reminderMinutes: Int = 7 * 60,
     val globalOptIn: Boolean = false,

@@ -1,5 +1,9 @@
 package com.wattsup.app.widget
 
+import com.wattsup.app.domain.HeatmapCalculator
+import com.wattsup.app.domain.WeekStart
+import com.wattsup.app.domain.Workout
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,19 +20,146 @@ class WidgetGeometryTest {
     }
 
     @Test
+    fun optionsUsePortraitWidthAndHeightForCurrentOrientation() {
+        assertEquals(
+            WidgetSize(160f, 150f),
+            WidgetGeometry.sizeFromOptions(
+                minWidthDp = 160f,
+                maxWidthDp = 250f,
+                minHeightDp = 90f,
+                maxHeightDp = 150f,
+                portrait = true,
+            ),
+        )
+        assertEquals(
+            WidgetSize(250f, 90f),
+            WidgetGeometry.sizeFromOptions(
+                minWidthDp = 160f,
+                maxWidthDp = 250f,
+                minHeightDp = 90f,
+                maxHeightDp = 150f,
+                portrait = false,
+            ),
+        )
+        assertEquals(
+            WidgetSize(170f, 170f),
+            WidgetGeometry.sizeFromOptions(170f, 170f, 170f, 170f, portrait = true),
+        )
+        assertEquals(
+            WidgetSize(250f, 110f),
+            WidgetGeometry.sizeFromOptions(null, 0f, -1f, null, portrait = true),
+        )
+        assertEquals(
+            WidgetSize(200f, 140f),
+            WidgetGeometry.sizeFromOptions(0f, 200f, 0f, 140f, portrait = true),
+        )
+    }
+
+    @Test
     fun layoutModesMatchTypicalWidgetResizes() {
         assertEquals(
             WidgetLayoutMode.WIDE,
             WidgetGeometry.modeFor(WidgetGeometry.sanitize(250f, 110f)),
         )
         assertEquals(
+            WidgetLayoutMode.WIDE,
+            WidgetGeometry.modeFor(WidgetGeometry.sanitize(320f, 130f)),
+        )
+        assertEquals(
             WidgetLayoutMode.STACKED,
             WidgetGeometry.modeFor(WidgetGeometry.sanitize(250f, 180f)),
+        )
+        assertEquals(
+            WidgetLayoutMode.STACKED,
+            WidgetGeometry.modeFor(WidgetGeometry.sanitize(320f, 230f)),
         )
         assertEquals(
             WidgetLayoutMode.COMPACT,
             WidgetGeometry.modeFor(WidgetGeometry.sanitize(110f, 110f)),
         )
+        assertEquals(
+            WidgetLayoutMode.COMPACT,
+            WidgetGeometry.modeFor(WidgetGeometry.sanitize(160f, 160f)),
+        )
+    }
+
+    @Test
+    fun responsiveWeekCountsFillTheAvailableGridBox() {
+        assertEquals(
+            8,
+            WidgetGeometry.weekCountFor(133f, 80f, WidgetLayoutMode.COMPACT),
+        )
+        assertEquals(
+            12,
+            WidgetGeometry.weekCountFor(170f, 84f, WidgetLayoutMode.WIDE),
+        )
+        assertEquals(
+            12,
+            WidgetGeometry.weekCountFor(131f, 69f, WidgetLayoutMode.WIDE),
+        )
+        assertEquals(
+            12,
+            WidgetGeometry.weekCountFor(124.3f, 71.6f, WidgetLayoutMode.WIDE),
+        )
+        assertEquals(
+            15,
+            WidgetGeometry.weekCountFor(230f, 110f, WidgetLayoutMode.WIDE),
+        )
+        assertEquals(
+            10,
+            WidgetGeometry.weekCountFor(140f, 90f, WidgetLayoutMode.WIDE),
+        )
+        assertEquals(
+            15,
+            WidgetGeometry.weekCountFor(288f, 130f, WidgetLayoutMode.STACKED),
+        )
+    }
+
+    @Test
+    fun recentWeeksRecomputesVisibleTotalsAndKeepsVisibleBadges() {
+        val today = LocalDate.of(2026, 12, 18)
+        val workouts = listOf(
+            workout(today, 28),
+            workout(today.minusDays(1), 18),
+            workout(today.minusDays(60), 30),
+        )
+        val full = HeatmapCalculator.compute(
+            workouts = workouts,
+            today = today,
+            weeks = 15,
+            weekStart = WeekStart.SUNDAY,
+        )
+        assertEquals(3, full.activeDays)
+        assertEquals(76, full.totalReps)
+
+        val recent = full.recentWeeks(8)
+        assertEquals(8, recent.weeks.size)
+        assertEquals(2, recent.activeDays)
+        assertEquals(46, recent.totalReps)
+        assertEquals(28, recent.bestDayReps)
+        assertEquals(28, recent.todayReps())
+        assertTrue(recent.startDate.isAfter(full.startDate))
+
+        val withVisibleBadge = HeatmapCalculator.compute(
+            workouts = workouts,
+            today = today,
+            weeks = 15,
+            weekStart = WeekStart.SUNDAY,
+            trackingSince = today.minusDays(1),
+        )
+        assertEquals(1, withVisibleBadge.badges.size)
+        assertEquals("\uD83D\uDC23", withVisibleBadge.badges.first().emoji)
+        assertEquals(1, withVisibleBadge.recentWeeks(8).badges.size)
+
+        val withOldBadge = HeatmapCalculator.compute(
+            workouts = workouts,
+            today = today,
+            weeks = 15,
+            weekStart = WeekStart.SUNDAY,
+            trackingSince = LocalDate.of(2026, 10, 1),
+        )
+        assertEquals(1, withOldBadge.badges.size)
+        assertTrue(withOldBadge.recentWeeks(4).badges.isEmpty())
     }
 
     @Test
@@ -71,4 +202,15 @@ class WidgetGeometryTest {
         assertEquals(10f, grid.originX, 0f)
         assertEquals(20f, grid.originY, 0f)
     }
+
+    private fun workout(date: LocalDate, reps: Int): Workout = Workout(
+        id = "w-$date-$reps",
+        startedAt = 0L,
+        completedAt = 0L,
+        localDate = date.toString(),
+        reps = reps,
+        sets = listOf(reps),
+        durationMs = 60_000L,
+        restMs = 0L,
+    )
 }

@@ -26,6 +26,18 @@ object WidgetGeometry {
     const val MAX_WIDTH_DP = 720f
     const val MAX_HEIGHT_DP = 720f
 
+    private const val ROWS = 7
+    private const val COMPACT_MIN_CELL_DP = 5f
+    private const val LARGE_MIN_CELL_DP = 9f
+    private const val COMPACT_MIN_FILL = 0.55f
+    private const val LARGE_MIN_FILL = 0.80f
+
+    /** Recent windows offered to small/square widgets: fewer weeks means calmer, larger squares. */
+    val COMPACT_WEEK_CANDIDATES = listOf(8, 6, 5)
+
+    /** Recent windows offered to wide/stacked widgets, from the full app heatmap down to 8 weeks. */
+    val LARGE_WEEK_CANDIDATES = listOf(15, 12, 10, 8)
+
     fun sanitize(widthDp: Float?, heightDp: Float?): WidgetSize {
         val width = (widthDp?.takeIf { it.isFinite() && it > 0f } ?: DEFAULT_WIDTH_DP)
             .coerceIn(MIN_WIDTH_DP, MAX_WIDTH_DP)
@@ -34,13 +46,82 @@ object WidgetGeometry {
         return WidgetSize(width, height)
     }
 
+    /**
+     * Resolves the launcher's option bounds for the current orientation.
+     *
+     * Launchers report min/max bounds across both orientations: in portrait the widget width is
+     * the min-width option and the height is the max-height option. Reading min-width and
+     * min-height together mixes a portrait width with a landscape height, which made the rendered
+     * bitmap too short and stretched the cells vertically once the launcher scaled it.
+     */
+    fun sizeFromOptions(
+        minWidthDp: Float?,
+        maxWidthDp: Float?,
+        minHeightDp: Float?,
+        maxHeightDp: Float?,
+        portrait: Boolean,
+    ): WidgetSize {
+        fun valid(value: Float?): Float? = value?.takeIf { it.isFinite() && it > 0f }
+        val width = if (portrait) {
+            valid(minWidthDp) ?: valid(maxWidthDp)
+        } else {
+            valid(maxWidthDp) ?: valid(minWidthDp)
+        }
+        val height = if (portrait) {
+            valid(maxHeightDp) ?: valid(minHeightDp)
+        } else {
+            valid(minHeightDp) ?: valid(maxHeightDp)
+        }
+        return sanitize(width, height)
+    }
+
     fun modeFor(size: WidgetSize): WidgetLayoutMode {
         val aspectRatio = size.widthDp / size.heightDp
         return when {
-            aspectRatio >= 1.55f && size.widthDp >= 150f -> WidgetLayoutMode.WIDE
-            size.widthDp >= 180f -> WidgetLayoutMode.STACKED
-            else -> WidgetLayoutMode.COMPACT
+            size.widthDp < 190f -> WidgetLayoutMode.COMPACT
+            aspectRatio >= 1.85f || (aspectRatio >= 1.5f && size.heightDp <= 160f) -> WidgetLayoutMode.WIDE
+            else -> WidgetLayoutMode.STACKED
         }
+    }
+
+    /**
+     * Picks how many recent weeks to show for the available heatmap box. Larger candidate lists
+     * are preferred when they keep square cells readable and fill the box; if the box is too short
+     * for the minimum cell size, the layout keeps the largest square cells available and prefers
+     * more columns on ties so the width is not left empty.
+     */
+    fun weekCountFor(
+        availableWidth: Float,
+        availableHeight: Float,
+        mode: WidgetLayoutMode,
+    ): Int {
+        val candidates = if (mode == WidgetLayoutMode.COMPACT) COMPACT_WEEK_CANDIDATES else LARGE_WEEK_CANDIDATES
+        val minCell = if (mode == WidgetLayoutMode.COMPACT) COMPACT_MIN_CELL_DP else LARGE_MIN_CELL_DP
+        val minFill = if (mode == WidgetLayoutMode.COMPACT) COMPACT_MIN_FILL else LARGE_MIN_FILL
+        if (availableWidth <= 0f || availableHeight <= 0f) return candidates.first()
+
+        var fallback = candidates.first()
+        var fallbackCell = -1f
+        for (candidate in candidates) {
+            val grid = GridGeometry.fit(
+                left = 0f,
+                top = 0f,
+                right = availableWidth,
+                bottom = availableHeight,
+                columns = candidate,
+                rows = ROWS,
+            )
+            val fillsArea = grid.gridWidth >= availableWidth * minFill &&
+                grid.gridHeight >= availableHeight * minFill
+            if (grid.cellSize >= minCell && fillsArea) return candidate
+            // When every candidate is below the readable-cell threshold (short widgets), allow a
+            // tiny cell-size difference in favour of more columns so the width is filled cleanly.
+            if (grid.cellSize > fallbackCell + 0.25f) {
+                fallback = candidate
+                fallbackCell = grid.cellSize
+            }
+        }
+        return fallback
     }
 }
 

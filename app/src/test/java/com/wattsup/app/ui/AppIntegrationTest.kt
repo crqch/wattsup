@@ -127,7 +127,7 @@ class AppIntegrationTest {
         assertEquals(0, runBlocking { container.workoutRepository.pendingCount() })
 
         // Start a workout: a get-ready countdown appears before any rep can be counted.
-        composeRule.onNodeWithText("start workout").performScrollTo().performClick()
+        composeRule.onNodeWithText("start workout").performClick()
         waitForText("get into plank position.")
         val preparing = viewModel.activeWorkout.value
         assertNotNull(preparing)
@@ -154,7 +154,7 @@ class AppIntegrationTest {
 
         // Finishing a set is a short hold; completion opens the rest sheet with the logged set.
         holdText("finish set")
-        waitForText("set 1 logged.")
+        waitForContentDescription("set 1 logged.")
         val resting = viewModel.activeWorkout.value
         assertNotNull(resting)
         assertTrue(resting!!.resting)
@@ -190,7 +190,7 @@ class AppIntegrationTest {
         assertEquals(1, viewModel.dashboard.value.streak)
 
         // History lists the saved workout and can open its detail screen.
-        composeRule.onNodeWithContentDescription("your history").performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("your history").performClick()
         waitForText("EVERY SET COUNTS")
         waitForText("TODAY")
         composeRule.onNodeWithText("global push-ups").assertDoesNotExist()

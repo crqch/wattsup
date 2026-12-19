@@ -210,6 +210,10 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch { settingsRepository.setWeekStart(value) }
     }
 
+    fun setHapticsEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setHapticsEnabled(enabled) }
+    }
+
     fun setRemindersEnabled(enabled: Boolean) {
         viewModelScope.launch {
             settingsRepository.setRemindersEnabled(enabled)
@@ -288,7 +292,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                     }
                 }
                 val noun = if (workouts.size == 1) "workout" else "workouts"
-                "backup saved with ${workouts.size} $noun. calendar starts $effective."
+                "backup saved with ${workouts.size} $noun. history starts $effective."
             } catch (error: Exception) {
                 "couldn't export data: ${error.message ?: "unknown error"}"
             }
@@ -312,7 +316,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 _summary.value = null
                 refreshHeatmapWidget()
                 val noun = if (payload.workouts.size == 1) "workout" else "workouts"
-                "imported ${payload.workouts.size} $noun. history was replaced and the calendar starts $effective."
+                "imported ${payload.workouts.size} $noun. history was replaced and history starts $effective."
             } catch (error: Exception) {
                 "couldn't import this file: ${error.message ?: "unknown error"}"
             }
@@ -416,7 +420,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                     when (val result = withContext(Dispatchers.IO) { googleDrive.saveBackup(accessToken, json) }) {
                         is DriveApiResult.Success -> {
                             val noun = if (workouts.size == 1) "workout" else "workouts"
-                            "google drive backup saved with ${workouts.size} $noun. calendar starts $effective."
+                            "google drive backup saved with ${workouts.size} $noun. history starts $effective."
                         }
                         is DriveApiResult.AuthExpired -> result.message
                         is DriveApiResult.Failure -> result.message
@@ -479,7 +483,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 _summary.value = null
                 refreshHeatmapWidget()
                 val noun = if (payload.workouts.size == 1) "workout" else "workouts"
-                "restored ${payload.workouts.size} $noun from google drive. history was replaced and the calendar starts $effective."
+                "restored ${payload.workouts.size} $noun from google drive. history was replaced and history starts $effective."
             } catch (error: Exception) {
                 "couldn't restore from google drive: ${error.message ?: "unknown error"}"
             } finally {

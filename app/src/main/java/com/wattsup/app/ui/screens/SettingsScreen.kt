@@ -21,9 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -80,7 +78,6 @@ import com.wattsup.app.ui.components.CircleIconButton
 import com.wattsup.app.ui.components.FaceDistanceArt
 import com.wattsup.app.ui.components.GhostTextButton
 import com.wattsup.app.ui.components.GlobeGlyph
-import com.wattsup.app.ui.components.MicroLabel
 import com.wattsup.app.ui.components.PillButton
 import com.wattsup.app.ui.components.PillStyle
 import com.wattsup.app.ui.components.RadialGlow
@@ -94,6 +91,9 @@ import com.wattsup.app.ui.theme.InterTight
 import com.wattsup.app.ui.theme.JetBrainsMono
 import com.wattsup.app.ui.theme.WattsTheme
 import com.wattsup.app.ui.theme.WattsType
+import com.wattsup.app.ui.theme.WorkoutBg
+import com.wattsup.app.ui.theme.WorkoutMuted
+import com.wattsup.app.ui.theme.WorkoutText
 import com.wattsup.app.util.formatClockTime
 import com.wattsup.app.util.formatCount
 import com.wattsup.app.util.formatLongDateTime
@@ -110,8 +110,9 @@ private sealed interface SettingsDialog {
 }
 
 /**
- * Settings: appearance, counting sensitivity + guide, daily local reminder with runtime
- * notification permission, opt-in global sharing + server connection, local data clearing, and
+ * Settings: a paper panel with inverse bottom corners over a black credits field. Covers look &
+ * feel, counting sensitivity + haptics + guide, daily local reminder with runtime notification
+ * permission, opt-in global sharing + server connection, local data clearing, cloud backup, and
  * about/privacy/licence dialogs. Everything persists immediately through the ViewModel.
  */
 @Composable
@@ -130,6 +131,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     defaultServerUrl: String = DEFAULT_SERVER_URL_HINT,
     onSetWeekStart: (WeekStart) -> Unit = {},
+    onSetHapticsEnabled: (Boolean) -> Unit = {},
     onExportData: (Uri) -> Unit = {},
     onImportData: (Uri) -> Unit = {},
     backupMessage: String? = null,
@@ -191,404 +193,421 @@ fun SettingsScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.paper),
+            .background(WorkoutBg),
     ) {
-        RadialGlow(
-            modifier = Modifier.matchParentSize(),
-            color = colors.volt,
-            alpha = if (colors.isDark) 0.12f else 0.22f,
-            centerXFraction = 0.95f,
-            centerYFraction = 0.0f,
-            radiusFraction = 0.72f,
-        )
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp),
+                .verticalScroll(rememberScrollState()),
         ) {
-            Row(
+            // Paper panel with inverse (bottom) corners revealing the black credits field below.
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
+                    .background(colors.paper),
             ) {
-                CircleIconButton(
-                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "back",
-                    onClick = onBack,
-                    size = 46.dp,
-                    iconSize = 22.dp,
+                RadialGlow(
+                    modifier = Modifier.matchParentSize(),
+                    color = colors.volt,
+                    alpha = if (colors.isDark) 0.12f else 0.22f,
+                    centerXFraction = 0.95f,
+                    centerYFraction = 0.0f,
+                    radiusFraction = 0.72f,
                 )
-            }
-            Spacer(Modifier.height(16.dp))
-            MicroLabel(text = "MAKE IT YOURS")
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "settings",
-                color = colors.ink,
-                style = TextStyle(
-                    fontFamily = InterTight,
-                    fontWeight = FontWeight.Black,
-                    fontSize = 46.sp,
-                    lineHeight = 48.sp,
-                    letterSpacing = (-2.3).sp,
-                ),
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "tune the count, your reminders and what you share.",
-                color = colors.inkMuted,
-                style = WattsType.body.copy(fontSize = 15.sp, lineHeight = 21.sp),
-            )
-            Spacer(Modifier.height(22.dp))
 
-            // ---- APPEARANCE --------------------------------------------------------------------
-            SectionLabel("APPEARANCE")
-            SettingsCard {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    SegmentedControl(
-                        options = listOf("auto", "light", "dark"),
-                        selectedIndex = settings.themeMode.ordinal,
-                        onSelect = { onSetTheme(ThemeMode.entries[it]) },
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    Column(modifier = Modifier.padding(horizontal = 6.dp)) {
-                        Text("week starts on", color = colors.ink, style = WattsType.settingTitle)
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            "sets the first day for home, history and the calendar.",
-                            color = colors.inkMuted,
-                            style = WattsType.settingSubtitle,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        SegmentedControl(
-                            options = WeekStart.entries.map { it.label },
-                            selectedIndex = settings.weekStart.ordinal,
-                            onSelect = { onSetWeekStart(WeekStart.entries[it]) },
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(20.dp))
-
-            // ---- COUNTING ----------------------------------------------------------------------
-            SectionLabel("COUNTING")
-            SettingsCard {
-                if (BuildConfig.CAMERA_COUNTING) {
-                    Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp)) {
-                        Text("sensitivity", color = colors.ink, style = WattsType.settingTitle)
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            "how far you need to dip before a rep counts.",
-                            color = colors.inkMuted,
-                            style = WattsType.settingSubtitle,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        SegmentedControl(
-                            options = Sensitivity.entries.map { it.label },
-                            selectedIndex = settings.sensitivity.ordinal,
-                            onSelect = { onSetSensitivity(Sensitivity.entries[it]) },
-                        )
-                    }
-                    SettingsDivider()
-                    SettingRow(
-                        title = "counting guide",
-                        subtitle = "camera setup, privacy and tips",
-                        onClick = { dialog = SettingsDialog.Guide },
-                        trailing = { Chevron() },
-                    )
-                } else {
-                    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-                        Text("manual counting", color = colors.ink, style = WattsType.settingTitle)
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            "tap +1 after every rep. no camera, no detector, no extra permission needed.",
-                            color = colors.inkMuted,
-                            style = WattsType.settingSubtitle,
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(20.dp))
-
-            // ---- REMINDERS ---------------------------------------------------------------------
-            SectionLabel("REMINDERS")
-            SettingsCard {
-                SettingRow(
-                    title = "daily nudge",
-                    subtitle = "one local notification a day",
-                    trailing = {
-                        WattsSwitch(
-                            checked = settings.remindersEnabled,
-                            onCheckedChange = onToggleReminders,
-                            contentDescription = "daily nudge",
-                        )
-                    },
-                )
-                if (settings.remindersEnabled) {
-                    SettingsDivider()
-                    SettingRow(
-                        title = "time",
-                        subtitle = formatClockTime(settings.reminderMinutes, is24Hour),
-                        onClick = { dialog = SettingsDialog.ReminderTime },
-                        trailing = { Chevron() },
-                    )
-                }
-                if (notificationsBlocked) {
-                    SettingsDivider()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 20.dp),
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                            .padding(top = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = "notifications are blocked for this app. allow them in system settings to use reminders.",
-                            color = colors.inkMuted,
-                            style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
-                            modifier = Modifier.weight(1f),
-                        )
-                        GhostTextButton(
-                            text = "open settings",
-                            onClick = { openNotificationSettings(context) },
-                            color = colors.danger,
-                            fontSize = 13.sp,
+                        CircleIconButton(
+                            icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "back",
+                            onClick = onBack,
+                            size = 46.dp,
+                            iconSize = 22.dp,
                         )
                     }
-                }
-            }
-            Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(18.dp))
+                    Text(
+                        text = "settings",
+                        color = colors.ink,
+                        style = TextStyle(
+                            fontFamily = InterTight,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 46.sp,
+                            lineHeight = 48.sp,
+                            letterSpacing = (-2.3).sp,
+                        ),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "make the count fit your day.",
+                        color = colors.inkMuted,
+                        style = WattsType.body.copy(fontSize = 15.sp, lineHeight = 21.sp),
+                    )
+                    Spacer(Modifier.height(22.dp))
 
-            // ---- GLOBAL COUNT ------------------------------------------------------------------
-            SectionLabel("GLOBAL COUNT")
-            SettingsCard {
-                SettingRow(
-                    title = "share my reps",
-                    subtitle = if (settings.globalOptIn) {
-                        "sharing is on · you've added ${formatCount(settings.sharedReps)} reps to the world count."
-                    } else {
-                        "off · your reps never leave this phone."
-                    },
-                    trailing = {
-                        WattsSwitch(
-                            checked = settings.globalOptIn,
-                            onCheckedChange = onSetGlobalOptIn,
-                            contentDescription = "share my reps",
+                    // ---- look & feel --------------------------------------------------------------------
+                    SectionLabel("look & feel")
+                    SettingsCard {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            SegmentedControl(
+                                options = listOf("auto", "light", "dark"),
+                                selectedIndex = settings.themeMode.ordinal,
+                                onSelect = { onSetTheme(ThemeMode.entries[it]) },
+                            )
+                            Spacer(Modifier.height(14.dp))
+                            Column(modifier = Modifier.padding(horizontal = 6.dp)) {
+                                Text("week starts on", color = colors.ink, style = WattsType.settingTitle)
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    "the first day of your week on home, history and the heatmap.",
+                                    color = colors.inkMuted,
+                                    style = WattsType.settingSubtitle,
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                SegmentedControl(
+                                    options = WeekStart.entries.map { it.label },
+                                    selectedIndex = settings.weekStart.ordinal,
+                                    onSelect = { onSetWeekStart(WeekStart.entries[it]) },
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(20.dp))
+
+                    // ---- how it counts -----------------------------------------------------------------
+                    SectionLabel("how it counts")
+                    SettingsCard {
+                        if (BuildConfig.CAMERA_COUNTING) {
+                            Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp)) {
+                                Text("sensitivity", color = colors.ink, style = WattsType.settingTitle)
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    "how far you dip before a rep counts.",
+                                    color = colors.inkMuted,
+                                    style = WattsType.settingSubtitle,
+                                )
+                                Spacer(Modifier.height(12.dp))
+                                SegmentedControl(
+                                    options = Sensitivity.entries.map { it.label },
+                                    selectedIndex = settings.sensitivity.ordinal,
+                                    onSelect = { onSetSensitivity(Sensitivity.entries[it]) },
+                                )
+                            }
+                            SettingsDivider()
+                            SettingRow(
+                                title = "counting guide",
+                                subtitle = "camera setup, privacy and tips",
+                                onClick = { dialog = SettingsDialog.Guide },
+                                trailing = { Chevron() },
+                            )
+                        } else {
+                            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                                Text("manual counting", color = colors.ink, style = WattsType.settingTitle)
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    "tap +1 after every rep. no camera, no detector, no extra permission needed.",
+                                    color = colors.inkMuted,
+                                    style = WattsType.settingSubtitle,
+                                )
+                            }
+                        }
+                        SettingsDivider()
+                        SettingRow(
+                            title = "haptic feedback",
+                            subtitle = "a soft pulse for every rep and hold",
+                            trailing = {
+                                WattsSwitch(
+                                    checked = settings.hapticsEnabled,
+                                    onCheckedChange = onSetHapticsEnabled,
+                                    contentDescription = "haptic feedback",
+                                )
+                            },
                         )
-                    },
-                )
-                SettingsDivider()
-                val connectionText = when (global.connection) {
-                    ConnectionState.LIVE -> "live · connected"
-                    ConnectionState.CONNECTING -> "connecting…"
-                    ConnectionState.OFFLINE -> "offline · will retry"
-                }
-                val dotColor = when (global.connection) {
-                    ConnectionState.LIVE -> colors.volt
-                    else -> colors.inkFaint
-                }
-                SettingRow(
-                    title = "connection",
-                    subtitle = "$connectionText · ${serverHost(settings.serverUrl)}",
-                    onClick = { dialog = SettingsDialog.Server },
-                    leading = {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .background(colors.surfaceAlt, RoundedCornerShape(14.dp)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            GlobeGlyph(
-                                modifier = Modifier.size(21.dp),
-                                tint = colors.ink,
-                                strokeWidth = 1.7.dp,
+                    }
+                    Spacer(Modifier.height(20.dp))
+
+                    // ---- gentle nudges -----------------------------------------------------------------
+                    SectionLabel("gentle nudges")
+                    SettingsCard {
+                        SettingRow(
+                            title = "daily nudge",
+                            subtitle = "one quiet local notification a day",
+                            trailing = {
+                                WattsSwitch(
+                                    checked = settings.remindersEnabled,
+                                    onCheckedChange = onToggleReminders,
+                                    contentDescription = "daily nudge",
+                                )
+                            },
+                        )
+                        if (settings.remindersEnabled) {
+                            SettingsDivider()
+                            SettingRow(
+                                title = "time",
+                                subtitle = formatClockTime(settings.reminderMinutes, is24Hour),
+                                onClick = { dialog = SettingsDialog.ReminderTime },
+                                trailing = { Chevron() },
                             )
                         }
-                    },
-                    trailing = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
+                        if (notificationsBlocked) {
+                            SettingsDivider()
+                            Row(
                                 modifier = Modifier
-                                    .size(8.dp)
-                                    .background(dotColor, CircleShape)
-                                    .border(1.dp, colors.ink.copy(alpha = 0.25f), CircleShape),
-                            )
-                            Spacer(Modifier.width(7.dp))
-                            Chevron()
+                                    .fillMaxWidth()
+                                    .padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "notifications are blocked for this app. allow them in system settings to use reminders.",
+                                    color = colors.inkMuted,
+                                    style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                GhostTextButton(
+                                    text = "open settings",
+                                    onClick = { openNotificationSettings(context) },
+                                    color = colors.danger,
+                                    fontSize = 13.sp,
+                                )
+                            }
                         }
-                    },
-                )
-                SettingsDivider()
-                Text(
-                    text = if (BuildConfig.CAMERA_COUNTING) {
-                        "only a finished workout's rep count, a random install ID and finish time are sent. never camera frames or personal details."
-                    } else {
-                        "only a finished workout's rep count, a random install ID and finish time are sent. never personal details."
-                    },
-                    color = colors.inkMuted,
-                    style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-                )
-            }
-            Spacer(Modifier.height(20.dp))
+                    }
+                    Spacer(Modifier.height(20.dp))
 
-            // ---- DATA --------------------------------------------------------------------------
-            SectionLabel("DATA")
-            val todayIso = LocalDate.now().toString()
-            val hasWorkouts = dashboard.workouts.isNotEmpty()
-            val startDateIsOlder = settings.trackingSince.isNotBlank() && settings.trackingSince != todayIso
-            val hasLocalData = hasWorkouts || settings.sharedReps > 0 || startDateIsOlder
-            SettingsCard {
-                SettingRow(
-                    title = "export data",
-                    subtitle = "save a JSON backup of your workouts and calendar start date.",
-                    onClick = { exportLauncher.launch("wattsup-backup-$todayIso.json") },
-                    trailing = { Chevron() },
-                )
-                SettingsDivider()
-                SettingRow(
-                    title = "import data",
-                    subtitle = "restore a backup and replace local history.",
-                    onClick = { importLauncher.launch(arrayOf("*/*")) },
-                    trailing = { Chevron() },
-                )
-                SettingsDivider()
-                SettingRow(
-                    title = "clear local history",
-                    subtitle = when {
-                        hasWorkouts -> "delete ${dashboard.workouts.size} saved ${if (dashboard.workouts.size == 1) "workout" else "workouts"}, reset stats and restart the calendar today."
-                        hasLocalData -> "reset your local shared count and restart the calendar today."
-                        else -> "no saved workouts on this phone."
-                    },
-                    titleColor = if (hasLocalData) colors.danger else colors.inkMuted,
-                    onClick = if (hasLocalData) {
-                        { dialog = SettingsDialog.ClearHistory }
-                    } else {
-                        null
-                    },
-                    trailing = {
-                        Chevron(tint = if (hasLocalData) colors.danger else colors.inkFaint)
-                    },
-                )
-            }
-            Spacer(Modifier.height(20.dp))
-
-            // ---- GOOGLE DRIVE ------------------------------------------------------------------
-            SectionLabel("GOOGLE DRIVE")
-            val driveBusy = googleDriveState.busy
-            SettingsCard {
-                SettingRow(
-                    title = "back up to google drive",
-                    subtitle = if (driveBusy == GoogleDriveAction.BACKUP) {
-                        "saving to google drive…"
-                    } else {
-                        "save a JSON backup in your google account's drive."
-                    },
-                    titleColor = if (driveBusy == null) colors.ink else colors.inkMuted,
-                    onClick = if (driveBusy == null) onBackupToGoogleDrive else null,
-                    trailing = {
-                        if (driveBusy == GoogleDriveAction.BACKUP) {
-                            Text(
-                                text = "working…",
-                                color = colors.inkMuted,
-                                style = WattsType.caption.copy(fontFamily = JetBrainsMono, fontSize = 10.sp),
-                            )
-                        } else {
-                            Chevron(tint = if (driveBusy == null) colors.inkMuted else colors.inkFaint)
-                        }
-                    },
-                )
-                SettingsDivider()
-                SettingRow(
-                    title = "restore from google drive",
-                    subtitle = if (driveBusy == GoogleDriveAction.RESTORE) {
-                        "restoring from google drive…"
-                    } else {
-                        "replace local history with the backup saved in your drive."
-                    },
-                    titleColor = if (driveBusy == null) colors.ink else colors.inkMuted,
-                    onClick = if (driveBusy == null) onRestoreFromGoogleDrive else null,
-                    trailing = {
-                        if (driveBusy == GoogleDriveAction.RESTORE) {
-                            Text(
-                                text = "working…",
-                                color = colors.inkMuted,
-                                style = WattsType.caption.copy(fontFamily = JetBrainsMono, fontSize = 10.sp),
-                            )
-                        } else {
-                            Chevron(tint = if (driveBusy == null) colors.inkMuted else colors.inkFaint)
-                        }
-                    },
-                )
-                SettingsDivider()
-                Text(
-                    text = "optional. uses google sign-in on this device and can only see files watts up creates in drive. nothing is uploaded until you tap back up.",
-                    color = colors.inkMuted,
-                    style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-                )
-            }
-            Spacer(Modifier.height(20.dp))
-
-            // ---- ABOUT -------------------------------------------------------------------------
-            SectionLabel("ABOUT")
-            SettingsCard {
-                SettingRow(
-                    title = "version",
-                    trailing = {
-                        Text(
-                            text = BuildConfig.APP_VERSION_LABEL,
-                            color = colors.inkMuted,
-                            style = WattsType.caption.copy(
-                                fontSize = 11.sp,
-                                lineHeight = 14.sp,
-                                letterSpacing = 0.4.sp,
-                                fontFamily = JetBrainsMono,
-                            ),
+                    // ---- sharing & server --------------------------------------------------------------
+                    SectionLabel("sharing & server")
+                    SettingsCard {
+                        SettingRow(
+                            title = "share my reps",
+                            subtitle = if (settings.globalOptIn) {
+                                "sharing is on · you've added ${formatCount(settings.sharedReps)} reps to the world count."
+                            } else {
+                                "off · your reps never leave this phone."
+                            },
+                            trailing = {
+                                WattsSwitch(
+                                    checked = settings.globalOptIn,
+                                    onCheckedChange = onSetGlobalOptIn,
+                                    contentDescription = "share my reps",
+                                )
+                            },
                         )
-                    },
-                )
-                SettingsDivider()
-                SettingRow(
-                    title = "open source",
-                    subtitle = "GPL-3.0 · view the code on GitHub",
-                    onClick = { openUrl(context, REPOSITORY_URL) },
-                    trailing = { Chevron() },
-                )
-                SettingsDivider()
-                SettingRow(
-                    title = "privacy",
-                    subtitle = "what leaves your phone, in plain words",
-                    onClick = { dialog = SettingsDialog.Privacy },
-                    trailing = { Chevron() },
-                )
-                SettingsDivider()
-                SettingRow(
-                    title = "licences",
-                    subtitle = "open-source software and fonts",
-                    onClick = { dialog = SettingsDialog.Licences },
-                    trailing = { Chevron() },
-                )
+                        SettingsDivider()
+                        val connectionText = when (global.connection) {
+                            ConnectionState.LIVE -> "live · connected"
+                            ConnectionState.CONNECTING -> "connecting…"
+                            ConnectionState.OFFLINE -> "offline · will retry"
+                        }
+                        SettingRow(
+                            title = "connection",
+                            subtitle = "$connectionText · ${serverHost(settings.serverUrl)}",
+                            onClick = { dialog = SettingsDialog.Server },
+                            leading = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .background(colors.surfaceAlt, RoundedCornerShape(14.dp)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    GlobeGlyph(
+                                        modifier = Modifier.size(21.dp),
+                                        tint = colors.ink,
+                                        strokeWidth = 1.7.dp,
+                                    )
+                                }
+                            },
+                            trailing = { Chevron() },
+                        )
+                        SettingsDivider()
+                        Text(
+                            text = if (BuildConfig.CAMERA_COUNTING) {
+                                "only a finished workout's rep count, a random install ID and finish time are sent. never camera frames or personal details."
+                            } else {
+                                "only a finished workout's rep count, a random install ID and finish time are sent. never personal details."
+                            },
+                            color = colors.inkMuted,
+                            style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(20.dp))
+
+                    // ---- your data ---------------------------------------------------------------------
+                    SectionLabel("your data")
+                    val todayIso = LocalDate.now().toString()
+                    val hasWorkouts = dashboard.workouts.isNotEmpty()
+                    val startDateIsOlder = settings.trackingSince.isNotBlank() && settings.trackingSince != todayIso
+                    val hasLocalData = hasWorkouts || settings.sharedReps > 0 || startDateIsOlder
+                    SettingsCard {
+                        SettingRow(
+                            title = "export data",
+                            subtitle = "save a JSON backup of your workouts and start date.",
+                            onClick = { exportLauncher.launch("wattsup-backup-$todayIso.json") },
+                            trailing = { Chevron() },
+                        )
+                        SettingsDivider()
+                        SettingRow(
+                            title = "import data",
+                            subtitle = "restore a backup and replace local history.",
+                            onClick = { importLauncher.launch(arrayOf("*/*")) },
+                            trailing = { Chevron() },
+                        )
+                        SettingsDivider()
+                        SettingRow(
+                            title = "clear local history",
+                            subtitle = when {
+                                hasWorkouts -> "delete ${dashboard.workouts.size} saved ${if (dashboard.workouts.size == 1) "workout" else "workouts"}, reset stats and start fresh today."
+                                hasLocalData -> "reset your local shared count and start fresh today."
+                                else -> "no saved workouts on this phone."
+                            },
+                            titleColor = if (hasLocalData) colors.danger else colors.inkMuted,
+                            onClick = if (hasLocalData) {
+                                { dialog = SettingsDialog.ClearHistory }
+                            } else {
+                                null
+                            },
+                            trailing = {
+                                Chevron(tint = if (hasLocalData) colors.danger else colors.inkFaint)
+                            },
+                        )
+                    }
+                    Spacer(Modifier.height(20.dp))
+
+                    // ---- cloud backup ------------------------------------------------------------------
+                    SectionLabel("cloud backup")
+                    val driveBusy = googleDriveState.busy
+                    SettingsCard {
+                        SettingRow(
+                            title = "back up to google drive",
+                            subtitle = if (driveBusy == GoogleDriveAction.BACKUP) {
+                                "saving to google drive…"
+                            } else {
+                                "save a JSON backup to your google drive."
+                            },
+                            titleColor = if (driveBusy == null) colors.ink else colors.inkMuted,
+                            onClick = if (driveBusy == null) onBackupToGoogleDrive else null,
+                            trailing = {
+                                if (driveBusy == GoogleDriveAction.BACKUP) {
+                                    Text(
+                                        text = "working…",
+                                        color = colors.inkMuted,
+                                        style = WattsType.caption.copy(fontFamily = JetBrainsMono, fontSize = 10.sp),
+                                    )
+                                } else {
+                                    Chevron(tint = if (driveBusy == null) colors.inkMuted else colors.inkFaint)
+                                }
+                            },
+                        )
+                        SettingsDivider()
+                        SettingRow(
+                            title = "restore from google drive",
+                            subtitle = if (driveBusy == GoogleDriveAction.RESTORE) {
+                                "restoring from google drive…"
+                            } else {
+                                "replace local history with the backup saved in your drive."
+                            },
+                            titleColor = if (driveBusy == null) colors.ink else colors.inkMuted,
+                            onClick = if (driveBusy == null) onRestoreFromGoogleDrive else null,
+                            trailing = {
+                                if (driveBusy == GoogleDriveAction.RESTORE) {
+                                    Text(
+                                        text = "working…",
+                                        color = colors.inkMuted,
+                                        style = WattsType.caption.copy(fontFamily = JetBrainsMono, fontSize = 10.sp),
+                                    )
+                                } else {
+                                    Chevron(tint = if (driveBusy == null) colors.inkMuted else colors.inkFaint)
+                                }
+                            },
+                        )
+                        SettingsDivider()
+                        Text(
+                            text = "optional. uses google sign-in on this device and can only see files watts up creates in drive. nothing is uploaded until you tap back up.",
+                            color = colors.inkMuted,
+                            style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(20.dp))
+
+                    // ---- about -------------------------------------------------------------------------
+                    SectionLabel("about")
+                    SettingsCard {
+                        SettingRow(
+                            title = "version",
+                            trailing = {
+                                Text(
+                                    text = BuildConfig.APP_VERSION_LABEL,
+                                    color = colors.inkMuted,
+                                    style = WattsType.caption.copy(
+                                        fontSize = 11.sp,
+                                        lineHeight = 14.sp,
+                                        letterSpacing = 0.4.sp,
+                                        fontFamily = JetBrainsMono,
+                                    ),
+                                )
+                            },
+                        )
+                        SettingsDivider()
+                        SettingRow(
+                            title = "open source",
+                            subtitle = "GPL-3.0 · view the code on GitHub",
+                            onClick = { openUrl(context, REPOSITORY_URL) },
+                            trailing = { Chevron() },
+                        )
+                        SettingsDivider()
+                        SettingRow(
+                            title = "privacy",
+                            subtitle = "what leaves your phone, in plain words",
+                            onClick = { dialog = SettingsDialog.Privacy },
+                            trailing = { Chevron() },
+                        )
+                        SettingsDivider()
+                        SettingRow(
+                            title = "licences",
+                            subtitle = "open-source software and fonts",
+                            onClick = { dialog = SettingsDialog.Licences },
+                            trailing = { Chevron() },
+                        )
+                    }
+
+                    Spacer(Modifier.height(24.dp))
+                }
             }
 
-            Spacer(Modifier.height(26.dp))
+            // Credits sit on the black lower field revealed below the rounded paper panel.
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 26.dp, bottom = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                WattsWordmark(fontSize = 21.sp)
+                WattsWordmark(
+                    fontSize = 21.sp,
+                    color = WorkoutText,
+                    badgeColor = colors.volt,
+                    badgeContentColor = colors.inkOnVolt,
+                )
                 Spacer(Modifier.height(7.dp))
                 Text(
                     text = "free & open source · made to move.",
-                    color = colors.inkMuted,
+                    color = WorkoutMuted,
                     style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 16.sp),
                 )
             }
-            Spacer(Modifier.height(26.dp))
         }
     }
 
@@ -611,7 +630,7 @@ fun SettingsScreen(
             title = "clear local history?",
         ) {
             Text(
-                text = "this deletes every workout on this phone, resets your stats, returns your local shared-reps count to zero and restarts the calendar today. reps already counted globally stay counted.",
+                text = "this deletes every workout on this phone, resets your stats, returns your local shared-reps count to zero and starts your history fresh today. reps already counted globally stay counted.",
                 color = colors.inkMuted,
                 style = WattsType.body.copy(fontSize = 15.sp, lineHeight = 21.sp),
             )
@@ -658,7 +677,7 @@ fun SettingsScreen(
             title = "import backup?",
         ) {
             Text(
-                text = "this replaces your local history (${dashboard.workouts.size} saved) and sets the calendar start date from the backup. imported workouts are not sent to the global count, and any unsent contributions are cleared.",
+                text = "this replaces your local history (${dashboard.workouts.size} saved) and sets your start date from the backup. imported workouts are not sent to the global count, and any unsent contributions are cleared.",
                 color = colors.inkMuted,
                 style = WattsType.body.copy(fontSize = 15.sp, lineHeight = 21.sp),
             )
@@ -698,7 +717,7 @@ fun SettingsScreen(
             title = "restore from google drive?",
         ) {
             Text(
-                text = "this replaces your local history (${dashboard.workouts.size} saved) with ${preview.workoutCount} $noun (${formatCount(preview.totalReps)} reps) from google drive.$modifiedLine the calendar starts ${preview.trackingSince}. imported workouts are not sent to the global count, and any unsent contributions are cleared.",
+                text = "this replaces your local history (${dashboard.workouts.size} saved) with ${preview.workoutCount} $noun (${formatCount(preview.totalReps)} reps) from google drive.$modifiedLine your history starts ${preview.trackingSince}. imported workouts are not sent to the global count, and any unsent contributions are cleared.",
                 color = colors.inkMuted,
                 style = WattsType.body.copy(fontSize = 15.sp, lineHeight = 21.sp),
             )
@@ -747,8 +766,16 @@ fun SettingsScreen(
 
 @Composable
 private fun SectionLabel(text: String) {
-    MicroLabel(
+    Text(
         text = text,
+        color = WattsTheme.colors.inkMuted,
+        style = TextStyle(
+            fontFamily = InterTight,
+            fontWeight = FontWeight.Bold,
+            fontSize = 14.5.sp,
+            lineHeight = 18.sp,
+            letterSpacing = (-0.1).sp,
+        ),
         modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
     )
 }
@@ -1000,7 +1027,7 @@ private fun LicencesDialog(onDismiss: () -> Unit) {
                 .heightIn(max = 520.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
-            LicenceLine("Inter", "SIL Open Font License 1.1")
+            LicenceLine("Plus Jakarta Sans", "SIL Open Font License 1.1")
             LicenceLine("JetBrains Mono", "SIL Open Font License 1.1")
             LicenceLine(
                 if (BuildConfig.CAMERA_COUNTING) {

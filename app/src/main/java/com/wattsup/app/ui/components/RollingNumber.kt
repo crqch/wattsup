@@ -16,10 +16,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -49,9 +51,17 @@ import kotlin.math.sign
  * proportional to velocity. This makes 0 -> 24 visibly pass through 1, 2, 3 ... 24 rather than
  * animating each digit reel independently.
  *
+ * While rolling, the clip window behaves like a vertical drum: each sliding number is anchored at
+ * the moving seam between values, compressed and narrowed as its center moves toward the top or
+ * bottom edge, and faded slightly at the extremes. A soft top/bottom shadow and centre highlight
+ * sit over the window, and the whole rolling layer gets a subtle velocity-driven X tilt with
+ * perspective camera distance. All of these depth cues are zero when settled, so the final frame
+ * is the exact formatted target. This also makes 0 -> 24 read as a physical count-up rather than a
+ * flat text swap.
+ *
  * The formatted string (including commas and suffix letters from [formatter]) is measured with
  * tabular digits (`tnum`) and drawn centered in a width that covers the current roll's start and
- * target values, so proportional fonts such as Inter Tight do not jitter horizontally while
+ * target values, so proportional fonts such as Plus Jakarta Sans do not jitter horizontally while
  * digits change. The final settled frame is the exact formatted target.
  *
  * Blur uses a hardware anisotropic [BlurEffect] (vertical radius scaled by pixel velocity) on
@@ -101,7 +111,7 @@ fun RollingNumber(
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer(cacheSize = 64)
 
-    // Tabular figures keep each digit the same advance width in proportional fonts (Inter Tight
+    // Tabular figures keep each digit the same advance width in proportional fonts (Plus Jakarta Sans
     // ships the tnum feature). Unknown OpenType tags are ignored by fonts that lack it.
     val tabularStyle = remember(style) {
         val existing = style.fontFeatureSettings
@@ -165,6 +175,7 @@ fun RollingNumber(
     // Cap the smear so fast multi-value rolls read as a vertical streak instead of disappearing.
     val maxBlurPx = min(boxHeightPx * 0.20f, fontSizePx * 0.14f).coerceAtLeast(1f)
     val useRenderEffect = remember { Build.VERSION.SDK_INT >= 31 }
+    val cameraDistancePx = CAMERA_DISTANCE_DP * density.density
 
     Box(
         modifier = modifier.clearAndSetSemantics {
@@ -174,16 +185,13 @@ fun RollingNumber(
         Canvas(
             modifier = Modifier
                 .size(widthDp, heightDp)
-                .then(
-                    if (useRenderEffect) {
-                        Modifier.graphicsLayer {
-                            val displayed = animated.value
-                            val rolling = displayed != targetFloat
-                            val blur = if (rolling) {
-                                motionBlurRadiusPx(animated.velocity, boxHeightPx, maxBlurPx)
-                            } else {
-                                0f
-                            }
+                .graphicsLayer {
+                    val displayed = animated.value
+                    val rolling = displayed != targetFloat
+                    if (rolling) {
+                        val velocity = animated.velocity
+                        val blur = motionBlurRadiusPx(velocity, boxHeightPx, maxBlurPx)
+                        if (useRenderEffect) {
                             renderEffect = if (blur >= MIN_BLUR_PX) {
                                 BlurEffect(
                                     max(0.1f, blur * 0.06f),
@@ -193,17 +201,23 @@ fun RollingNumber(
                             } else {
                                 null
                             }
-                            clip = rolling
                         }
+                        val depth = rollDepthAmount(blur, maxBlurPx)
+                        val direction = rollDirection(velocity, targetFloat - displayed)
+                        rotationX = direction * MAX_ROLL_TILT_DEGREES * depth
+                        cameraDistance = cameraDistancePx
+                        clip = true
                     } else {
-                        Modifier
-                    },
-                ),
+                        renderEffect = null
+                        rotationX = 0f
+                        clip = false
+                    }
+                },
         ) {
             val displayed = animated.value
             val settled = displayed == targetFloat
             if (settled) {
-                // Exact target text: no fractional slide, no blur, fully deterministic frame.
+                // Exact target text: no fractional slide, no blur, no depth shading or tilt.
                 val left = (size.width - targetLayout.size.width) * 0.5f
                 val top = (size.height - targetLayout.size.height) * 0.5f
                 drawText(
@@ -216,6 +230,7 @@ fun RollingNumber(
 
             val velocity = animated.velocity
             val blurPx = motionBlurRadiusPx(velocity, boxHeightPx, maxBlurPx)
+            val depth = rollDepthAmount(blurPx, maxBlurPx)
             val trailDirection = sign(velocity).let { if (it == 0f) 1f else it }
 
             clipRect(left = 0f, top = 0f, right = size.width, bottom = size.height) {
@@ -248,6 +263,7 @@ fun RollingNumber(
                     formatter = formatter,
                 )
             }
+            drawDrumShading(depth)
         }
     }
 }
@@ -256,7 +272,19 @@ private const val MIN_BLUR_PX = 0.5f
 private const val MOTION_BLUR_EXPOSURE_SECONDS = 0.022f
 private const val FRACTION_EPSILON = 0.0005f
 
-private fun motionBlurRadiusPx(
+// Vertical-drum depth tuning. Frames are anchored at the seam between adjacent values so the
+// two sliding numbers stay seamlessly joined while each is compressed and narrowed toward the
+// top or bottom edge of the window.
+private const val DEPTH_VERTICAL_SQUASH = 0.42f
+private const val DEPTH_HORIZONTAL_SQUASH = 0.14f
+private const val DEPTH_EDGE_FADE = 0.42f
+private const val MAX_ROLL_TILT_DEGREES = 4.5f
+private const val CAMERA_DISTANCE_DP = 36f
+private const val SHADOW_EDGE_ALPHA = 0.24f
+private const val SHADOW_MID_ALPHA = 0.09f
+private const val HIGHLIGHT_CENTRE_ALPHA = 0.075f
+
+internal fun motionBlurRadiusPx(
     velocityUnitsPerSecond: Float,
     pitchPx: Float,
     maxBlurPx: Float,
@@ -264,6 +292,63 @@ private fun motionBlurRadiusPx(
     if (velocityUnitsPerSecond == 0f) return 0f
     val speedPxPerSecond = abs(velocityUnitsPerSecond) * pitchPx
     return (speedPxPerSecond * MOTION_BLUR_EXPOSURE_SECONDS).coerceIn(0f, maxBlurPx)
+}
+
+/**
+ * Maps normalized motion speed (blur radius relative to its cap) to a 0..1 depth cue intensity.
+ * It is zero at rest so shading and tilt ease in with the roll and vanish for the exact settled
+ * frame.
+ */
+internal fun rollDepthAmount(blurPx: Float, maxBlurPx: Float): Float {
+    if (blurPx <= 0f || maxBlurPx <= 0f) return 0f
+    val fraction = (blurPx / maxBlurPx).coerceIn(0f, 1f)
+    return (fraction / (0.35f + 0.65f * fraction)).coerceIn(0f, 1f)
+}
+
+internal fun rollDirection(velocity: Float, remainingDelta: Float): Float = when {
+    abs(velocity) > 0.001f -> sign(velocity)
+    remainingDelta != 0f -> sign(remainingDelta)
+    else -> 0f
+}
+
+private fun clampPitchOffset(pitchOffset: Float): Float = pitchOffset.coerceIn(-1f, 1f)
+
+/** Vertical foreshortening for a value centered [pitchOffset] line-heights from the window centre. */
+internal fun perspectiveScaleY(pitchOffset: Float): Float {
+    val p = clampPitchOffset(pitchOffset)
+    return 1f - DEPTH_VERTICAL_SQUASH * p * p
+}
+
+/** Subtle horizontal narrowing that reinforces the receding edge of the drum. */
+internal fun perspectiveScaleX(pitchOffset: Float): Float {
+    val p = clampPitchOffset(pitchOffset)
+    return 1f - DEPTH_HORIZONTAL_SQUASH * p * p
+}
+
+/** Edge fade for a value centered [pitchOffset] line-heights from the window centre. */
+internal fun edgeFadeAlpha(pitchOffset: Float): Float {
+    val p = clampPitchOffset(pitchOffset)
+    return 1f - DEPTH_EDGE_FADE * p * p
+}
+
+private fun DrawScope.drawDrumShading(strength: Float) {
+    if (strength <= 0.001f) return
+    val edgeAlpha = SHADOW_EDGE_ALPHA * strength
+    val midAlpha = SHADOW_MID_ALPHA * strength
+    val highlightAlpha = HIGHLIGHT_CENTRE_ALPHA * strength
+    drawRect(
+        brush = Brush.verticalGradient(
+            0f to Color.Black.copy(alpha = edgeAlpha),
+            0.20f to Color.Black.copy(alpha = midAlpha),
+            0.42f to Color.Transparent,
+            0.50f to Color.White.copy(alpha = highlightAlpha),
+            0.58f to Color.Transparent,
+            0.80f to Color.Black.copy(alpha = midAlpha),
+            1f to Color.Black.copy(alpha = edgeAlpha),
+            startY = 0f,
+            endY = size.height,
+        ),
+    )
 }
 
 private fun DrawScope.drawRollingFrame(
@@ -279,10 +364,14 @@ private fun DrawScope.drawRollingFrame(
     val floored = floor(displayed)
     val low = floored.toInt()
     val frac = displayed - floored
+    val centerX = size.width * 0.5f
+    val windowCenterY = size.height * 0.5f
     when {
         frac < FRACTION_EPSILON -> drawRollingValue(
             value = low,
-            yOffset = extraY,
+            centerX = centerX,
+            centerY = windowCenterY + extraY,
+            pitchOffset = extraY / pitchPx,
             alpha = alpha,
             measurer = measurer,
             style = style,
@@ -293,7 +382,9 @@ private fun DrawScope.drawRollingFrame(
             val high = ceil(displayed).toInt()
             drawRollingValue(
                 value = if (high != low) high else low,
-                yOffset = extraY,
+                centerX = centerX,
+                centerY = windowCenterY + extraY,
+                pitchOffset = extraY / pitchPx,
                 alpha = alpha,
                 measurer = measurer,
                 style = style,
@@ -303,9 +394,17 @@ private fun DrawScope.drawRollingFrame(
         }
         else -> {
             val high = ceil(displayed).toInt()
+            val seamY = windowCenterY + extraY + (0.5f - frac) * pitchPx
+            val lowOffset = -frac + extraY / pitchPx
+            val lowScaleY = perspectiveScaleY(lowOffset)
+            val lowScaleX = perspectiveScaleX(lowOffset)
             drawRollingValue(
                 value = low,
-                yOffset = extraY - frac * pitchPx,
+                centerX = centerX,
+                centerY = seamY - 0.5f * pitchPx * lowScaleY,
+                pitchOffset = lowOffset,
+                scaleX = lowScaleX,
+                scaleY = lowScaleY,
                 alpha = alpha,
                 measurer = measurer,
                 style = style,
@@ -313,9 +412,16 @@ private fun DrawScope.drawRollingFrame(
                 formatter = formatter,
             )
             if (high != low) {
+                val highOffset = (1f - frac) + extraY / pitchPx
+                val highScaleY = perspectiveScaleY(highOffset)
+                val highScaleX = perspectiveScaleX(highOffset)
                 drawRollingValue(
                     value = high,
-                    yOffset = extraY + (1f - frac) * pitchPx,
+                    centerX = centerX,
+                    centerY = seamY + 0.5f * pitchPx * highScaleY,
+                    pitchOffset = highOffset,
+                    scaleX = highScaleX,
+                    scaleY = highScaleY,
                     alpha = alpha,
                     measurer = measurer,
                     style = style,
@@ -329,12 +435,16 @@ private fun DrawScope.drawRollingFrame(
 
 private fun DrawScope.drawRollingValue(
     value: Int,
-    yOffset: Float,
+    centerX: Float,
+    centerY: Float,
+    pitchOffset: Float,
     alpha: Float,
     measurer: TextMeasurer,
     style: TextStyle,
     color: Color,
     formatter: (Int) -> String,
+    scaleX: Float = 1f,
+    scaleY: Float = 1f,
 ) {
     val layout = measurer.measure(
         formatter(value),
@@ -342,12 +452,24 @@ private fun DrawScope.drawRollingValue(
         softWrap = false,
         maxLines = 1,
     )
-    val left = (size.width - layout.size.width) * 0.5f
-    val top = (size.height - layout.size.height) * 0.5f + yOffset
-    val drawColor = if (alpha >= 1f) color else color.copy(alpha = color.alpha * alpha)
-    drawText(
-        textLayoutResult = layout,
-        color = drawColor,
-        topLeft = Offset(left, top),
-    )
+    val frameAlpha = alpha * edgeFadeAlpha(pitchOffset)
+    if (frameAlpha <= 0.001f) return
+    val drawColor = if (frameAlpha >= 1f) color else color.copy(alpha = color.alpha * frameAlpha)
+    val left = centerX - layout.size.width * 0.5f
+    val top = centerY - layout.size.height * 0.5f
+    if (scaleX == 1f && scaleY == 1f) {
+        drawText(
+            textLayoutResult = layout,
+            color = drawColor,
+            topLeft = Offset(left, top),
+        )
+    } else {
+        scale(scaleX = scaleX, scaleY = scaleY, pivot = Offset(centerX, centerY)) {
+            drawText(
+                textLayoutResult = layout,
+                color = drawColor,
+                topLeft = Offset(left, top),
+            )
+        }
+    }
 }

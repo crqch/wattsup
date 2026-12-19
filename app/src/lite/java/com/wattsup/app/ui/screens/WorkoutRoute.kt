@@ -26,6 +26,7 @@ fun WorkoutRoute(
     onSkipRest: () -> Unit,
     onFinishWorkout: () -> Unit,
     onSkipPrepare: () -> Unit = {},
+    hapticsEnabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     LaunchedEffect(Unit) {
@@ -57,6 +58,7 @@ fun WorkoutRoute(
         onSkipRest = onSkipRest,
         onFinishWorkout = onFinishWorkout,
         onSkipPrepare = onSkipPrepare,
+        hapticsEnabled = hapticsEnabled,
         preview = null,
         modifier = modifier,
     )

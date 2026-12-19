@@ -148,4 +148,46 @@ class HeatmapCalculatorTest {
         assertEquals(12, heatmap.totalReps)
         assertTrue(heatmap.weeks.flatMap { it.days }.first { it.date == LocalDate.of(2026, 12, 18) }.isBeforeTracking == false)
     }
+
+    @Test
+    fun firstDayBadgeCarriesEmojiRotationAndHumanLabel() {
+        val trackingStart = LocalDate.of(2026, 12, 1)
+        val heatmap = HeatmapCalculator.compute(
+            workouts = emptyList(),
+            today = today,
+            weeks = 15,
+            weekStart = WeekStart.SUNDAY,
+            trackingSince = trackingStart,
+        )
+        val badge = heatmap.badges.single()
+        assertEquals(trackingStart, badge.date)
+        assertEquals("\uD83D\uDC23", badge.emoji)
+        assertEquals(-16f, badge.rotationDegrees, 0.001f)
+        assertEquals("day one", badge.label)
+        assertEquals("", HeatmapBadge(date = trackingStart, emoji = "x").label)
+    }
+
+    @Test
+    fun workoutsAndBadgesForDayFilterByDate() {
+        val date = LocalDate.of(2026, 12, 18)
+        val first = workout("2026-12-18", 12).copy(id = "first", startedAt = 100L)
+        val second = workout("2026-12-18", 18).copy(id = "second", startedAt = 200L)
+        val otherDay = workout("2026-12-17", 20)
+        val malformed = workout("not-a-date", 5)
+
+        val logs = HeatmapCalculator.workoutsForDay(
+            workouts = listOf(second, otherDay, malformed, first),
+            date = date,
+        )
+        assertEquals(listOf("first", "second"), logs.map { it.id })
+
+        val badges = listOf(
+            HeatmapBadge(date = date.plusDays(1), emoji = "🔥", label = "streak"),
+            HeatmapBadge(date = date, emoji = "🐣", label = "day one"),
+            HeatmapBadge(date = date, emoji = "💯"),
+        )
+        val dayBadges = HeatmapCalculator.badgesForDay(badges, date)
+        assertEquals(listOf("day one", ""), dayBadges.map { it.label })
+        assertEquals(listOf("🐣", "💯"), dayBadges.map { it.emoji })
+    }
 }

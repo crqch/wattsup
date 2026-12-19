@@ -201,7 +201,7 @@ class GoogleDriveIntegrationTest {
         composeRule.onNodeWithText("back up to google drive").performScrollTo().performClick()
         val backupMessage = waitForBackupMessage(viewModel)
         assertEquals(
-            "google drive backup saved with 1 workout. calendar starts 2026-12-13.",
+            "google drive backup saved with 1 workout. history starts 2026-12-13.",
             backupMessage,
         )
         assertEquals(1, fake.saveCalls)
@@ -253,7 +253,7 @@ class GoogleDriveIntegrationTest {
         composeRule.onNodeWithText("restore").performClick()
         val restoreMessage = waitForBackupMessage(viewModel)
         assertEquals(
-            "restored 1 workout from google drive. history was replaced and the calendar starts 2026-12-10.",
+            "restored 1 workout from google drive. history was replaced and history starts 2026-12-10.",
             restoreMessage,
         )
         assertEquals(1, viewModel.dashboard.value.workouts.size)

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -46,10 +45,12 @@ import androidx.compose.ui.unit.sp
 import com.wattsup.app.domain.DashboardData
 import com.wattsup.app.domain.DayBar
 import com.wattsup.app.domain.HeatmapCalculator
+import com.wattsup.app.domain.HeatmapDay
 import com.wattsup.app.domain.PushupHeatmap
 import com.wattsup.app.domain.WeekStart
 import com.wattsup.app.domain.Workout
 import com.wattsup.app.ui.components.CircleIconButton
+import com.wattsup.app.ui.components.HeatmapDayDetailDialog
 import com.wattsup.app.ui.components.MicroLabel
 import com.wattsup.app.ui.components.PillButton
 import com.wattsup.app.ui.components.PushupHeatmapGrid
@@ -88,6 +89,7 @@ fun HistoryScreen(
     val colors = WattsTheme.colors
     val effectiveSince = if (trackingSince.isAfter(today)) today else trackingSince
     var showHeatmap by rememberSaveable { mutableStateOf(false) }
+    var selectedDay by remember { mutableStateOf<HeatmapDay?>(null) }
     val heatmap = remember(dashboard.workouts, today, weekStart, effectiveSince) {
         HeatmapCalculator.compute(
             workouts = dashboard.workouts,
@@ -169,6 +171,7 @@ fun HistoryScreen(
                 HistoryHeatmapCard(
                     heatmap = heatmap,
                     startedLabel = startedLabel,
+                    onDayClick = { selectedDay = it },
                 )
             } else if (dashboard.workouts.isEmpty()) {
                 HistoryEmpty(onStartWorkout = onStartWorkout)
@@ -191,12 +194,22 @@ fun HistoryScreen(
             Spacer(Modifier.height(28.dp))
         }
     }
+
+    selectedDay?.let { day ->
+        HeatmapDayDetailDialog(
+            day = day,
+            workouts = dashboard.workouts,
+            badges = heatmap.badges,
+            onDismiss = { selectedDay = null },
+        )
+    }
 }
 
 @Composable
 private fun HistoryHeatmapCard(
     heatmap: PushupHeatmap,
     startedLabel: String,
+    onDayClick: (HeatmapDay) -> Unit,
 ) {
     val colors = WattsTheme.colors
     WattsCard(modifier = Modifier.fillMaxWidth(), radius = 30.dp) {
@@ -244,6 +257,7 @@ private fun HistoryHeatmapCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(150.dp),
+                onDayClick = onDayClick,
             )
             Spacer(Modifier.height(16.dp))
             Row(modifier = Modifier.fillMaxWidth()) {
@@ -284,7 +298,7 @@ private fun HistoryHeatmapCard(
                     )
                 }
                 Text(
-                    text = "${heatmap.weeks.size} weeks",
+                    text = "last ${heatmap.weeks.size} weeks",
                     color = colors.inkMuted,
                     style = WattsType.settingSubtitle.copy(fontSize = 12.sp, lineHeight = 15.sp),
                 )
@@ -469,12 +483,6 @@ private fun DayBarColumn(day: DayBar, maxReps: Int, modifier: Modifier = Modifie
                         .clip(RoundedCornerShape(percent = 50))
                         .background(if (day.isToday) colors.volt else colors.ink),
                 )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .background(colors.inkFaint.copy(alpha = 0.40f), CircleShape),
-                )
             }
         }
         Spacer(Modifier.height(9.dp))
@@ -549,8 +557,8 @@ private fun HistoryWorkoutCard(
                 .padding(horizontal = 11.dp, vertical = 7.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = formatShortDuration(workout.durationMs),
+            RollingNumber(
+                value = (workout.durationMs / 1000L).toInt().coerceAtLeast(0),
                 color = colors.onInk,
                 style = TextStyle(
                     fontFamily = JetBrainsMono,
@@ -559,7 +567,8 @@ private fun HistoryWorkoutCard(
                     lineHeight = 12.sp,
                     letterSpacing = 0.3.sp,
                 ),
-                maxLines = 1,
+                durationMs = 420,
+                formatter = { formatShortDuration(it * 1000L) },
             )
         }
         Spacer(Modifier.width(4.dp))

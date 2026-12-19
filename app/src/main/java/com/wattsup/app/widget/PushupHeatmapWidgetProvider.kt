@@ -6,9 +6,12 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.util.SizeF
 import android.widget.RemoteViews
 import androidx.room.Room
 import com.wattsup.app.MainActivity
@@ -25,7 +28,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * Home-screen widget showing today's push-ups and a 15-week activity heatmap.
+ * Home-screen widget showing today's push-ups, streak and a responsive recent-weeks heatmap.
  *
  * The provider is completely stateless: every update opens the Room database off the main thread,
  * renders a Bitmap per widget size and pushes a RemoteViews containing that Bitmap. Call
@@ -89,21 +92,26 @@ class PushupHeatmapWidgetProvider : AppWidgetProvider() {
                 val heatmap = loadHeatmap(appContext)
                 val contentDescription = describeHeatmap(appContext, heatmap)
                 for (widgetId in appWidgetIds) {
-                    val options = optionsById?.get(widgetId)
-                        ?: runCatching { appWidgetManager.getAppWidgetOptions(widgetId) }.getOrNull()
-                    val size = options.toWidgetSize()
-                    val bitmap = runCatching {
-                        PushupHeatmapRenderer.render(
-                            context = appContext,
-                            heatmap = heatmap,
-                            widthDp = size.widthDp,
-                            heightDp = size.heightDp,
-                        )
-                    }.getOrNull()
-                    if (bitmap == null) continue
-                    val views = runCatching {
-                        buildRemoteViews(appContext, bitmap, contentDescription)
-                    }.getOrNull() ?: continue
+                    val pushedOptions = optionsById?.get(widgetId)
+                    val hostOptions = runCatching { appWidgetManager.getAppWidgetOptions(widgetId) }.getOrNull()
+                    val options = when {
+                        pushedOptions != null && pushedOptions.hasDimensions() -> pushedOptions
+                        hostOptions != null && hostOptions.hasDimensions() -> hostOptions
+                        pushedOptions != null -> pushedOptions
+                        else -> hostOptions
+                    }
+                    val sizeMapOptions = pushedOptions?.takeIf { it.widgetSizes().isNotEmpty() } ?: hostOptions
+                    val updatedWithSizeMap = updateWithSizeMap(
+                        context = appContext,
+                        appWidgetManager = appWidgetManager,
+                        widgetId = widgetId,
+                        options = sizeMapOptions,
+                        heatmap = heatmap,
+                        contentDescription = contentDescription,
+                    )
+                    if (updatedWithSizeMap) continue
+                    val size = options.toWidgetSize(appContext)
+                    val views = renderRemoteViews(appContext, heatmap, contentDescription, size) ?: continue
                     runCatching { appWidgetManager.updateAppWidget(widgetId, views) }
                 }
             } catch (error: Throwable) {
@@ -147,6 +155,76 @@ class PushupHeatmapWidgetProvider : AppWidgetProvider() {
             heatmap.activeDays,
         )
 
+    /**
+     * On Android 12+ launchers can supply the exact list of sizes the widget is shown at (for
+     * example portrait and landscape). Rendering one bitmap per size and letting the system pick
+     * the matching RemoteViews keeps square cells square on first placement, resize and rotation.
+     */
+    private fun updateWithSizeMap(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        widgetId: Int,
+        options: Bundle?,
+        heatmap: PushupHeatmap,
+        contentDescription: String,
+    ): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+        val sizes = options?.widgetSizes().orEmpty()
+        if (sizes.isEmpty()) return false
+        val mapping = LinkedHashMap<SizeF, RemoteViews>()
+        for (size in sizes) {
+            val views = renderRemoteViews(
+                context = context,
+                heatmap = heatmap,
+                contentDescription = contentDescription,
+                widthDp = size.width,
+                heightDp = size.height,
+            ) ?: continue
+            mapping[size] = views
+        }
+        if (mapping.isEmpty()) return false
+        return runCatching { appWidgetManager.updateAppWidget(widgetId, RemoteViews(mapping)) }.isSuccess
+    }
+
+    private fun renderRemoteViews(
+        context: Context,
+        heatmap: PushupHeatmap,
+        contentDescription: String,
+        size: WidgetSize,
+    ): RemoteViews? {
+        val bitmap = runCatching {
+            PushupHeatmapRenderer.render(
+                context = context,
+                heatmap = heatmap,
+                widthDp = size.widthDp,
+                heightDp = size.heightDp,
+            )
+        }.getOrNull() ?: return null
+        return runCatching { buildRemoteViews(context, bitmap, contentDescription) }.getOrNull()
+    }
+
+    private fun renderRemoteViews(
+        context: Context,
+        heatmap: PushupHeatmap,
+        contentDescription: String,
+        widthDp: Float,
+        heightDp: Float,
+    ): RemoteViews? = renderRemoteViews(
+        context = context,
+        heatmap = heatmap,
+        contentDescription = contentDescription,
+        size = WidgetGeometry.sanitize(widthDp, heightDp),
+    )
+
+    @Suppress("DEPRECATION")
+    private fun Bundle.widgetSizes(): List<SizeF> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return emptyList()
+        val raw = runCatching {
+            getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+        }.getOrNull()
+        return raw.orEmpty().filter { it.width > 0f && it.height > 0f }
+    }
+
     private fun buildRemoteViews(
         context: Context,
         bitmap: Bitmap,
@@ -172,16 +250,33 @@ class PushupHeatmapWidgetProvider : AppWidgetProvider() {
         return views
     }
 
-    private fun Bundle?.toWidgetSize(): WidgetSize {
-        val widthDp = this?.dimensionDp(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
-            ?: this?.dimensionDp(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH)
-        val heightDp = this?.dimensionDp(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
-            ?: this?.dimensionDp(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
-        return WidgetGeometry.sanitize(widthDp, heightDp)
+    private fun Bundle?.toWidgetSize(context: Context): WidgetSize {
+        val portrait = context.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
+        return WidgetGeometry.sizeFromOptions(
+            minWidthDp = this?.dimensionDp(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH),
+            maxWidthDp = this?.dimensionDp(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH),
+            minHeightDp = this?.dimensionDp(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT),
+            maxHeightDp = this?.dimensionDp(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT),
+            portrait = portrait,
+        )
     }
 
-    private fun Bundle.dimensionDp(key: String): Float? =
-        getInt(key, 0).takeIf { it > 0 }?.toFloat()
+    private fun Bundle.dimensionDp(key: String): Float? {
+        val raw = runCatching { get(key) }.getOrNull()
+        val value = when (raw) {
+            is Number -> raw.toFloat()
+            else -> runCatching { getInt(key, 0).toFloat() }.getOrDefault(0f)
+        }
+        return value.takeIf { it.isFinite() && it > 0f }
+    }
+
+    private fun Bundle.hasDimensions(): Boolean {
+        val hasWidth = dimensionDp(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) != null ||
+            dimensionDp(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH) != null
+        val hasHeight = dimensionDp(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT) != null ||
+            dimensionDp(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) != null
+        return hasWidth && hasHeight
+    }
 
     companion object {
         private const val TAG = "PushupHeatmapWidget"

@@ -12,6 +12,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -78,5 +80,52 @@ class RollingNumberTest {
         composeRule.mainClock.advanceTimeBy(500L)
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("10").assertExists()
+    }
+
+    @Test
+    fun motionBlurRadiusFollowsVelocityAndRespectsCap() {
+        assertEquals(0f, motionBlurRadiusPx(0f, pitchPx = 100f, maxBlurPx = 12f), EPSILON)
+        val rising = motionBlurRadiusPx(5f, pitchPx = 100f, maxBlurPx = 12f)
+        assertTrue(rising > 0f)
+        assertTrue(rising <= 12f)
+        assertEquals(rising, motionBlurRadiusPx(-5f, pitchPx = 100f, maxBlurPx = 12f), EPSILON)
+        assertEquals(12f, motionBlurRadiusPx(1000f, pitchPx = 100f, maxBlurPx = 12f), EPSILON)
+    }
+
+    @Test
+    fun drumDepthCompressesAndFadesOnlyAwayFromCentre() {
+        assertEquals(1f, perspectiveScaleX(0f), EPSILON)
+        assertEquals(1f, perspectiveScaleY(0f), EPSILON)
+        assertEquals(1f, edgeFadeAlpha(0f), EPSILON)
+
+        assertTrue(perspectiveScaleY(0.5f) in 0.8f..0.98f)
+        assertTrue(perspectiveScaleY(0.75f) < perspectiveScaleY(0.5f))
+        assertEquals(perspectiveScaleY(0.75f), perspectiveScaleY(-0.75f), EPSILON)
+
+        assertTrue(perspectiveScaleX(0.75f) < perspectiveScaleX(0.5f))
+        assertTrue(perspectiveScaleX(0.75f) > 0.8f)
+
+        val edgeAlpha = edgeFadeAlpha(0.75f)
+        assertTrue(edgeAlpha in 0.5f..0.95f)
+        assertTrue(edgeFadeAlpha(1.5f) >= 0.5f)
+        assertTrue(perspectiveScaleY(10f) >= 0.5f)
+    }
+
+    @Test
+    fun depthCueAndTiltTrackMotionDirectionAtRestAreNeutral() {
+        assertEquals(0f, rollDepthAmount(0f, 10f), EPSILON)
+        assertEquals(0f, rollDepthAmount(5f, 0f), EPSILON)
+        assertTrue(rollDepthAmount(5f, 10f) > 0.5f)
+        assertEquals(1f, rollDepthAmount(100f, 10f), EPSILON)
+
+        assertEquals(1f, rollDirection(3f, -2f), EPSILON)
+        assertEquals(-1f, rollDirection(-3f, 2f), EPSILON)
+        assertEquals(-1f, rollDirection(0f, -0.5f), EPSILON)
+        assertEquals(1f, rollDirection(0f, 0.5f), EPSILON)
+        assertEquals(0f, rollDirection(0f, 0f), EPSILON)
+    }
+
+    private companion object {
+        const val EPSILON = 0.0001f
     }
 }

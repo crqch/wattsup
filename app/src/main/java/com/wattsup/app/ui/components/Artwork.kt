@@ -11,6 +11,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -282,26 +285,50 @@ fun FakeCameraPreview(modifier: Modifier = Modifier) {
     val colors = WattsTheme.colors
     Canvas(modifier = modifier) {
         drawRect(color = Color(0xFF1B1E19))
+        // Camera-like ambient falloff built from soft radial glows only, never hard ring edges.
+        val ambienceCenter = Offset(size.width * 0.5f, size.height * 0.36f)
+        val ambienceRadius = size.minDimension * 0.68f
         drawCircle(
-            color = Color(0xFF3B4036),
-            radius = size.minDimension * 0.58f,
-            center = Offset(size.width * 0.5f, size.height * 0.38f),
+            brush = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0.0f to Color(0xFF555B4D),
+                    0.42f to Color(0xFF3B4036),
+                    1.0f to Color(0xFF1B1E19),
+                ),
+                center = ambienceCenter,
+                radius = ambienceRadius,
+            ),
+            radius = ambienceRadius,
+            center = ambienceCenter,
         )
+        val warmCenter = Offset(size.width * 0.5f, size.height * 0.33f)
+        val warmRadius = size.minDimension * 0.30f
         drawCircle(
-            color = Color(0xFF555B4D),
-            radius = size.minDimension * 0.34f,
-            center = Offset(size.width * 0.5f, size.height * 0.35f),
-        )
-        drawCircle(
-            color = Color(0xFF6A705F).copy(alpha = 0.75f),
-            radius = size.minDimension * 0.17f,
-            center = Offset(size.width * 0.5f, size.height * 0.33f),
+            brush = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0.0f to Color(0xFF6A705F).copy(alpha = 0.55f),
+                    1.0f to Color.Transparent,
+                ),
+                center = warmCenter,
+                radius = warmRadius,
+            ),
+            radius = warmRadius,
+            center = warmCenter,
         )
         // Faint corner glow so the fake preview echoes the brand without text.
+        val glowCenter = Offset(size.width * 0.05f, size.height * 0.95f)
+        val glowRadius = size.minDimension * 0.6f
         drawCircle(
-            color = colors.volt.copy(alpha = 0.06f),
-            radius = size.minDimension * 0.5f,
-            center = Offset(size.width * 0.05f, size.height * 0.95f),
+            brush = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0.0f to colors.volt.copy(alpha = 0.08f),
+                    1.0f to Color.Transparent,
+                ),
+                center = glowCenter,
+                radius = glowRadius,
+            ),
+            radius = glowRadius,
+            center = glowCenter,
         )
     }
 }
@@ -322,14 +349,28 @@ fun RadialGlow(
     Canvas(modifier = modifier) {
         val radius = maxOf(size.width, size.height) * radiusFraction
         val center = Offset(size.width * centerXFraction, size.height * centerYFraction)
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(color.copy(alpha = alpha), color.copy(alpha = alpha * 0.35f), Color.Transparent),
-                center = center,
-                radius = radius,
+        if (radius <= 0f) return@Canvas
+        // Dither the gradient at the platform layer: dark low-alpha glows on black only span a
+        // handful of 8-bit levels, so un-dithered radial ramps read as visible concentric rings.
+        val shader = android.graphics.RadialGradient(
+            center.x,
+            center.y,
+            radius,
+            intArrayOf(
+                color.copy(alpha = alpha.coerceIn(0f, 1f)).toArgb(),
+                color.copy(alpha = (alpha * 0.55f).coerceIn(0f, 1f)).toArgb(),
+                color.copy(alpha = (alpha * 0.18f).coerceIn(0f, 1f)).toArgb(),
+                android.graphics.Color.TRANSPARENT,
             ),
-            radius = radius,
-            center = center,
+            floatArrayOf(0f, 0.35f, 0.7f, 1f),
+            android.graphics.Shader.TileMode.CLAMP,
         )
+        drawIntoCanvas { canvas ->
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                isDither = true
+                this.shader = shader
+            }
+            canvas.nativeCanvas.drawCircle(center.x, center.y, radius, paint)
+        }
     }
 }

@@ -19,7 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,7 +35,6 @@ import androidx.compose.ui.unit.sp
 import com.wattsup.app.domain.Workout
 import com.wattsup.app.ui.components.CircleIconButton
 import com.wattsup.app.ui.components.GhostTextButton
-import com.wattsup.app.ui.components.MicroLabel
 import com.wattsup.app.ui.components.PillButton
 import com.wattsup.app.ui.components.PillStyle
 import com.wattsup.app.ui.components.RadialGlow
@@ -102,23 +100,11 @@ fun HistoryDetailScreen(
                     .fillMaxWidth()
                     .padding(top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 CircleIconButton(
                     icon = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "back",
                     onClick = onBack,
-                    size = 46.dp,
-                    iconSize = 22.dp,
-                )
-                MicroLabel(text = "WORKOUT")
-                CircleIconButton(
-                    icon = Icons.Rounded.DeleteOutline,
-                    contentDescription = "delete workout",
-                    onClick = { showDeleteDialog = true },
-                    containerColor = colors.surface,
-                    contentColor = colors.danger,
-                    borderColor = colors.hairline,
                     size = 46.dp,
                     iconSize = 22.dp,
                 )

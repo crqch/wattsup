@@ -20,11 +20,13 @@ data class HeatmapWeek(val days: List<HeatmapDay>)
 /**
  * An emoji achievement badge pinned near a heatmap day (for example the hatching chick on the
  * tracking start day). Future milestones can add more badges without changing the grid renderers.
+ * [label] is the short human-readable achievement title shown in the day detail dialog.
  */
 data class HeatmapBadge(
     val date: LocalDate,
     val emoji: String,
     val rotationDegrees: Float = -16f,
+    val label: String = "",
 )
 
 /** Rolling window of daily push-up activity for the in-app heatmap and home-screen widget. */
@@ -101,7 +103,14 @@ object HeatmapCalculator {
             columns += HeatmapWeek(days)
         }
         val badges = if (firstDay != null && !firstDay.isBefore(startDate) && !firstDay.isAfter(today)) {
-            listOf(HeatmapBadge(date = firstDay, emoji = "\uD83D\uDC23", rotationDegrees = -16f))
+            listOf(
+                HeatmapBadge(
+                    date = firstDay,
+                    emoji = "\uD83D\uDC23",
+                    rotationDegrees = -16f,
+                    label = "day one",
+                ),
+            )
         } else {
             emptyList()
         }
@@ -126,6 +135,18 @@ object HeatmapCalculator {
         reps <= 34 -> 3
         else -> 4
     }
+
+    /** Workouts stored for [date], in chronological order; malformed dates are ignored. */
+    fun workoutsForDay(workouts: List<Workout>, date: LocalDate): List<Workout> =
+        workouts
+            .filter { workout ->
+                runCatching { LocalDate.parse(workout.localDate) }.getOrNull() == date
+            }
+            .sortedBy { it.startedAt }
+
+    /** Badges pinned to [date], preserving their configured order. */
+    fun badgesForDay(badges: List<HeatmapBadge>, date: LocalDate): List<HeatmapBadge> =
+        badges.filter { it.date == date }
 
     private fun startOfWeek(date: LocalDate, weekStart: WeekStart): LocalDate {
         val current = date.dayOfWeek.value % 7

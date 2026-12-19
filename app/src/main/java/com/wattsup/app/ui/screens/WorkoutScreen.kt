@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -33,7 +32,6 @@ import androidx.compose.material.icons.rounded.VideocamOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,10 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -87,14 +82,13 @@ import com.wattsup.app.ui.theme.InterTight
 import com.wattsup.app.ui.theme.JetBrainsMono
 import com.wattsup.app.ui.theme.WattsType
 import com.wattsup.app.ui.theme.WorkoutBg
-import com.wattsup.app.ui.theme.WorkoutDanger
 import com.wattsup.app.ui.theme.WorkoutDock
-import com.wattsup.app.ui.theme.WorkoutFaint
 import com.wattsup.app.ui.theme.WorkoutGlass
 import com.wattsup.app.ui.theme.WorkoutGlassBorder
 import com.wattsup.app.ui.theme.WorkoutMuted
 import com.wattsup.app.ui.theme.WorkoutText
 import com.wattsup.app.ui.theme.WorkoutVolt
+import com.wattsup.app.util.AppHaptics
 import com.wattsup.app.util.formatCountdown
 import com.wattsup.app.util.formatTimer
 import java.util.Locale
@@ -103,6 +97,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Hold duration for finishing a set or confirming the end of a session. */
@@ -132,8 +127,10 @@ fun WorkoutScreen(
     onSkipPrepare: () -> Unit = {},
     modifier: Modifier = Modifier,
     preview: (@Composable () -> Unit)? = null,
+    hapticsEnabled: Boolean = true,
 ) {
-    val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
+    val haptics = remember(context) { AppHaptics(context) }
     var showFinishDialog by rememberSaveable { mutableStateOf(false) }
     // Navigating back while a session is active opens a confirmation modal instead of ending the
     // workout. Finishing from the modal uses the short hold action, never a single tap.
@@ -141,8 +138,8 @@ fun WorkoutScreen(
     val requestFinish: () -> Unit = { showFinishDialog = true }
 
     LaunchedEffect(active.repPulse) {
-        if (active.repPulse > 0) {
-            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        if (active.repPulse > 0 && !active.preparing && hapticsEnabled) {
+            haptics.repTick()
         }
     }
 
@@ -243,16 +240,23 @@ fun WorkoutScreen(
                 active.resting -> RestSheet(
                     active = active,
                     onAddRest = onAddRest,
-                    onSkipRest = onSkipRest,
+                    onSkipRest = {
+                        if (hapticsEnabled) haptics.controlTick()
+                        onSkipRest()
+                    },
                     onFinishWorkout = requestFinish,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                 )
 
                 else -> WorkoutDock(
                     active = active,
-                    onTogglePause = onTogglePause,
+                    onTogglePause = {
+                        if (hapticsEnabled) haptics.controlTick()
+                        onTogglePause()
+                    },
                     onAddRep = onAddRep,
                     onFinishSet = onFinishSet,
+                    hapticsEnabled = hapticsEnabled,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                 )
             }
@@ -267,6 +271,7 @@ fun WorkoutScreen(
                 showFinishDialog = false
                 onFinishWorkout()
             },
+            hapticsEnabled = hapticsEnabled,
         )
     }
 }
@@ -305,9 +310,8 @@ private fun WorkoutTopBar(
                 .padding(horizontal = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(
-                text = String.format(Locale.US, "SET %02d", active.setNumber),
-                color = WorkoutText,
+            RollingNumber(
+                value = active.setNumber,
                 style = TextStyle(
                     fontFamily = JetBrainsMono,
                     fontWeight = FontWeight.Medium,
@@ -315,10 +319,12 @@ private fun WorkoutTopBar(
                     lineHeight = 13.sp,
                     letterSpacing = 1.7.sp,
                 ),
-                maxLines = 1,
+                color = WorkoutText,
+                durationMs = 320,
+                formatter = { String.format(Locale.US, "SET %02d", it) },
             )
             Spacer(Modifier.height(5.dp))
-            TrackingChip(
+            TrackingStatus(
                 active = active,
                 tracking = tracking,
                 cameraActive = cameraActive,
@@ -345,66 +351,43 @@ private fun WorkoutTopBar(
     }
 }
 
-private data class ChipVisual(val text: String, val dotColor: Color)
+private data class StatusVisual(val text: String, val accent: Boolean)
 
 @Composable
-private fun TrackingChip(
+private fun TrackingStatus(
     active: ActiveWorkout,
     tracking: TrackingState,
     cameraActive: Boolean,
     cameraSupported: Boolean,
 ) {
     val visual = when {
-        active.preparing -> ChipVisual("get ready", WorkoutVolt)
-        active.paused -> ChipVisual("paused", WorkoutFaint)
-        active.resting -> ChipVisual("resting", WorkoutFaint)
-        !cameraSupported -> ChipVisual("manual mode", WorkoutVolt)
-        !cameraActive -> ChipVisual("camera off", WorkoutFaint)
-        !tracking.enabled -> ChipVisual("camera off", WorkoutFaint)
+        active.preparing -> StatusVisual("get ready", accent = true)
+        active.paused -> StatusVisual("paused", accent = false)
+        active.resting -> StatusVisual("resting", accent = false)
+        !cameraSupported -> StatusVisual("manual mode", accent = true)
+        !cameraActive -> StatusVisual("camera off", accent = false)
+        !tracking.enabled -> StatusVisual("camera off", accent = false)
         tracking.phase == TrackingPhase.CALIBRATING && tracking.faceFound ->
-            ChipVisual("calibrating · hold your plank", WorkoutVolt)
+            StatusVisual("calibrating · hold your plank", accent = true)
 
         tracking.phase == TrackingPhase.CALIBRATING || tracking.phase == TrackingPhase.SEARCHING ->
-            ChipVisual("find a spot for your phone", WorkoutMuted)
+            StatusVisual("find a spot for your phone", accent = false)
 
-        tracking.faceFound -> ChipVisual("counting", WorkoutVolt)
-        else -> ChipVisual("find a spot for your phone", WorkoutMuted)
+        tracking.faceFound -> StatusVisual("counting", accent = true)
+        else -> StatusVisual("find a spot for your phone", accent = false)
     }
-    val shape = RoundedCornerShape(percent = 50)
-    Row(
-        modifier = Modifier
-            .clip(shape)
-            .background(WorkoutGlass, shape)
-            .border(1.dp, WorkoutGlassBorder, shape)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(14.dp)
-                .background(visual.dotColor.copy(alpha = 0.22f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .background(visual.dotColor, CircleShape),
-            )
-        }
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = visual.text,
-            color = WorkoutText,
-            style = TextStyle(
-                fontFamily = JetBrainsMono,
-                fontWeight = FontWeight.Medium,
-                fontSize = 10.sp,
-                lineHeight = 12.sp,
-                letterSpacing = 0.2.sp,
-            ),
-            maxLines = 1,
-        )
-    }
+    Text(
+        text = visual.text,
+        color = if (visual.accent) WorkoutVolt else WorkoutMuted,
+        style = TextStyle(
+            fontFamily = JetBrainsMono,
+            fontWeight = FontWeight.Medium,
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            letterSpacing = 0.2.sp,
+        ),
+        maxLines = 1,
+    )
 }
 
 @Composable
@@ -414,24 +397,13 @@ private fun CameraNudge(
     onAction: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(22.dp)
     Row(
-        modifier = modifier
-            .clip(shape)
-            .background(WorkoutGlass, shape)
-            .border(1.dp, WorkoutGlassBorder, shape)
-            .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+        modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(6.dp)
-                .background(WorkoutMuted, CircleShape),
-        )
-        Spacer(Modifier.width(8.dp))
         Text(
             text = text,
-            color = WorkoutText,
+            color = WorkoutMuted,
             style = TextStyle(
                 fontFamily = InterTight,
                 fontWeight = FontWeight.Medium,
@@ -530,7 +502,12 @@ private fun WorkoutCenterStage(
             )
         }
         Spacer(Modifier.height(24.dp))
-        if (cameraSupported) {
+        val showDepthMeter = cameraSupported &&
+            tracking.enabled &&
+            !active.resting &&
+            !active.paused &&
+            !active.preparing
+        if (showDepthMeter) {
             DepthMeter(
                 depth = if (meterActive) tracking.depth else 0f,
                 active = meterActive,
@@ -582,7 +559,9 @@ private fun WorkoutDock(
     onAddRep: () -> Unit,
     onFinishSet: () -> Unit,
     modifier: Modifier = Modifier,
+    hapticsEnabled: Boolean = true,
 ) {
+    val elapsedSeconds = (active.elapsedMs.coerceAtLeast(0L) / 1000L).toInt()
     Column(
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -605,9 +584,8 @@ private fun WorkoutDock(
                     modifier = Modifier.size(15.dp),
                 )
                 Spacer(Modifier.width(6.dp))
-                Text(
-                    text = formatTimer(active.elapsedMs),
-                    color = WorkoutText,
+                RollingNumber(
+                    value = elapsedSeconds,
                     style = TextStyle(
                         fontFamily = JetBrainsMono,
                         fontWeight = FontWeight.Medium,
@@ -615,17 +593,14 @@ private fun WorkoutDock(
                         lineHeight = 14.sp,
                         letterSpacing = 0.5.sp,
                     ),
+                    color = WorkoutText,
+                    durationMs = 250,
+                    formatter = { formatTimer(it * 1000L) },
                 )
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .background(if (active.paused) WorkoutMuted else WorkoutVolt, CircleShape),
-                )
-                Spacer(Modifier.width(7.dp))
+            if (active.paused) {
                 Text(
-                    text = if (active.paused) "PAUSED" else "LIVE",
+                    text = "PAUSED",
                     color = WorkoutMuted,
                     style = TextStyle(
                         fontFamily = JetBrainsMono,
@@ -670,6 +645,7 @@ private fun WorkoutDock(
                 holdMillis = HOLD_TO_FINISH_MS,
                 height = 58.dp,
                 modifier = Modifier.weight(1f),
+                hapticsEnabled = hapticsEnabled,
             )
         }
     }
@@ -685,6 +661,9 @@ private fun RestSheet(
 ) {
     val shape = RoundedCornerShape(32.dp)
     val loggedSet = active.completedSets.lastOrNull() ?: 0
+    val loggedSetCount = (active.setNumber - 1).coerceAtLeast(0)
+    val restSeconds = ceil(active.restRemainingMs.coerceAtLeast(0L) / 1000.0).toInt()
+    val restDurationSeconds = (active.restMs.coerceAtLeast(0L) / 1000L).toInt()
     val progress = (active.restRemainingMs / 30_000f).coerceIn(0f, 1f)
     Column(
         modifier = modifier
@@ -706,9 +685,8 @@ private fun RestSheet(
                     style = WattsType.label.copy(letterSpacing = 1.6.sp),
                 )
                 Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "set ${active.setNumber - 1} logged.",
-                    color = WorkoutText,
+                RollingNumber(
+                    value = loggedSetCount,
                     style = TextStyle(
                         fontFamily = InterTight,
                         fontWeight = FontWeight.Bold,
@@ -716,6 +694,9 @@ private fun RestSheet(
                         lineHeight = 28.sp,
                         letterSpacing = (-0.7).sp,
                     ),
+                    color = WorkoutText,
+                    durationMs = 320,
+                    formatter = { "set $it logged." },
                 )
             }
             Row(
@@ -732,9 +713,8 @@ private fun RestSheet(
                     modifier = Modifier.size(13.dp),
                 )
                 Spacer(Modifier.width(4.dp))
-                Text(
-                    text = "$loggedSet reps",
-                    color = WorkoutText,
+                RollingNumber(
+                    value = loggedSet,
                     style = TextStyle(
                         fontFamily = JetBrainsMono,
                         fontWeight = FontWeight.Medium,
@@ -742,6 +722,9 @@ private fun RestSheet(
                         lineHeight = 12.sp,
                         letterSpacing = 0.4.sp,
                     ),
+                    color = WorkoutText,
+                    durationMs = 280,
+                    formatter = { "$it reps" },
                 )
             }
         }
@@ -751,9 +734,8 @@ private fun RestSheet(
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(
-                text = formatCountdown(active.restRemainingMs),
-                color = WorkoutText,
+            RollingNumber(
+                value = restSeconds,
                 style = TextStyle(
                     fontFamily = InterTight,
                     fontWeight = FontWeight.Black,
@@ -761,7 +743,10 @@ private fun RestSheet(
                     lineHeight = 56.sp,
                     letterSpacing = (-2.6).sp,
                 ),
+                color = WorkoutText,
                 modifier = Modifier.weight(1f),
+                durationMs = 300,
+                formatter = { formatCountdown(it * 1000L) },
             )
             Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(bottom = 4.dp)) {
                 Text(
@@ -775,10 +760,12 @@ private fun RestSheet(
                     ),
                 )
                 Spacer(Modifier.height(3.dp))
-                Text(
-                    text = "rest ${formatTimer(active.restMs)}",
-                    color = WorkoutMuted,
+                RollingNumber(
+                    value = restDurationSeconds,
                     style = WattsType.caption.copy(fontSize = 10.sp, lineHeight = 12.sp),
+                    color = WorkoutMuted,
+                    durationMs = 260,
+                    formatter = { "rest ${formatTimer(it * 1000L)}" },
                 )
             }
         }
@@ -951,8 +938,10 @@ fun HoldPillButton(
     enabled: Boolean = true,
     holdMillis: Long = HOLD_TO_FINISH_MS,
     height: Dp = 56.dp,
+    hapticsEnabled: Boolean = true,
 ) {
-    val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
+    val haptics = remember(context) { AppHaptics(context) }
     val progress = remember { Animatable(0f) }
     val p = progress.value.coerceIn(0f, 1f)
     val shape = RoundedCornerShape(percent = 50)
@@ -975,13 +964,26 @@ fun HoldPillButton(
             }
             .then(
                 if (enabled) {
-                    Modifier.pointerInput(holdMillis) {
+                    Modifier.pointerInput(holdMillis, hapticsEnabled, haptics) {
                         detectTapGestures(
                             onPress = {
                                 var finished = false
+                                progress.snapTo(0f)
                                 coroutineScope {
-                                    val job = launch {
-                                        progress.snapTo(0f)
+                                    val pulseJob = launch {
+                                        if (hapticsEnabled) {
+                                            val pulseCount = (holdMillis / 180L).coerceIn(3L, 12L).toInt()
+                                            val intervalMs = (holdMillis / pulseCount).coerceAtLeast(60L)
+                                            for (index in 1..pulseCount) {
+                                                haptics.holdPulse(
+                                                    intensity = index.toFloat() / pulseCount,
+                                                    enabled = hapticsEnabled,
+                                                )
+                                                delay(intervalMs)
+                                            }
+                                        }
+                                    }
+                                    val animationJob = launch {
                                         progress.animateTo(
                                             targetValue = 1f,
                                             animationSpec = tween(
@@ -991,12 +993,23 @@ fun HoldPillButton(
                                         )
                                         if (progress.value >= 1f) {
                                             finished = true
-                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            pulseJob.cancel()
+                                            if (hapticsEnabled) {
+                                                haptics.cancel()
+                                                haptics.holdComplete()
+                                            }
                                             onComplete()
                                         }
                                     }
-                                    tryAwaitRelease()
-                                    job.cancel()
+                                    try {
+                                        tryAwaitRelease()
+                                    } finally {
+                                        animationJob.cancel()
+                                        pulseJob.cancel()
+                                        if (!finished && hapticsEnabled) {
+                                            haptics.cancel()
+                                        }
+                                    }
                                     if (finished) {
                                         progress.snapTo(0f)
                                     } else {
@@ -1125,6 +1138,7 @@ private fun FinishSessionDialog(
     active: ActiveWorkout,
     onKeepGoing: () -> Unit,
     onConfirmFinish: () -> Unit,
+    hapticsEnabled: Boolean = true,
 ) {
     val setCount = active.completedSets.size + if (active.currentReps > 0) 1 else 0
     val body = if (active.totalReps > 0) {
@@ -1202,6 +1216,7 @@ private fun FinishSessionDialog(
                         holdMillis = HOLD_TO_FINISH_MS,
                         height = 54.dp,
                         modifier = Modifier.weight(1f),
+                        hapticsEnabled = hapticsEnabled,
                     )
                 }
             }

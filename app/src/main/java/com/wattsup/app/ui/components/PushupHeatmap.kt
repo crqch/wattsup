@@ -1,10 +1,14 @@
 package com.wattsup.app.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
@@ -12,15 +16,22 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wattsup.app.domain.HeatmapBadge
+import com.wattsup.app.domain.HeatmapDay
 import com.wattsup.app.domain.PushupHeatmap
 import com.wattsup.app.ui.theme.WattsTheme
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * Contribution-style push-up heatmap. Columns are weeks (oldest left, current week right) and rows
@@ -28,20 +39,40 @@ import com.wattsup.app.ui.theme.WattsTheme
  * tone; activity climbs through four volt intensities. Today gets a thin ink ring so it stays easy
  * to find, and milestone emojis (such as the hatching chick on tracking day one) sit rotated on
  * the corner of their day.
+ *
+ * Tapping a day (including empty past days) calls [onDayClick] with that day; future days ignore
+ * taps. Each day also exposes a clickable accessibility node with its date and rep count.
  */
 @Composable
 fun PushupHeatmapGrid(
     heatmap: PushupHeatmap,
     modifier: Modifier = Modifier,
     showTodayMarker: Boolean = true,
+    onDayClick: (HeatmapDay) -> Unit = {},
 ) {
     val colors = WattsTheme.colors
+    val currentOnDayClick = rememberUpdatedState(onDayClick)
     val description = buildString {
         append("push-up heatmap, ${heatmap.activeDays} active days and ${heatmap.totalReps} reps in the last ${heatmap.weeks.size} weeks")
         heatmap.firstDay?.let { append(", tracking started $it") }
     }
     BoxWithConstraints(
-        modifier = modifier.clearAndSetSemantics { contentDescription = description },
+        modifier = modifier
+            .pointerInput(heatmap) {
+                detectTapGestures { offset ->
+                    val day = heatmapDayAt(
+                        heatmap = heatmap,
+                        x = offset.x,
+                        y = offset.y,
+                        widthPx = size.width.toFloat(),
+                        heightPx = size.height.toFloat(),
+                    )
+                    if (day != null && !day.isFuture) {
+                        currentOnDayClick.value(day)
+                    }
+                }
+            }
+            .semantics { contentDescription = description },
     ) {
         val columns = heatmap.weeks.size
         Canvas(modifier = Modifier.matchParentSize()) {
@@ -89,6 +120,7 @@ fun PushupHeatmapGrid(
             val stepX = maxWidth / columns.toFloat()
             val stepY = maxHeight / 7f
             val cell = minOf(stepX - gap, stepY - gap)
+            val cellSize = cell.coerceAtLeast(1.dp)
             val emojiSize = (cell.value * 1.28f).coerceIn(12f, 17f).sp
             heatmap.badges.forEach { badge ->
                 val position = badgePosition(heatmap, badge) ?: return@forEach
@@ -107,8 +139,63 @@ fun PushupHeatmapGrid(
                         .rotate(badge.rotationDegrees),
                 )
             }
+            heatmap.weeks.forEachIndexed { column, week ->
+                week.days.forEachIndexed { row, day ->
+                    val left = stepX * column + (stepX - cell) / 2f
+                    val top = stepY * row + (stepY - cell) / 2f
+                    Box(
+                        modifier = Modifier
+                            .offset(x = left, y = top)
+                            .size(cellSize)
+                            .semantics {
+                                contentDescription = heatmapDayDescription(day)
+                                if (!day.isFuture) {
+                                    role = Role.Button
+                                    onClick(label = "view day details") {
+                                        currentOnDayClick.value(day)
+                                        true
+                                    }
+                                }
+                            },
+                    ) {}
+                }
+            }
         }
     }
+}
+
+/**
+ * Maps a tap in grid pixels to the day whose slot contains it. The Canvas centers each rounded
+ * cell in its column/row slot, so snapping every point (including gaps and corners) to its slot
+ * gives forgiving touch targets using the same geometry as the renderer.
+ */
+internal fun heatmapDayAt(
+    heatmap: PushupHeatmap,
+    x: Float,
+    y: Float,
+    widthPx: Float,
+    heightPx: Float,
+): HeatmapDay? {
+    val columns = heatmap.weeks.size
+    if (columns <= 0 || widthPx <= 0f || heightPx <= 0f) return null
+    if (!x.isFinite() || !y.isFinite()) return null
+    val stepX = widthPx / columns
+    val stepY = heightPx / 7f
+    val column = (x / stepX).toInt().coerceIn(0, columns - 1)
+    val row = (y / stepY).toInt().coerceIn(0, 6)
+    return heatmap.weeks[column].days.getOrNull(row)
+}
+
+internal fun heatmapDayDescription(day: HeatmapDay, locale: Locale = Locale.getDefault()): String {
+    val dateText = DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy", locale).format(day.date)
+    val activity = when {
+        day.isFuture -> "upcoming"
+        day.isBeforeTracking -> "before tracking started"
+        day.reps == 1 -> "1 push-up"
+        day.reps > 1 -> "${day.reps} push-ups"
+        else -> "no push-ups"
+    }
+    return "$dateText, $activity"
 }
 
 private fun badgePosition(heatmap: PushupHeatmap, badge: HeatmapBadge): Pair<Int, Int>? {

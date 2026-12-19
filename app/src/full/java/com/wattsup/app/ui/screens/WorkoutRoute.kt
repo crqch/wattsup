@@ -47,6 +47,7 @@ fun WorkoutRoute(
     onSkipRest: () -> Unit,
     onFinishWorkout: () -> Unit,
     onSkipPrepare: () -> Unit = {},
+    hapticsEnabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -163,6 +164,7 @@ fun WorkoutRoute(
         onSkipRest = onSkipRest,
         onFinishWorkout = onFinishWorkout,
         onSkipPrepare = onSkipPrepare,
+        hapticsEnabled = hapticsEnabled,
         preview = preview,
         modifier = modifier,
     )

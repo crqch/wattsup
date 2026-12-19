@@ -106,15 +106,18 @@ fun WattsApp(viewModel: MainViewModel) {
     WattsTheme(darkTheme = darkTheme) {
         val colors = WattsTheme.colors
         val view = LocalView.current
-        // The workout screen is always dark, so its system icons must always be light.
-        val lightSystemBars = if (topScreen is Screen.Workout) false else !darkTheme
+        // Workout is always dark. Home and Settings reveal a black lower field, so their
+        // navigation bar icons stay light even in the light theme.
+        val darkBottom = topScreen == Screen.Home || topScreen == Screen.Settings
+        val lightStatusBars = if (topScreen is Screen.Workout) false else !darkTheme
+        val lightNavigationBars = if (topScreen is Screen.Workout || darkBottom) false else !darkTheme
         if (!view.isInEditMode) {
             SideEffect {
                 val window = (view.context as? Activity)?.window
                 if (window != null) {
                     WindowCompat.getInsetsController(window, view).apply {
-                        isAppearanceLightStatusBars = lightSystemBars
-                        isAppearanceLightNavigationBars = lightSystemBars
+                        isAppearanceLightStatusBars = lightStatusBars
+                        isAppearanceLightNavigationBars = lightNavigationBars
                     }
                 }
             }
@@ -186,6 +189,7 @@ fun WattsApp(viewModel: MainViewModel) {
                                     onSkipRest = viewModel::skipRest,
                                     onFinishWorkout = viewModel::finishWorkout,
                                     onSkipPrepare = viewModel::skipPrepare,
+                                    hapticsEnabled = settings.hapticsEnabled,
                                 )
                             } else {
                                 // The session just ended; this exiting screen fades out while
@@ -254,6 +258,7 @@ fun WattsApp(viewModel: MainViewModel) {
                             onRestoreFromGoogleDrive = viewModel::restoreFromGoogleDrive,
                             onConfirmGoogleDriveRestore = viewModel::confirmGoogleDriveRestore,
                             onCancelGoogleDriveRestore = viewModel::cancelGoogleDriveRestore,
+                            onSetHapticsEnabled = viewModel::setHapticsEnabled,
                         )
                     }
                 }
