@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Timer
@@ -60,12 +59,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -81,7 +83,6 @@ import com.wattsup.app.ui.components.PillButton
 import com.wattsup.app.ui.components.PillStyle
 import com.wattsup.app.ui.components.RadialGlow
 import com.wattsup.app.ui.components.RollingNumber
-import com.wattsup.app.ui.components.SignalRings
 import com.wattsup.app.ui.theme.InterTight
 import com.wattsup.app.ui.theme.JetBrainsMono
 import com.wattsup.app.ui.theme.WattsType
@@ -98,11 +99,14 @@ import com.wattsup.app.util.formatCountdown
 import com.wattsup.app.util.formatTimer
 import java.util.Locale
 import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 /** Hold duration for finishing a set or confirming the end of a session. */
-const val HOLD_TO_FINISH_MS = 3_000L
+const val HOLD_TO_FINISH_MS = 1_500L
 
 /**
  * Stateless full-screen workout UI. Sits on a fixed near-black palette so the camera preview,
@@ -132,7 +136,7 @@ fun WorkoutScreen(
     val haptics = LocalHapticFeedback.current
     var showFinishDialog by rememberSaveable { mutableStateOf(false) }
     // Navigating back while a session is active opens a confirmation modal instead of ending the
-    // workout. Finishing from the modal is a 3 second hold, never a single tap.
+    // workout. Finishing from the modal uses the short hold action, never a single tap.
     BackHandler(enabled = true) { showFinishDialog = true }
     val requestFinish: () -> Unit = { showFinishDialog = true }
 
@@ -182,18 +186,6 @@ fun WorkoutScreen(
                 centerXFraction = 0.5f,
                 centerYFraction = 0.36f,
                 radiusFraction = 0.62f,
-            )
-            SignalRings(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(430.dp)
-                    .align(Alignment.TopEnd),
-                color = WorkoutVolt,
-                baseAlpha = 0.42f,
-                strokeWidth = 1.6.dp,
-                ringCount = 6,
-                centerXFraction = 0.82f,
-                centerYFraction = 0.40f,
             )
         }
 
@@ -294,16 +286,19 @@ private fun WorkoutTopBar(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CircleIconButton(
-            icon = Icons.Rounded.Close,
-            contentDescription = "end workout",
-            onClick = onRequestFinish,
-            containerColor = WorkoutGlass,
-            contentColor = WorkoutText,
-            borderColor = WorkoutGlassBorder,
-            size = 46.dp,
-            iconSize = 22.dp,
-        )
+        Box(
+            modifier = Modifier.width(78.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            PillButton(
+                text = "stop",
+                onClick = onRequestFinish,
+                style = PillStyle.Glass,
+                height = 46.dp,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+                modifier = Modifier.semantics { contentDescription = "end workout" },
+            )
+        }
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -330,20 +325,22 @@ private fun WorkoutTopBar(
                 cameraSupported = cameraSupported,
             )
         }
-        if (cameraSupported) {
-            CircleIconButton(
-                icon = if (cameraActive) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
-                contentDescription = if (cameraActive) "turn camera off" else "turn camera on",
-                onClick = onToggleCamera,
-                containerColor = WorkoutGlass,
-                contentColor = if (cameraActive) WorkoutText else WorkoutMuted,
-                borderColor = WorkoutGlassBorder,
-                size = 46.dp,
-                iconSize = 22.dp,
-            )
-        } else {
-            // Keep the centre chip balanced against the close button in manual-only builds.
-            Spacer(Modifier.size(46.dp))
+        Box(
+            modifier = Modifier.width(78.dp),
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            if (cameraSupported) {
+                CircleIconButton(
+                    icon = if (cameraActive) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
+                    contentDescription = if (cameraActive) "turn camera off" else "turn camera on",
+                    onClick = onToggleCamera,
+                    containerColor = WorkoutGlass,
+                    contentColor = if (cameraActive) WorkoutText else WorkoutMuted,
+                    borderColor = WorkoutGlassBorder,
+                    size = 46.dp,
+                    iconSize = 22.dp,
+                )
+            }
         }
     }
 }
@@ -586,14 +583,8 @@ private fun WorkoutDock(
     onFinishSet: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(32.dp)
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(WorkoutDock.copy(alpha = 0.94f), shape)
-            .border(1.dp, WorkoutGlassBorder, shape)
-            .padding(16.dp),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -677,7 +668,7 @@ private fun WorkoutDock(
                 onComplete = onFinishSet,
                 enabled = active.canFinishSet,
                 holdMillis = HOLD_TO_FINISH_MS,
-                height = 56.dp,
+                height = 58.dp,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -948,10 +939,9 @@ private fun PrepareDock(
 }
 
 /**
- * Pill button that only completes after a continuous hold of [holdMillis]. A volt fill grows from
- * left to right with the hold progress and the label switches to "keep holding"; releasing early
- * cancels and drains the fill back to zero. Disabled state removes pointer handling and exposes
- * disabled semantics for accessibility and tests.
+ * Pill button that only completes after a continuous hold of [holdMillis]. A soft volt fluid bloom
+ * expands organically from the centre while the button gently compresses; releasing early drains
+ * the fill back to zero. Disabled state removes pointer handling and exposes disabled semantics.
  */
 @Composable
 fun HoldPillButton(
@@ -969,16 +959,18 @@ fun HoldPillButton(
     val holdSeconds = (holdMillis / 1000f).let { if (it % 1f == 0f) it.toInt().toString() else String.format(Locale.US, "%.1f", it) }
     Box(
         modifier = modifier
+            .graphicsLayer {
+                val scale = 1f - 0.028f * p
+                scaleX = scale
+                scaleY = scale
+            }
             .alpha(if (enabled) 1f else 0.35f)
             .heightIn(min = height)
             .clip(shape)
             .background(WorkoutText, shape)
             .drawBehind {
                 if (p > 0f) {
-                    drawRect(
-                        color = WorkoutVolt,
-                        size = Size(size.width * p, size.height),
-                    )
+                    drawFluidHoldFill(progress = p, fill = WorkoutVolt)
                 }
             }
             .then(
@@ -1055,6 +1047,77 @@ fun HoldPillButton(
             )
         }
     }
+}
+
+/** Organic radial bloom used by the hold buttons instead of a hard left-to-right wipe. */
+private fun DrawScope.drawFluidHoldFill(progress: Float, fill: Color) {
+    val p = progress.coerceIn(0f, 1f)
+    if (p <= 0f) return
+    val w = size.width
+    val h = size.height
+    if (w <= 0f || h <= 0f) return
+    val eased = p * p * (3f - 2f * p)
+    val maxRadius = sqrt(w * w + h * h) * 0.56f
+    val baseRadius = maxRadius * (0.10f + eased * 0.90f)
+    val phase = p * 4.4f
+    val center = Offset(
+        x = w * 0.5f + sin(phase * 1.7f) * w * 0.022f * (1f - eased * 0.65f),
+        y = h * 0.5f + cos(phase * 1.3f) * h * 0.07f * (1f - eased * 0.7f),
+    )
+    drawCircle(
+        brush = Brush.radialGradient(
+            colorStops = arrayOf(
+                0f to fill,
+                0.68f to fill,
+                0.86f to fill.copy(alpha = 0.95f),
+                0.94f to fill.copy(alpha = 0.55f),
+                1f to fill.copy(alpha = 0f),
+            ),
+            center = center,
+            radius = baseRadius,
+        ),
+        radius = baseRadius,
+        center = center,
+    )
+    // Two trailing lobes keep the advancing edge curved and liquid rather than a straight front.
+    for (index in 0 until 2) {
+        val direction = if (index == 0) -1f else 1f
+        val lobePhase = p * (3.1f + index * 0.65f) + index * 1.7f
+        val lobeCenter = Offset(
+            x = center.x + direction * w * (0.09f + 0.34f * eased) * (0.7f + 0.3f * sin(lobePhase)),
+            y = center.y + sin(lobePhase * 1.25f) * h * 0.20f * (1f - eased * 0.55f),
+        )
+        val lobeRadius = baseRadius * (0.56f + 0.09f * cos(lobePhase))
+        drawCircle(
+            brush = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0f to fill,
+                    0.72f to fill,
+                    0.90f to fill.copy(alpha = 0.78f),
+                    1f to fill.copy(alpha = 0f),
+                ),
+                center = lobeCenter,
+                radius = lobeRadius,
+            ),
+            radius = lobeRadius,
+            center = lobeCenter,
+        )
+    }
+    // Guarantee a fully opaque pill once the hold completes.
+    if (p > 0.86f) {
+        val settle = ((p - 0.86f) / 0.14f).coerceIn(0f, 1f)
+        drawRect(color = fill.copy(alpha = settle), size = size)
+    }
+    // Soft glossy highlight skims the top of the liquid.
+    drawOval(
+        brush = Brush.radialGradient(
+            colors = listOf(Color.White.copy(alpha = 0.20f * p), Color.Transparent),
+            center = Offset(w * 0.42f, h * 0.10f),
+            radius = w * 0.34f,
+        ),
+        topLeft = Offset(w * 0.06f, -h * 0.26f),
+        size = Size(w * 0.88f, h * 0.72f),
+    )
 }
 
 @Composable

@@ -63,7 +63,7 @@ class AppIntegrationTest {
     }
 
     /** Presses a node, keeps it held past its hold threshold, then lifts the finger. */
-    private fun holdText(text: String, holdMs: Long = 3_400L) {
+    private fun holdText(text: String, holdMs: Long = 2_000L) {
         composeRule.onNodeWithText(text).performTouchInput {
             down(center)
             advanceEventTime(holdMs)
@@ -152,7 +152,7 @@ class AppIntegrationTest {
         assertEquals(2, afterManual!!.currentReps)
         assertEquals(2, afterManual.totalReps)
 
-        // Finishing a set is a 3 second hold; completion opens the rest sheet with the logged set.
+        // Finishing a set is a short hold; completion opens the rest sheet with the logged set.
         holdText("finish set")
         waitForText("set 1 logged.")
         val resting = viewModel.activeWorkout.value
