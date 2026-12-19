@@ -1,0 +1,99 @@
+# Changelog
+
+What changed in each version of watts up. APK downloads are on the [Releases page](https://github.com/crqch/wattsup/releases).
+
+## 0.3.7
+
+- **Dark inverse panel contrast:** lifted the dark theme paper/panel and card surfaces to a slightly lighter charcoal and switched Home/Settings lower fields to pure black (`FieldBlack`), so the inverse bottom-radius paper panel over the black field is clearly visible in dark theme just like in light theme.
+- **Version:** bumped to 0.3.7 (versionCode 10); full suite 156 tests, lite suite 159 tests, lint 0 errors.
+
+## 0.3.6
+
+- **Per-entry number sessions:** rolling-number settled values are now scoped to each navigation entry via `LocalRollingNumberScope`. `MainViewModel` clears the scope when a screen is pushed or popped, so fresh visits roll in normally again while screens still below the top of the stack (such as Home under History/Detail) keep their settled values during predictive-back previews.
+- **No Home flash on back:** while a predictive-back commit is pending, the preview layer is hidden and the top layer uses zero gesture transform, so popping from a workout detail to History no longer flashes Home for a frame.
+- **Version:** bumped to 0.3.6 (versionCode 9); full suite 156 tests, lite suite 159 tests, lint 0 errors.
+
+## 0.3.5
+
+- **Day drawer safe area:** added top status-bar padding to the expandable day stats drawer so maximizing it no longer overlaps the clock/status icons.
+- **No number replay on back:** `RollingNumber` remembers its last settled value for each display identity during the session, so returning via predictive back (preview or committed navigation) keeps numbers settled instead of replaying the count-up animation.
+- **Version:** bumped to 0.3.5 (versionCode 8); full suite 156 tests, lite suite 159 tests, lint 0 errors.
+
+## 0.3.4
+
+- **Licence details:** the About row and licences dialog show GPL-3.0 for watts up alongside the licences of bundled fonts and libraries.
+- **Seamless predictive back:** the back gesture now continues from the live gesture offset to completion instead of resetting and replaying a second animation. The destination screen stays visible underneath and the navigation swap is instant once the fade completes.
+- **Digit spacing while rolling:** selective rolling now clips the full text layout instead of stitching separately measured substrings, so spacing and letter gaps between moving and static digits stay identical after the transition.
+- **Animated Advanced accordion:** expanding and collapsing the Advanced settings card now animates its height and chevron.
+- **Clear history drawer:** clear local history opens as a dark bottom drawer, and its final `clear` action is a 1.5 second hold button with rising haptics.
+- **Expandable day drawer:** the heatmap day stats drawer now opens partially and can be swiped up to maximize to full screen.
+- **Version:** bumped to 0.3.4 (versionCode 7); full suite 156 tests, lite suite 159 tests, lint 0 errors.
+
+## 0.3.3
+
+- **Progress view fixes:** current week now sits centered in the grid using seven trailing future columns instead of hugging the right edge. The day-one/today emoji badge is clamped inside the grid so it stays visible even at edges, month labels align to the left edge of their starting column, and they use lowercase Plus Jakarta Sans instead of uppercase mono. Removed `EVERY SET COUNTS` from History.
+- **Rolling digits:** `RollingNumber` now compares adjacent formatted strings and rolls only the characters that actually change (for example the seconds digit while the rest of the timer stays crisp). Static digits stay sharp and still while only changing digits move, blur and tilt.
+- **Hold label sweep:** the hold button label now sweeps vertically between `finish set` and `keep holding` instead of swapping instantly.
+- **Delete confirmation drawer:** deleting a workout from History detail opens a bottom drawer instead of a center modal.
+- **Predictive back:** replaced the plain back handler with `PredictiveBackHandler`; while gesturing back from History, Settings, detail or summary, the destination screen is revealed underneath as the top screen slides with the gesture.
+- **Widget sizing:** wide launchers reporting a 4x2 widget around 366x200 dp now stay in the side-by-side wide layout, and the minimum resize height drops to 40 dp so the widget can be shrunk vertically.
+- **Tests:** 156 full-edition tests and 159 lite-edition tests.
+
+## 0.3.2
+
+- **Minimal widget:** the home-screen widget is now just the watts wordmark, a big push-up number and the square-cell progress grid. Removed the TODAY label, streak, active days, captions and indicator dots; the preview image is rendered from the real widget renderer.
+- **Progress heatmap:** renamed the in-app element to `your progress` (and the History switch to list / progress). It now starts with the latest 15 columns, extends back through older history, scrolls horizontally with the newest days in view, and adds short month labels along the top. Removed the "last 15 weeks" label.
+- **Bottom drawers:** tapping a heatmap day, opening the counting guide and opening the finish-session confirmation now slide up as bottom drawers instead of center modals. Removed the `FINISH SESSION` heading.
+- **Workout and summary polish:** the rest countdown progress bar now moves smoothly between timer ticks. Removed `WORKOUT COMPLETE` and `SET LOGGED` from the finished session screen; personal best remains.
+- **Settings layout:** the About section (version, open source, privacy, licences) moved into the black inverse-radius lower field with dark cards and buttons. Your data (export, import, clear local history) moved into a collapsible `advanced` section below the credits at the very bottom of Settings.
+- **Motion and haptics:** segmented controls and switches now show real velocity-driven blur while moving, and the switch thumb keeps equal left/right padding in both states. Turning on `haptic feedback` in Settings plays a happy rising multi-pulse pattern instead of one flat buzz.
+- **Back gesture:** enabled Android predictive back (`android:enableOnBackInvokedCallback`).
+- **Home spacing:** added breathing room between the light paper panel and the black global push-ups section.
+- **Tests:** 155 full-edition tests and 158 lite-edition tests, including scrollable history, month labels and the redesigned widget renderer.
+
+## 0.3.1
+
+- **Wider typeface:** switched the app and widget renderer from Inter Tight to Plus Jakarta Sans (weights 400 to 800). Updated the bundled OFL licence and the in-app licences dialog.
+- **Home and Settings shells:** both screens now use paper panels with rounded bottom corners over a black lower field. Home's global count sits unboxed on black, the start workout and history buttons are fixed at the bottom, and connection/status text is gone.
+- **Settings controls:** removed connection and switch-thumb dots, rewrote the section copy, dropped the `MAKE IT YOURS` header, and added spring animations with velocity blur to segmented controls and switches. Added a `haptic feedback` toggle.
+- **Haptics:** reps, pause/resume/skip controls and hold-to-finish buttons now fire direct platform vibration. Holding a finish button ramps up a rising pulse sequence and finishes with a firm pulse. Everything respects the haptics setting.
+- **Camera performance and reliability:** added a first-launch benchmark (`CameraPerformanceProbe`) that measures local ML Kit fast face detection at 320x240 and 480x360 and uses 480x360 only at 12+ fps. CameraX now binds Preview and ImageAnalysis with `KEEP_ONLY_LATEST`, one in-flight frame and a warm detector. Calibration drops to 450 ms and 4 samples, with rate-normalized smoothing and confirmation windows.
+- **Widget redesign:** responsive compact (2x2), wide (4x2) and stacked (4x3) layouts with square cells fitted to the available space, orientation-aware bounds and exact-size RemoteViews maps on Android 12+. Removed the `15 WEEKS` caption and indicator dots.
+- **Interactive heatmap and day dialog:** every non-future heatmap cell is tappable. The day dialog shows that day's total, workouts, sets, duration, start time and rotated achievement emojis. The day-one badge is a rotated hatching chick; the badge model can carry more emojis for future milestones. Window labels now read "last 15 weeks".
+- **Rolling numbers everywhere:** `RollingNumber` gained vertical drum foreshortening, edge fade, seam shading and velocity-driven 3D tilt. Timers, average per rep, sets, best set, set chips, rest countdowns and history duration chips now roll too.
+- **Workout polish:** removed `LIVE`, indicator dots and pill styling from tracking status. Camera-off status is plain text. The depth meter only shows while tracking is active. History detail drops its top `WORKOUT` header and top delete button while keeping the bottom delete action.
+- **Tests:** added coverage for the performance probe, clickable heatmap geometry, 3D rolling helpers, hold and haptic gating, and rendered widget sizes. Full suite: 153 tests. Lite suite: 156 tests.
+
+## 0.3.0
+
+- **Full and lite editions:** two flavors share the same app ID and signing key. `full` ships CameraX and ML Kit for hands-free counting. `lite` drops the camera code, camera permission and detector libraries for a small manual `+1` APK with its own onboarding copy and artwork.
+- **Google Drive backup:** optional on-device Google authorization with the `drive.file` scope. Backups are saved as a visible `wattsup-backup.json` in your own Drive. Restore validates the file, asks for confirmation, and never queues imported workouts for the global counter.
+- **Heatmap and widget:** a 15-week push-up heatmap on Home and History, plus a resizable home-screen widget in wide, stacked and compact layouts. Five intensity levels, today ring, streak, and a rotated hatching-chick badge on tracking day one.
+- **Minimal set screen:** floating `stop` pill, lighter controls without the heavy dock card, a shorter 1.5 second hold, an organic radial bloom that responds to the press, and a neon `start workout` button without a play icon.
+- **Whole-number rolling counts:** `RollingNumber` counts through intermediate whole numbers with vertical motion blur instead of independent per-digit reels. Every count settles on its exact target.
+- **Decorative lines removed:** the concentric line motif is gone from every screen. Backgrounds use soft radial glows only.
+- **Install check:** startup ABI inspection catches mismatched full and lite sideloads with a plain-language screen and a release link.
+- **Counting guide:** replaced the abstract schematic with a clear pose illustration: raised plank, lowered push-up, downward arrow, phone on the floor and a lime camera field with face-tracking brackets. Light and dark versions follow the active theme.
+- **Tests:** 120 full-edition tests and 123 lite-edition tests, covering Drive REST and consent flow, confirmed restore, heatmap calculations, rolling numbers, widget geometry and manual-edition behavior.
+
+## 0.2.0
+
+- **Numbers:** new `RollingNumber` odometer with motion blur, including the 9 to 0 carry. Used on Today, week/month/all-time, streak, global total, live set count, summary and detail heroes, calendar stats and the last-7-days total.
+- **Toggles and theme:** segmented controls slide their ink pill and animate label colors. Switches animate track, border, thumb and dot colors. Changing the theme crossfades the whole palette over 300 ms.
+- **Calendar and week start:** list and calendar modes in History, month navigation limited to the tracking window, a ringed start date, today dot, per-month reps, active days and best streak. Added a Sunday or Monday week start option in Settings.
+- **Backups:** JSON export and import through the Android file picker, confirmation before replacing local history, strict schema validation, tracking start date round-trip, and imported workouts never shared.
+- **Session flow:** 3 second get-ready countdown with a `start now` skip. Hold-for-3s finish-set button with a volt fill. Hold-to-finish modal when leaving from Back, the close button or rest.
+- **Counting guide:** side-view pose diagram showing the raised plank, lowered push-up, phone on the floor and its camera field.
+- **Default server:** new installs point at the hosted counter at `https://wattsup.crqch.dev`. Local servers remain one build flag or one Settings edit away.
+
+## 0.1.0
+
+First public release.
+
+- **Hands-free rep counting:** on-device counting with CameraX and ML Kit Face Detection. Manual `+1` works whenever the camera is off, denied or unavailable.
+- **Workout flow:** sets, a 30 second rest sheet, pause, camera toggle, summary and personal bests.
+- **Progress:** Home, streak strip, History, workout detail, sharing and an optional daily reminder.
+- **Global counter:** live totals over Server-Sent Events, cached offline state, explicit opt-in, idempotent queued contributions and retry handling.
+- **Design system:** Inter Tight and JetBrains Mono, light/dark/system themes, original vector artwork and 15 generated Compose screenshots.
+- **Server:** Bun, TypeScript and SQLite with a live web dashboard, validation, rate limits, a Dockerfile and 16 API/SSE tests.
+- **Privacy by default:** no accounts, no ads, no analytics. Camera frames stay on the device. Sharing sends only a random install ID, workout ID, rep count and finish time.

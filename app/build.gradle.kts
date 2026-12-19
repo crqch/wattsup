@@ -33,6 +33,32 @@ val wattsupServerUrl: String = (
         ?: "https://wattsup.crqch.dev"
     ).trim().trimEnd('/')
 
+val appVersionName = "0.3.7"
+val appVersionCode = 10
+
+// Optional ABI filter for single-architecture review builds, e.g. `-PwattsupAbi=arm64-v8a`.
+// Unset (the default) keeps the full edition as one universal APK with every packaged ABI.
+val wattsupAbi: String = (
+    (project.findProperty("wattsupAbi") as String?)
+        ?: System.getenv("WATTSUP_ABI")
+        ?: ""
+    ).trim()
+
+// Google OAuth Android client IDs registered for the debug and release package names and signing
+// certificates. Play services AuthorizationClient matches the installed package and certificate
+// automatically; these are kept in BuildConfig so each build records its matching client ID.
+val googleDriveDebugClientId: String = (
+    (project.findProperty("wattsupGoogleDriveDebugClientId") as String?)
+        ?: System.getenv("WATTSUP_GOOGLE_DRIVE_DEBUG_CLIENT_ID")
+        ?: "1083530918601-6gqmqgbffrc7mlbfk6otn0tpr9t45fhk.apps.googleusercontent.com"
+    ).trim()
+
+val googleDriveProdClientId: String = (
+    (project.findProperty("wattsupGoogleDriveProdClientId") as String?)
+        ?: System.getenv("WATTSUP_GOOGLE_DRIVE_PROD_CLIENT_ID")
+        ?: "1083530918601-b17c0n4vp5kfsu2bpbqrfcoflhfc9igs.apps.googleusercontent.com"
+    ).trim()
+
 android {
     namespace = "com.wattsup.app"
     compileSdk = 35
@@ -41,12 +67,36 @@ android {
         applicationId = "com.wattsup.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         buildConfigField("String", "SERVER_URL", "\"${wattsupServerUrl.replace("\"", "\\\"")}\"")
+        if (wattsupAbi.isNotEmpty()) {
+            ndk {
+                abiFilters += wattsupAbi.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            }
+        }
         vectorDrawables {
             useSupportLibrary = true
+        }
+    }
+
+    // Two editions share the same application ID and signing key, so moving between them keeps
+    // local history intact:
+    // - full: unified APK with all ABIs, CameraX and on-device ML Kit face detection.
+    // - lite: manual +1 counting only, no camera permission, no ML Kit, tiny universal APK.
+    flavorDimensions += "edition"
+    productFlavors {
+        create("full") {
+            dimension = "edition"
+            buildConfigField("boolean", "CAMERA_COUNTING", "true")
+            buildConfigField("String", "APP_VERSION_LABEL", "\"$appVersionName ($appVersionCode)\"")
+        }
+        create("lite") {
+            dimension = "edition"
+            buildConfigField("boolean", "CAMERA_COUNTING", "false")
+            buildConfigField("String", "APP_VERSION_LABEL", "\"$appVersionName-lite ($appVersionCode)\"")
+            versionNameSuffix = "-lite"
         }
     }
 
@@ -65,8 +115,10 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            buildConfigField("String", "GOOGLE_DRIVE_CLIENT_ID", "\"${googleDriveDebugClientId.replace("\"", "\\\"")}\"")
         }
         release {
+            buildConfigField("String", "GOOGLE_DRIVE_CLIENT_ID", "\"${googleDriveProdClientId.replace("\"", "\\\"")}\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -152,11 +204,12 @@ dependencies {
 
     implementation(libs.okhttp)
     implementation(libs.okhttp.sse)
-    implementation(libs.androidx.camera.core)
-    implementation(libs.androidx.camera.camera2)
-    implementation(libs.androidx.camera.lifecycle)
-    implementation(libs.androidx.camera.view)
-    implementation(libs.mlkit.face.detection)
+    add("fullImplementation", libs.androidx.camera.core)
+    add("fullImplementation", libs.androidx.camera.camera2)
+    add("fullImplementation", libs.androidx.camera.lifecycle)
+    add("fullImplementation", libs.androidx.camera.view)
+    add("fullImplementation", libs.mlkit.face.detection)
+    implementation(libs.play.services.auth)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

@@ -7,9 +7,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Pure JVM tests for the face-scale rep state machine. Samples are simulated at 20 fps (50 ms)
- * with faceScale values around a 0.20 baseline, mirroring the normalized ML Kit bounding-box
- * metric used on-device.
+ * Pure JVM tests for the face-scale rep state machine. Most samples are simulated at 20 fps
+ * (50 ms) with faceScale values around a 0.20 baseline, mirroring the normalized ML Kit
+ * bounding-box metric used on-device; additional tests cover 8 fps, 10 fps and 60 fps streams.
  */
 class RepCounterTest {
 
@@ -50,10 +50,15 @@ class RepCounterTest {
             return total
         }
 
-        /** Reset, feed 20 stable frames (1000 ms at 50 ms) and require a calibrated UP state. */
-        fun calibrate(baseline: Float = 0.20f) {
+        /** Reset, feed enough stable frames for the calibration window and require a calibrated UP state. */
+        fun calibrate(baseline: Float = 0.20f, stepMs: Long = 50L) {
             counter.reset()
-            assertEquals(0, sample(baseline, frames = 20, stepMs = 50L))
+            val windowMs = RepCounter.CALIBRATION_MS + stepMs * 2
+            val frames = maxOf(
+                RepCounter.MIN_CALIBRATION_SAMPLES + 2,
+                (windowMs / stepMs).toInt() + 2,
+            )
+            assertEquals(0, sample(baseline, frames = frames, stepMs = stepMs))
             assertEquals(TrackingPhase.UP, phase)
             assertTrue(state.faceFound)
         }
@@ -64,12 +69,13 @@ class RepCounterTest {
             peak: Float = 0.30f,
             holdDownFrames: Int = 4,
             settleFrames: Int = 10,
+            stepMs: Long = 50L,
         ): Int {
             var reps = 0
-            reps += ramp(baseline, peak, frames = 8)
-            reps += sample(peak, frames = holdDownFrames)
-            reps += ramp(peak, baseline, frames = 10)
-            reps += sample(baseline, frames = settleFrames)
+            reps += ramp(baseline, peak, frames = 8, stepMs = stepMs)
+            reps += sample(peak, frames = holdDownFrames, stepMs = stepMs)
+            reps += ramp(peak, baseline, frames = 10, stepMs = stepMs)
+            reps += sample(baseline, frames = settleFrames, stepMs = stepMs)
             return reps
         }
     }
@@ -79,11 +85,11 @@ class RepCounterTest {
         val driver = Driver()
         driver.counter.reset()
         assertEquals(TrackingPhase.CALIBRATING, driver.phase)
-        // 4 normal frames, one high outlier, then 12 normal frames: the 17th sample crosses
-        // 800 ms and the median of all 17 samples stays at 0.20 rather than being pulled by 0.60.
+        // 4 normal frames, one high outlier, then 5 normal frames: the 10th sample crosses
+        // 450 ms and the median of all 10 samples stays at 0.20 rather than being pulled by 0.60.
         assertEquals(0, driver.sample(0.20f, frames = 4))
         assertEquals(0, driver.sample(0.60f, frames = 1))
-        assertEquals(0, driver.sample(0.20f, frames = 12))
+        assertEquals(0, driver.sample(0.20f, frames = 5))
         assertEquals(TrackingPhase.UP, driver.phase)
         assertTrue(driver.state.faceFound)
         assertTrue(abs(driver.state.baseline - 0.20f) < 0.0005f)
@@ -94,16 +100,54 @@ class RepCounterTest {
     fun calibrationRequiresBothSamplesAndElapsedTime() {
         val driver = Driver()
         driver.counter.reset()
-        // Six samples satisfy the sample count, but only 300 ms has elapsed.
-        assertEquals(0, driver.sample(0.20f, frames = 6, stepMs = 50L))
+        // Four samples satisfy the sample count, but only 150 ms has elapsed.
+        assertEquals(0, driver.sample(0.20f, frames = 4, stepMs = 50L))
         assertEquals(TrackingPhase.CALIBRATING, driver.phase)
-        // Progress is the smaller of sample progress (6/6) and time progress (250 ms / 800 ms).
-        assertEquals(0.3125f, driver.state.calibratingProgress, 0.0001f)
+        // Progress is the smaller of sample progress (4/4) and time progress (150 ms / 450 ms).
+        assertEquals(0.3333f, driver.state.calibratingProgress, 0.0001f)
         assertTrue(driver.state.faceFound)
-        // One more sample after a long gap pushes elapsed time past 800 ms and calibrates.
+        // One more sample after a long gap pushes elapsed time past 450 ms and calibrates.
         assertEquals(0, driver.sample(0.20f, frames = 1, stepMs = 600L))
         assertEquals(TrackingPhase.UP, driver.phase)
         assertTrue(abs(driver.state.baseline - 0.20f) < 0.0005f)
+    }
+
+    @Test
+    fun calibrationRequiresMinimumSamplesEvenWhenTimeElapsed() {
+        val driver = Driver()
+        driver.counter.reset()
+        // Three samples already span 600 ms, but the minimum sample count is four.
+        assertEquals(0, driver.sample(0.20f, frames = 3, stepMs = 300L))
+        assertEquals(TrackingPhase.CALIBRATING, driver.phase)
+        assertEquals(0, driver.sample(0.20f, frames = 1, stepMs = 10L))
+        assertEquals(TrackingPhase.UP, driver.phase)
+        assertTrue(abs(driver.state.baseline - 0.20f) < 0.0005f)
+    }
+
+    @Test
+    fun calibrationAdaptsToSampleRate() {
+        // 60 fps: 4 samples arrive within 48 ms, so calibration waits for ~450 ms of wall time.
+        val fast = Driver()
+        fast.counter.reset()
+        assertEquals(0, fast.sample(0.20f, frames = 4, stepMs = 16L))
+        assertEquals(TrackingPhase.CALIBRATING, fast.phase)
+        var frames = 4
+        while (fast.phase == TrackingPhase.CALIBRATING && frames < 100) {
+            assertEquals(0, fast.sample(0.20f, frames = 1, stepMs = 16L))
+            frames += 1
+        }
+        assertEquals(TrackingPhase.UP, fast.phase)
+        assertEquals(30, frames)
+
+        // 10 fps: four samples only span 300 ms, so calibration waits for the time window too.
+        val slow = Driver()
+        slow.counter.reset()
+        assertEquals(0, slow.sample(0.20f, frames = 4, stepMs = 100L))
+        assertEquals(TrackingPhase.CALIBRATING, slow.phase)
+        assertEquals(0, slow.sample(0.20f, frames = 1, stepMs = 100L))
+        assertEquals(TrackingPhase.CALIBRATING, slow.phase)
+        assertEquals(0, slow.sample(0.20f, frames = 1, stepMs = 100L))
+        assertEquals(TrackingPhase.UP, slow.phase)
     }
 
     @Test
@@ -117,6 +161,48 @@ class RepCounterTest {
             assertEquals(TrackingPhase.UP, driver.phase)
         }
         assertEquals(5, total)
+    }
+
+    @Test
+    fun highFrameRateRejectsBriefGlitchesAndCountsCleanReps() {
+        val driver = Driver(Sensitivity.BALANCED)
+        driver.calibrate(0.20f, stepMs = 16L)
+
+        // Four frames (~64 ms) of a large spike clears confirmFrames=3 but not the 100 ms
+        // time-confirmation window, so it must not enter DOWN or count.
+        assertEquals(0, driver.sample(0.60f, frames = 4, stepMs = 16L))
+        assertEquals(TrackingPhase.UP, driver.phase)
+        assertEquals(0, driver.sample(0.20f, frames = 40, stepMs = 16L))
+        assertEquals(TrackingPhase.UP, driver.phase)
+
+        // A brief down-up oscillation (~80 ms each way) is likewise rejected.
+        assertEquals(0, driver.sample(0.30f, frames = 5, stepMs = 16L))
+        assertEquals(0, driver.sample(0.20f, frames = 12, stepMs = 16L))
+        assertEquals(TrackingPhase.UP, driver.phase)
+
+        // Clean 60 fps push-up: ~320 ms down, hold, ~400 ms up.
+        assertEquals(0, driver.ramp(0.20f, 0.30f, frames = 20, stepMs = 16L))
+        assertEquals(TrackingPhase.DOWN, driver.phase)
+        assertEquals(0, driver.sample(0.30f, frames = 10, stepMs = 16L))
+        val reps = driver.ramp(0.30f, 0.20f, frames = 25, stepMs = 16L) +
+            driver.sample(0.20f, frames = 15, stepMs = 16L)
+        assertEquals(1, reps)
+        assertEquals(TrackingPhase.UP, driver.phase)
+        // No duplicate rep while resting at the top.
+        assertEquals(0, driver.sample(0.20f, frames = 30, stepMs = 16L))
+    }
+
+    @Test
+    fun lowFrameRateCountsACleanRep() {
+        val driver = Driver(Sensitivity.BALANCED)
+        driver.calibrate(0.20f, stepMs = 125L)
+        assertEquals(0, driver.ramp(0.20f, 0.30f, frames = 4, stepMs = 125L))
+        assertEquals(TrackingPhase.DOWN, driver.phase)
+        assertEquals(0, driver.sample(0.30f, frames = 2, stepMs = 125L))
+        val reps = driver.ramp(0.30f, 0.20f, frames = 5, stepMs = 125L) +
+            driver.sample(0.20f, frames = 4, stepMs = 125L)
+        assertEquals(1, reps)
+        assertEquals(TrackingPhase.UP, driver.phase)
     }
 
     @Test
@@ -228,12 +314,12 @@ class RepCounterTest {
         assertEquals(0, driver.ramp(0.20f, 0.30f, frames = 8) + driver.sample(0.30f, frames = 4))
         assertEquals(TrackingPhase.DOWN, driver.phase)
 
-        // 500 ms without a face: still DOWN (below the 1 s reset threshold).
+        // 500 ms without a face: still DOWN (below the 1.5 s reset threshold).
         assertEquals(0, driver.absent(frames = 10))
         assertFalse(driver.state.faceFound)
         assertEquals(TrackingPhase.DOWN, driver.phase)
 
-        // Past 1 s without a face: the partial DOWN state is dropped, no rep is emitted.
+        // At 1.5 s without a face: the partial DOWN state is dropped, no rep is emitted.
         assertEquals(0, driver.absent(frames = 20))
         assertEquals(TrackingPhase.UP, driver.phase)
         assertFalse(driver.state.faceFound)
@@ -253,7 +339,8 @@ class RepCounterTest {
         assertEquals(0, driver.absent(frames = 5, stepMs = 200L))
         assertFalse(driver.state.faceFound)
         assertEquals(TrackingPhase.CALIBRATING, driver.phase)
-        // Back with enough samples + elapsed time since the first calibration sample.
+        // Back with enough samples + elapsed time since the first calibration sample, so the
+        // returning sample completes calibration.
         assertEquals(0, driver.sample(0.20f, frames = 3, stepMs = 50L))
         assertEquals(TrackingPhase.UP, driver.phase)
         assertTrue(driver.state.faceFound)

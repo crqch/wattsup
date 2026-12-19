@@ -3,6 +3,7 @@ package com.wattsup.app.domain
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlin.math.pow
 
 enum class TrackingPhase { CALIBRATING, SEARCHING, UP, DOWN }
 
@@ -26,16 +27,19 @@ data class TrackingState(
  * frame; the returned integer is 1 when a rep completed on that sample (never more than 1).
  *
  * See PLAN.md §4 for the full algorithm. In short:
- *  - score = sqrt(faceBoxArea / frameArea), smoothed with an EMA;
- *  - the first ~800 ms of samples produce the baseline B (median), representing the top position;
+ *  - score = sqrt(faceBoxArea / frameArea), smoothed with a time-normalized EMA so response time
+ *    is consistent whether frames arrive at 15, 30 or 60 fps;
+ *  - the first ~450 ms (and at least 4 samples) produce the baseline B (median), representing the
+ *    top position;
  *  - UP: a sustained rise above B * downRatio moves to DOWN: both the smoothed value and the
- *    current raw sample must clear the threshold for `confirmFrames` consecutive frames, so a
- *    one- or two-frame detection glitch is rejected;
+ *    current raw sample must clear the threshold for `confirmFrames` consecutive frames, spanning
+ *    at least ~50 ms per confirmation frame, so fast spikes and down-up glitches are rejected at
+ *    any sample rate;
  *  - DOWN: a sustained fall below B * upRatio (again both smoothed and raw) emits a rep and
  *    returns to UP;
  *  - while UP, B drifts down toward smaller readings so a user who starts closer to the floor
  *    still calibrates naturally;
- *  - losing the face for a second drops partial DOWN state without counting.
+ *  - losing the face for 1.5 s drops partial DOWN state without counting.
  *
  * All public methods are synchronized because camera callbacks arrive on an analyzer thread while
  * pause/resume/reset calls arrive from the main thread.
@@ -43,10 +47,12 @@ data class TrackingState(
 class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
 
     companion object {
-        const val CALIBRATION_MS = 800L
-        const val MIN_CALIBRATION_SAMPLES = 6
+        const val CALIBRATION_MS = 450L
+        const val MIN_CALIBRATION_SAMPLES = 4
         const val SMOOTHING_ALPHA = 0.45f
-        const val FACE_LOSS_RESET_MS = 1_000L
+        const val SMOOTHING_REFERENCE_MS = 50L
+        const val CONFIRM_REFERENCE_MS = 50L
+        const val FACE_LOSS_RESET_MS = 1_500L
         const val BASELINE_DRIFT = 0.06f
         const val MIN_SCALE = 0.01f
     }
@@ -59,11 +65,14 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
     private var baseline: Float = 0f
     private var smoothed: Float = 0f
     private var hasSmoothed: Boolean = false
+    private var lastSmoothedAtMs: Long = Long.MIN_VALUE
     private var phase: TrackingPhase = TrackingPhase.CALIBRATING
     private var faceFound: Boolean = false
     private var lastFaceAt: Long = 0L
     private var upConfirm: Int = 0
+    private var upConfirmStartMs: Long = 0L
     private var downConfirm: Int = 0
+    private var downConfirmStartMs: Long = 0L
     private var lastRepAt: Long = Long.MIN_VALUE
     private var depth: Float = 0f
 
@@ -85,11 +94,14 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
         baseline = 0f
         smoothed = 0f
         hasSmoothed = false
+        lastSmoothedAtMs = Long.MIN_VALUE
         phase = TrackingPhase.CALIBRATING
         faceFound = false
         lastFaceAt = 0L
         upConfirm = 0
+        upConfirmStartMs = 0L
         downConfirm = 0
+        downConfirmStartMs = 0L
         lastRepAt = Long.MIN_VALUE
         depth = 0f
         _state.value = TrackingState(enabled = true, phase = TrackingPhase.CALIBRATING)
@@ -105,11 +117,14 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
         baseline = 0f
         smoothed = 0f
         hasSmoothed = false
+        lastSmoothedAtMs = Long.MIN_VALUE
         phase = TrackingPhase.CALIBRATING
         faceFound = false
         lastFaceAt = 0L
         upConfirm = 0
+        upConfirmStartMs = 0L
         downConfirm = 0
+        downConfirmStartMs = 0L
         lastRepAt = Long.MIN_VALUE
         depth = 0f
         _state.value = TrackingState(enabled = false, phase = TrackingPhase.CALIBRATING)
@@ -131,9 +146,11 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
         if (!validScale) {
             faceFound = false
             upConfirm = 0
+            upConfirmStartMs = 0L
             downConfirm = 0
+            downConfirmStartMs = 0L
             if (calibrated) {
-                // Losing the face for a second cancels any in-progress DOWN without counting.
+                // Losing the face for 1.5 s cancels any in-progress DOWN without counting.
                 if (phase == TrackingPhase.DOWN && timestampMs - lastFaceAt >= FACE_LOSS_RESET_MS) {
                     phase = TrackingPhase.UP
                     depth = 0f
@@ -167,9 +184,12 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
                 baseline = median(calibrationSamples).coerceAtLeast(MIN_SCALE)
                 smoothed = baseline
                 hasSmoothed = true
+                lastSmoothedAtMs = timestampMs
                 phase = TrackingPhase.UP
                 upConfirm = 0
+                upConfirmStartMs = 0L
                 downConfirm = 0
+                downConfirmStartMs = 0L
                 lastRepAt = Long.MIN_VALUE
                 lastFaceAt = timestampMs
                 depth = 0f
@@ -181,11 +201,17 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
         }
 
         lastFaceAt = timestampMs
+        val deltaMs = if (lastSmoothedAtMs == Long.MIN_VALUE) {
+            SMOOTHING_REFERENCE_MS
+        } else {
+            (timestampMs - lastSmoothedAtMs).coerceAtLeast(0L)
+        }
+        lastSmoothedAtMs = timestampMs
         if (!hasSmoothed) {
             smoothed = faceScale
             hasSmoothed = true
         } else {
-            smoothed += SMOOTHING_ALPHA * (faceScale - smoothed)
+            smoothed += scaledFactor(SMOOTHING_ALPHA, deltaMs) * (faceScale - smoothed)
         }
 
         var counted = 0
@@ -193,7 +219,7 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
             TrackingPhase.UP -> {
                 // Follow the true top position downward; never drift upward.
                 if (smoothed < baseline) {
-                    baseline += BASELINE_DRIFT * (smoothed - baseline)
+                    baseline += scaledFactor(BASELINE_DRIFT, deltaMs) * (smoothed - baseline)
                     baseline = baseline.coerceAtLeast(MIN_SCALE)
                 }
                 val ratio = smoothed / baseline
@@ -202,15 +228,21 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
                 // This rejects a single-frame detection spike before it can enter DOWN, while a
                 // real push-up (hundreds of milliseconds of downward motion) passes easily.
                 if (ratio > sensitivity.downRatio && rawRatio > sensitivity.downRatio) {
+                    if (downConfirm == 0) downConfirmStartMs = timestampMs
                     downConfirm += 1
-                    if (downConfirm >= sensitivity.confirmFrames && cooldownElapsed(timestampMs)) {
+                    if (confirmationReached(downConfirm, downConfirmStartMs, timestampMs) &&
+                        cooldownElapsed(timestampMs)
+                    ) {
                         phase = TrackingPhase.DOWN
                         downConfirm = 0
+                        downConfirmStartMs = 0L
                         upConfirm = 0
+                        upConfirmStartMs = 0L
                         depth = 1f
                     }
                 } else {
                     downConfirm = 0
+                    downConfirmStartMs = 0L
                 }
                 if (phase == TrackingPhase.UP) {
                     depth = ((ratio - 1f) / (sensitivity.downRatio - 1f)).coerceIn(0f, 1f)
@@ -222,17 +254,21 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
                 val rawRatio = faceScale / baseline
                 // Symmetric confirmation on the way up: a one-frame low glitch cannot finish a rep.
                 if (ratio < sensitivity.upRatio && rawRatio < sensitivity.upRatio) {
+                    if (upConfirm == 0) upConfirmStartMs = timestampMs
                     upConfirm += 1
-                    if (upConfirm >= sensitivity.confirmFrames) {
+                    if (confirmationReached(upConfirm, upConfirmStartMs, timestampMs)) {
                         counted = 1
                         lastRepAt = timestampMs
                         phase = TrackingPhase.UP
                         upConfirm = 0
+                        upConfirmStartMs = 0L
                         downConfirm = 0
+                        downConfirmStartMs = 0L
                         depth = ((ratio - 1f) / (sensitivity.downRatio - 1f)).coerceIn(0f, 1f)
                     }
                 } else {
                     upConfirm = 0
+                    upConfirmStartMs = 0L
                 }
                 if (phase == TrackingPhase.DOWN) {
                     val ratioNow = smoothed / baseline
@@ -246,6 +282,25 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
 
         emit(phase = phase, faceFound = true)
         return counted
+    }
+
+    private fun confirmationReached(count: Int, startMs: Long, timestampMs: Long): Boolean {
+        if (count < sensitivity.confirmFrames) return false
+        val requiredMs = (sensitivity.confirmFrames - 1).coerceAtLeast(0) * CONFIRM_REFERENCE_MS
+        return timestampMs - startMs >= requiredMs
+    }
+
+    /**
+     * Converts a per-frame factor calibrated at 20 fps (50 ms) into the equivalent factor for the
+     * actual time between samples, so smoothing and baseline drift have the same wall-clock
+     * response at 15, 30 or 60 fps. At deltaMs == 50 ms this returns [base] unchanged.
+     */
+    private fun scaledFactor(base: Float, deltaMs: Long): Float {
+        if (deltaMs <= 0L) return base
+        val steps = deltaMs.toFloat() / SMOOTHING_REFERENCE_MS.toFloat()
+        if (steps == 1f) return base
+        val factor = 1f - (1f - base).pow(steps)
+        return factor.coerceIn(0f, 1f)
     }
 
     private fun cooldownElapsed(timestampMs: Long): Boolean {

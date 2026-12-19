@@ -32,11 +32,9 @@ import androidx.compose.ui.unit.sp
 import com.wattsup.app.domain.Workout
 import com.wattsup.app.domain.WorkoutSummary
 import com.wattsup.app.ui.components.CircleIconButton
-import com.wattsup.app.ui.components.MicroLabel
 import com.wattsup.app.ui.components.PillButton
 import com.wattsup.app.ui.components.PillStyle
 import com.wattsup.app.ui.components.RadialGlow
-import com.wattsup.app.ui.components.SignalRings
 import com.wattsup.app.ui.theme.InterTight
 import com.wattsup.app.ui.theme.WattsTheme
 import com.wattsup.app.util.formatCompactDateTime
@@ -72,15 +70,6 @@ fun SummaryScreen(
             centerYFraction = 0.02f,
             radiusFraction = 0.85f,
         )
-        SignalRings(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = 132.dp, y = (-104).dp)
-                .size(340.dp),
-            color = if (colors.isDark) colors.volt else colors.ink,
-            baseAlpha = if (colors.isDark) 0.45f else 0.34f,
-            strokeWidth = 1.7.dp,
-        )
 
         Column(
             modifier = Modifier
@@ -97,9 +86,7 @@ fun SummaryScreen(
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column(modifier = Modifier.weight(1f).padding(top = 6.dp, end = 12.dp)) {
-                    MicroLabel(text = "WORKOUT COMPLETE")
-                    Spacer(Modifier.height(6.dp))
+                Column(modifier = Modifier.weight(1f).padding(top = 10.dp, end = 12.dp)) {
                     Text(
                         text = formatCompactDateTime(
                             epochMs = workout.completedAt,
@@ -129,7 +116,6 @@ fun SummaryScreen(
             HeroCount(
                 reps = workout.reps,
                 isPersonalBest = summary.isPersonalBest,
-                showLoggedBadge = true,
             )
             Spacer(Modifier.height(20.dp))
             WorkoutStatsCard(workout = workout)

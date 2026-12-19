@@ -3,4 +3,8 @@
     <string name="app_name">watts up</string>
     <string name="notification_channel_name">Daily nudge</string>
     <string name="notification_channel_description">A gentle daily reminder to get a set in.</string>
+    <string name="widget_pushup_heatmap_label">watts up progress</string>
+    <string name="widget_pushup_heatmap_description">Your push-up count and recent progress.</string>
+    <string name="widget_pushup_heatmap_content_description">watts up progress. Tap to open watts up.</string>
+    <string name="widget_pushup_heatmap_content_description_format">watts up progress. %1$d push-ups today. Tap to open watts up.</string>
 </resources>

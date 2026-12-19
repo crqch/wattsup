@@ -12,6 +12,9 @@ abstract class WorkoutDao {
     @Query("SELECT * FROM workouts ORDER BY completedAt DESC")
     abstract fun observeAll(): Flow<List<WorkoutEntity>>
 
+    @Query("SELECT * FROM workouts ORDER BY completedAt DESC")
+    abstract suspend fun getAll(): List<WorkoutEntity>
+
     @Query("SELECT * FROM workouts WHERE id = :id LIMIT 1")
     abstract suspend fun findById(id: String): WorkoutEntity?
 

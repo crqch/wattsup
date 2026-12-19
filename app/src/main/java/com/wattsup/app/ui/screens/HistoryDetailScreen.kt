@@ -19,7 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,12 +35,10 @@ import androidx.compose.ui.unit.sp
 import com.wattsup.app.domain.Workout
 import com.wattsup.app.ui.components.CircleIconButton
 import com.wattsup.app.ui.components.GhostTextButton
-import com.wattsup.app.ui.components.MicroLabel
 import com.wattsup.app.ui.components.PillButton
 import com.wattsup.app.ui.components.PillStyle
 import com.wattsup.app.ui.components.RadialGlow
-import com.wattsup.app.ui.components.SignalRings
-import com.wattsup.app.ui.components.WattsDialog
+import com.wattsup.app.ui.components.WattsBottomSheet
 import com.wattsup.app.ui.theme.WattsTheme
 import com.wattsup.app.ui.theme.WattsType
 import com.wattsup.app.util.formatLongDateTime
@@ -49,7 +46,7 @@ import java.util.Locale
 
 /**
  * Detail view for a saved workout: same hero + stats card as Summary, full date, share action and
- * a delete flow with a confirm dialog that explains already-shared reps stay counted.
+ * a delete flow with a confirm drawer that explains already-shared reps stay counted.
  */
 @Composable
 fun HistoryDetailScreen(
@@ -74,7 +71,7 @@ fun HistoryDetailScreen(
 
     val context = LocalContext.current
     val is24Hour = DateFormat.is24HourFormat(context)
-    var showDeleteDialog by remember { mutableStateOf(false) }
+    var showDeleteDrawer by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -88,15 +85,6 @@ fun HistoryDetailScreen(
             centerXFraction = 0.92f,
             centerYFraction = 0.0f,
             radiusFraction = 0.8f,
-        )
-        SignalRings(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = 148.dp, y = (-128).dp)
-                .size(330.dp),
-            color = if (colors.isDark) colors.volt else colors.ink,
-            baseAlpha = if (colors.isDark) 0.36f else 0.26f,
-            strokeWidth = 1.6.dp,
         )
 
         Column(
@@ -112,23 +100,11 @@ fun HistoryDetailScreen(
                     .fillMaxWidth()
                     .padding(top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 CircleIconButton(
                     icon = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "back",
                     onClick = onBack,
-                    size = 46.dp,
-                    iconSize = 22.dp,
-                )
-                MicroLabel(text = "WORKOUT")
-                CircleIconButton(
-                    icon = Icons.Rounded.DeleteOutline,
-                    contentDescription = "delete workout",
-                    onClick = { showDeleteDialog = true },
-                    containerColor = colors.surface,
-                    contentColor = colors.danger,
-                    borderColor = colors.hairline,
                     size = 46.dp,
                     iconSize = 22.dp,
                 )
@@ -138,7 +114,6 @@ fun HistoryDetailScreen(
             HeroCount(
                 reps = workout.reps,
                 isPersonalBest = isPersonalBest,
-                showLoggedBadge = false,
             )
             Spacer(Modifier.height(8.dp))
             Text(
@@ -166,7 +141,7 @@ fun HistoryDetailScreen(
             Spacer(Modifier.height(8.dp))
             GhostTextButton(
                 text = "delete workout",
-                onClick = { showDeleteDialog = true },
+                onClick = { showDeleteDrawer = true },
                 color = colors.danger,
                 fontSize = 15.sp,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -175,11 +150,16 @@ fun HistoryDetailScreen(
         }
     }
 
-    if (showDeleteDialog) {
-        WattsDialog(
-            onDismissRequest = { showDeleteDialog = false },
-            title = "delete this workout?",
+    if (showDeleteDrawer) {
+        WattsBottomSheet(
+            onDismissRequest = { showDeleteDrawer = false },
         ) {
+            Text(
+                text = "delete this workout?",
+                color = colors.ink,
+                style = WattsType.dialogTitle,
+            )
+            Spacer(Modifier.height(12.dp))
             Text(
                 text = "it disappears from your history, but reps already shared to the global count stay counted.",
                 color = colors.inkMuted,
@@ -192,7 +172,7 @@ fun HistoryDetailScreen(
             ) {
                 PillButton(
                     text = "keep it",
-                    onClick = { showDeleteDialog = false },
+                    onClick = { showDeleteDrawer = false },
                     modifier = Modifier.weight(1f),
                     style = PillStyle.Surface,
                     height = 52.dp,
@@ -200,7 +180,7 @@ fun HistoryDetailScreen(
                 PillButton(
                     text = "delete",
                     onClick = {
-                        showDeleteDialog = false
+                        showDeleteDrawer = false
                         onDelete()
                     },
                     modifier = Modifier.weight(1f),

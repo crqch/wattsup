@@ -6,3 +6,8 @@
 # reports and avoid stripping line numbers.
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# The full edition's throughput benchmark is loaded reflectively from shared code so the lite
+# edition never links ML Kit. Keep the class, its factory and the shared interface intact.
+-keep class com.wattsup.app.ui.components.MlKitFaceBenchmark { *; }
+-keep interface com.wattsup.app.data.CameraPerformanceProbe$FaceThroughputBenchmark { *; }

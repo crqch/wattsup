@@ -35,6 +35,7 @@ class SettingsRepository(
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val SENSITIVITY = stringPreferencesKey("sensitivity")
         val WEEK_START = stringPreferencesKey("week_start")
+        val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         val TRACKING_SINCE = stringPreferencesKey("tracking_since")
         val REMINDERS_ENABLED = booleanPreferencesKey("reminders_enabled")
         val REMINDER_MINUTES = intPreferencesKey("reminder_minutes")
@@ -65,6 +66,7 @@ class SettingsRepository(
             themeMode = ThemeMode.from(this[Keys.THEME_MODE]),
             sensitivity = Sensitivity.from(this[Keys.SENSITIVITY]),
             weekStart = WeekStart.from(this[Keys.WEEK_START]),
+            hapticsEnabled = this[Keys.HAPTICS_ENABLED] ?: true,
             remindersEnabled = this[Keys.REMINDERS_ENABLED] ?: false,
             reminderMinutes = (this[Keys.REMINDER_MINUTES] ?: DEFAULT_REMINDER_MINUTES).coerceIn(0, 1439),
             globalOptIn = this[Keys.GLOBAL_OPT_IN] ?: false,
@@ -112,6 +114,8 @@ class SettingsRepository(
     suspend fun setSensitivity(value: Sensitivity) = edit { it[Keys.SENSITIVITY] = value.storageValue }
 
     suspend fun setWeekStart(value: WeekStart) = edit { it[Keys.WEEK_START] = value.storageValue }
+
+    suspend fun setHapticsEnabled(enabled: Boolean) = edit { it[Keys.HAPTICS_ENABLED] = enabled }
 
     suspend fun setTrackingSince(isoDate: String) = edit { it[Keys.TRACKING_SINCE] = isoDate }
 

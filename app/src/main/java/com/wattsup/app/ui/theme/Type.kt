@@ -9,14 +9,24 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.sp
 import com.wattsup.app.R
 
-val InterTight = FontFamily(
-    Font(R.font.inter_tight_400, FontWeight.Normal),
-    Font(R.font.inter_tight_500, FontWeight.Medium),
-    Font(R.font.inter_tight_600, FontWeight.SemiBold),
-    Font(R.font.inter_tight_700, FontWeight.Bold),
-    Font(R.font.inter_tight_800, FontWeight.ExtraBold),
-    Font(R.font.inter_tight_900, FontWeight.Black),
+/**
+ * Primary UI family: Plus Jakarta Sans: a wider, open geometric-humanist sans
+ * with generous counters for oversized lowercase headings and huge numerals.
+ * The family ships up to ExtraBold (800); Black (900) resolves to that cut.
+ */
+val PlusJakartaSans = FontFamily(
+    Font(R.font.plus_jakarta_sans_400, FontWeight.Normal),
+    Font(R.font.plus_jakarta_sans_500, FontWeight.Medium),
+    Font(R.font.plus_jakarta_sans_600, FontWeight.SemiBold),
+    Font(R.font.plus_jakarta_sans_700, FontWeight.Bold),
+    Font(R.font.plus_jakarta_sans_800, FontWeight.ExtraBold),
 )
+
+/** Legacy call-site alias so existing imports keep compiling. */
+val InterTight = PlusJakartaSans
+
+/** Legacy alias kept for screen imports that referenced the old family name. */
+val Inter = PlusJakartaSans
 
 val JetBrainsMono = FontFamily(
     Font(R.font.jetbrains_mono_500, FontWeight.Medium),
@@ -44,7 +54,7 @@ object WattsType {
     )
 
     val body = TextStyle(
-        fontFamily = InterTight,
+        fontFamily = PlusJakartaSans,
         fontWeight = FontWeight.Medium,
         fontSize = 16.sp,
         lineHeight = 23.sp,
@@ -52,51 +62,52 @@ object WattsType {
     )
 
     val bodyStrong = TextStyle(
-        fontFamily = InterTight,
+        fontFamily = PlusJakartaSans,
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
         lineHeight = 23.sp,
+        letterSpacing = 0.sp,
     )
 
     val cardTitle = TextStyle(
-        fontFamily = InterTight,
+        fontFamily = PlusJakartaSans,
         fontWeight = FontWeight.Bold,
         fontSize = 23.sp,
         lineHeight = 25.sp,
-        letterSpacing = (-0.6).sp,
+        letterSpacing = (-0.2).sp,
         lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
     )
 
     val button = TextStyle(
-        fontFamily = InterTight,
+        fontFamily = PlusJakartaSans,
         fontWeight = FontWeight.Bold,
         fontSize = 17.sp,
         lineHeight = 20.sp,
-        letterSpacing = (-0.2).sp,
+        letterSpacing = 0.sp,
     )
 
     val settingTitle = TextStyle(
-        fontFamily = InterTight,
+        fontFamily = PlusJakartaSans,
         fontWeight = FontWeight.SemiBold,
         fontSize = 17.sp,
         lineHeight = 21.sp,
-        letterSpacing = (-0.25).sp,
+        letterSpacing = 0.sp,
     )
 
     val settingSubtitle = TextStyle(
-        fontFamily = InterTight,
+        fontFamily = PlusJakartaSans,
         fontWeight = FontWeight.Medium,
         fontSize = 13.5.sp,
         lineHeight = 18.sp,
-        letterSpacing = (-0.05).sp,
+        letterSpacing = 0.sp,
     )
 
     val dialogTitle = TextStyle(
-        fontFamily = InterTight,
+        fontFamily = PlusJakartaSans,
         fontWeight = FontWeight.Bold,
         fontSize = 24.sp,
         lineHeight = 27.sp,
-        letterSpacing = (-0.7).sp,
+        letterSpacing = (-0.2).sp,
     )
 }
 

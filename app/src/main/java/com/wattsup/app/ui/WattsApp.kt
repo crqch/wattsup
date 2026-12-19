@@ -3,9 +3,16 @@ package com.wattsup.app.ui
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,16 +25,25 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wattsup.app.BuildConfig
 import com.wattsup.app.MainViewModel
 import com.wattsup.app.domain.DashboardCalculator
+import com.wattsup.app.domain.HeatmapCalculator
 import com.wattsup.app.domain.Screen
 import com.wattsup.app.domain.ThemeMode
 import com.wattsup.app.domain.Workout
@@ -38,9 +54,14 @@ import com.wattsup.app.ui.screens.OnboardingScreen
 import com.wattsup.app.ui.screens.SettingsScreen
 import com.wattsup.app.ui.screens.SummaryScreen
 import com.wattsup.app.ui.screens.WorkoutRoute
+import com.wattsup.app.ui.components.LocalRollingNumberScope
+import com.wattsup.app.ui.components.screenRollingScope
 import com.wattsup.app.ui.theme.WattsTheme
 import com.wattsup.app.util.shareWorkoutText
 import java.time.LocalDate
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /**
  * Root composable: applies the persisted theme (or system), animates between screens in the
@@ -57,9 +78,38 @@ fun WattsApp(viewModel: MainViewModel) {
     val summary by viewModel.summary.collectAsStateWithLifecycle()
     val tracking by viewModel.trackingState.collectAsStateWithLifecycle()
     val backupMessage by viewModel.backupMessage.collectAsStateWithLifecycle()
+    val googleDriveState by viewModel.googleDriveState.collectAsStateWithLifecycle()
+    val googleDriveAuthIntent by viewModel.googleDriveAuthIntent.collectAsStateWithLifecycle()
     val context = LocalContext.current
+
+    val driveAuthLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        viewModel.onGoogleDriveAuthResult(result.resultCode, result.data)
+    }
+    LaunchedEffect(googleDriveAuthIntent) {
+        val intent = googleDriveAuthIntent ?: return@LaunchedEffect
+        val launched = runCatching {
+            driveAuthLauncher.launch(IntentSenderRequest.Builder(intent).build())
+        }.isSuccess
+        if (launched) {
+            viewModel.onGoogleDriveAuthIntentLaunched()
+        } else {
+            viewModel.onGoogleDriveAuthLaunchFailed()
+        }
+    }
     val today = LocalDate.now()
     val trackingSince = runCatching { LocalDate.parse(settings.trackingSince) }.getOrNull() ?: today
+    val heatmap = remember(dashboard.workouts, today, settings.weekStart, trackingSince) {
+        HeatmapCalculator.compute(
+            workouts = dashboard.workouts,
+            today = today,
+            weeks = HeatmapCalculator.DEFAULT_WEEKS,
+            weekStart = settings.weekStart,
+            trackingSince = trackingSince,
+            scrollableHistory = true,
+        )
+    }
 
     val systemDark = isSystemInDarkTheme()
     val darkTheme = when (settings.themeMode) {
@@ -72,58 +122,41 @@ fun WattsApp(viewModel: MainViewModel) {
     WattsTheme(darkTheme = darkTheme) {
         val colors = WattsTheme.colors
         val view = LocalView.current
-        // The workout screen is always dark, so its system icons must always be light.
-        val lightSystemBars = if (topScreen is Screen.Workout) false else !darkTheme
+        // Workout is always dark. Home and Settings reveal a black lower field, so their
+        // navigation bar icons stay light even in the light theme.
+        val darkBottom = topScreen == Screen.Home || topScreen == Screen.Settings
+        val lightStatusBars = if (topScreen is Screen.Workout) false else !darkTheme
+        val lightNavigationBars = if (topScreen is Screen.Workout || darkBottom) false else !darkTheme
         if (!view.isInEditMode) {
             SideEffect {
                 val window = (view.context as? Activity)?.window
                 if (window != null) {
                     WindowCompat.getInsetsController(window, view).apply {
-                        isAppearanceLightStatusBars = lightSystemBars
-                        isAppearanceLightNavigationBars = lightSystemBars
+                        isAppearanceLightStatusBars = lightStatusBars
+                        isAppearanceLightNavigationBars = lightNavigationBars
                     }
                 }
             }
         }
 
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = colors.paper,
-        ) {
-            if (navStack.isEmpty()) {
-                // First frame while DataStore loads the onboarded flag: plain paper, no flash.
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(colors.paper),
-                )
-            } else {
-                BackHandler(
-                    enabled = topScreen != Screen.Workout && (
-                        navStack.size > 1 || (topScreen != null && topScreen != Screen.Onboarding)
-                        ),
-                ) {
-                    viewModel.onBack()
-                }
+        val canPredictiveBack = topScreen != Screen.Workout && navStack.size > 1
+        val backProgress = remember { Animatable(0f) }
+        val backPreviewActive by remember { derivedStateOf { backProgress.value > 0.001f } }
+        var pendingPredictiveNavigation by remember { mutableStateOf(false) }
 
-                AnimatedContent(
-                    targetState = navStack,
-                    modifier = Modifier.fillMaxSize(),
-                    transitionSpec = {
-                        val forward = targetState.size >= initialState.size
-                        (
-                            slideInHorizontally(tween(270)) { width ->
-                                if (forward) width / 5 else -width / 4
-                            } + fadeIn(tween(260))
-                            ) togetherWith (
-                            slideOutHorizontally(tween(220)) { width ->
-                                if (forward) -width / 8 else width / 5
-                            } + fadeOut(tween(160))
-                            ) using SizeTransform(clip = false)
-                    },
-                    label = "appScreens",
-                ) { stack ->
-                    when (val screen = stack.last()) {
+        LaunchedEffect(navStack) {
+            if (pendingPredictiveNavigation) {
+                // The stack has already swapped while the outgoing screen is fully faded and
+                // offset, so resetting the gesture transform causes no visual jump.
+                backProgress.snapTo(0f)
+                pendingPredictiveNavigation = false
+            }
+        }
+
+        val renderScreen: @Composable (List<Screen>) -> Unit = { stack ->
+            val screen = stack.last()
+            CompositionLocalProvider(LocalRollingNumberScope provides screenRollingScope(screen)) {
+                when (screen) {
                         Screen.Onboarding -> OnboardingScreen(
                             onComplete = viewModel::completeOnboarding,
                         )
@@ -134,6 +167,7 @@ fun WattsApp(viewModel: MainViewModel) {
                             onStartWorkout = viewModel::startWorkout,
                             onOpenHistory = viewModel::openHistory,
                             onOpenSettings = viewModel::openSettings,
+                            heatmap = heatmap,
                         )
 
                         Screen.Workout -> {
@@ -151,6 +185,7 @@ fun WattsApp(viewModel: MainViewModel) {
                                     onSkipRest = viewModel::skipRest,
                                     onFinishWorkout = viewModel::finishWorkout,
                                     onSkipPrepare = viewModel::skipPrepare,
+                                    hapticsEnabled = settings.hapticsEnabled,
                                 )
                             } else {
                                 // The session just ended; this exiting screen fades out while
@@ -214,7 +249,103 @@ fun WattsApp(viewModel: MainViewModel) {
                             onImportData = viewModel::importData,
                             backupMessage = backupMessage,
                             onDismissBackupMessage = viewModel::clearBackupMessage,
+                            googleDriveState = googleDriveState,
+                            onBackupToGoogleDrive = viewModel::backupToGoogleDrive,
+                            onRestoreFromGoogleDrive = viewModel::restoreFromGoogleDrive,
+                            onConfirmGoogleDriveRestore = viewModel::confirmGoogleDriveRestore,
+                            onCancelGoogleDriveRestore = viewModel::cancelGoogleDriveRestore,
+                            onSetHapticsEnabled = viewModel::setHapticsEnabled,
                         )
+                    }
+            }
+        }
+
+        PredictiveBackHandler(enabled = canPredictiveBack) { backEvent ->
+            try {
+                backEvent.collect { event ->
+                    backProgress.snapTo(event.progress.coerceIn(0f, 1f))
+                }
+            } catch (cancelled: CancellationException) {
+                withContext(NonCancellable) {
+                    backProgress.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                    )
+                }
+                throw cancelled
+            }
+            // The gesture committed: continue from the current offset to fully dismissed rather
+            // than restarting a second back animation from zero.
+            backProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+            )
+            pendingPredictiveNavigation = true
+            viewModel.onBack()
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = colors.paper,
+        ) {
+            if (navStack.isEmpty()) {
+                // First frame while DataStore loads the onboarded flag: plain paper, no flash.
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(colors.paper),
+                )
+            } else {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    val previousStack = navStack.dropLast(1)
+                    if (backPreviewActive && !pendingPredictiveNavigation && previousStack.isNotEmpty()) {
+                        // Predictive back preview: show the destination screen underneath while
+                        // the current screen follows the back gesture to the right.
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            renderScreen(previousStack)
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val progress = if (pendingPredictiveNavigation) {
+                                    0f
+                                } else {
+                                    backProgress.value.coerceIn(0f, 1f)
+                                }
+                                translationX = progress * 120.dp.toPx()
+                                val scale = 1f - progress * 0.04f
+                                scaleX = scale
+                                scaleY = scale
+                                alpha = (1f - progress).coerceIn(0f, 1f)
+                            },
+                    ) {
+                        AnimatedContent(
+                            targetState = navStack,
+                            modifier = Modifier.fillMaxSize(),
+                            transitionSpec = {
+                                if (pendingPredictiveNavigation) {
+                                    // The predictive gesture already completed the visual
+                                    // transition; swapping content must be instant.
+                                    EnterTransition.None togetherWith ExitTransition.None
+                                } else {
+                                    val forward = targetState.size >= initialState.size
+                                    (
+                                        slideInHorizontally(tween(270)) { width ->
+                                            if (forward) width / 5 else -width / 4
+                                        } + fadeIn(tween(260))
+                                        ) togetherWith (
+                                        slideOutHorizontally(tween(220)) { width ->
+                                            if (forward) -width / 8 else width / 5
+                                        } + fadeOut(tween(160))
+                                        ) using SizeTransform(clip = false)
+                                }
+                            },
+                            label = "appScreens",
+                        ) { stack ->
+                            renderScreen(stack)
+                        }
                     }
                 }
             }

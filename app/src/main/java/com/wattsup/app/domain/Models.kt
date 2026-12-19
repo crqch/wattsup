@@ -57,6 +57,7 @@ data class Settings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val sensitivity: Sensitivity = Sensitivity.BALANCED,
     val weekStart: WeekStart = WeekStart.SUNDAY,
+    val hapticsEnabled: Boolean = true,
     val remindersEnabled: Boolean = false,
     val reminderMinutes: Int = 7 * 60,
     val globalOptIn: Boolean = false,
@@ -84,6 +85,23 @@ data class Workout(
     val avgRepMs: Long get() = if (reps > 0) durationMs / reps else 0L
     val bestSet: Int get() = sets.maxOrNull() ?: 0
 }
+
+enum class GoogleDriveAction { BACKUP, RESTORE }
+
+/** Display details for the restore-from-Drive confirmation dialog. */
+data class GoogleDriveRestorePreview(
+    val modifiedAtMs: Long?,
+    val workoutCount: Int,
+    val totalReps: Int,
+    val trackingSince: LocalDate,
+)
+
+data class GoogleDriveState(
+    /** Non-null while authorizing or talking to Google Drive. */
+    val busy: GoogleDriveAction? = null,
+    /** Non-null while waiting for the user to confirm replacing local history. */
+    val restorePreview: GoogleDriveRestorePreview? = null,
+)
 
 data class DayMark(
     val date: LocalDate,

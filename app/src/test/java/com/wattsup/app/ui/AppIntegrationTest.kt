@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.wattsup.app.AppContainer
+import com.wattsup.app.BuildConfig
 import com.wattsup.app.MainViewModel
 import com.wattsup.app.domain.BackupCodec
 import com.wattsup.app.domain.Settings
@@ -62,7 +63,7 @@ class AppIntegrationTest {
     }
 
     /** Presses a node, keeps it held past its hold threshold, then lifts the finger. */
-    private fun holdText(text: String, holdMs: Long = 3_400L) {
+    private fun holdText(text: String, holdMs: Long = 2_000L) {
         composeRule.onNodeWithText(text).performTouchInput {
             down(center)
             advanceEventTime(holdMs)
@@ -109,7 +110,7 @@ class AppIntegrationTest {
         waitForText("let's go")
         composeRule.onNodeWithText("let's go").performClick()
         settle()
-        waitForText("hands-free reps.")
+        waitForText(if (BuildConfig.CAMERA_COUNTING) "hands-free reps." else "tap to count.")
         composeRule.onNodeWithText("got it").performClick()
         settle()
         waitForText("your reps. your call.")
@@ -126,7 +127,7 @@ class AppIntegrationTest {
         assertEquals(0, runBlocking { container.workoutRepository.pendingCount() })
 
         // Start a workout: a get-ready countdown appears before any rep can be counted.
-        composeRule.onNodeWithText("start workout").performScrollTo().performClick()
+        composeRule.onNodeWithText("start workout").performClick()
         waitForText("get into plank position.")
         val preparing = viewModel.activeWorkout.value
         assertNotNull(preparing)
@@ -151,9 +152,9 @@ class AppIntegrationTest {
         assertEquals(2, afterManual!!.currentReps)
         assertEquals(2, afterManual.totalReps)
 
-        // Finishing a set is a 3 second hold; completion opens the rest sheet with the logged set.
+        // Finishing a set is a short hold; completion opens the rest sheet with the logged set.
         holdText("finish set")
-        waitForText("set 1 logged.")
+        waitForContentDescription("set 1 logged.")
         val resting = viewModel.activeWorkout.value
         assertNotNull(resting)
         assertTrue(resting!!.resting)
@@ -168,7 +169,7 @@ class AppIntegrationTest {
         holdText("finish")
 
         // Summary screen + persisted Room row; no pending contribution because opt-out.
-        waitForText("WORKOUT COMPLETE")
+        waitForText("share result")
         val stored = runBlocking {
             withTimeout(10_000L) { container.workoutRepository.workouts.first { it.isNotEmpty() } }
         }
@@ -189,8 +190,8 @@ class AppIntegrationTest {
         assertEquals(1, viewModel.dashboard.value.streak)
 
         // History lists the saved workout and can open its detail screen.
-        composeRule.onNodeWithContentDescription("your history").performScrollTo().performClick()
-        waitForText("EVERY SET COUNTS")
+        composeRule.onNodeWithContentDescription("your history").performClick()
+        waitForText("last 7 days")
         waitForText("TODAY")
         composeRule.onNodeWithText("global push-ups").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("back").performClick()

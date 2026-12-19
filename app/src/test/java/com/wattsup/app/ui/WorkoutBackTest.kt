@@ -23,7 +23,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Verifies the navigation-back contract for an active workout: system Back opens the finish
- * confirmation modal instead of ending the session, and only the 3 second hold action in that
+ * confirmation modal instead of ending the session, and only the short hold action in that
  * modal finishes it.
  */
 @RunWith(AndroidJUnit4::class)

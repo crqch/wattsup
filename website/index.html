@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>watts up / push-ups, powered up.</title>
+  <meta name="description" content="watts up is an open-source Android push-up companion with hands-free on-device counting, rolling numbers, a 15-week push-up heatmap, a home-screen widget and private local backups.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#F4F3EE" id="theme-color">
+  <meta property="og:title" content="watts up / push-ups, powered up.">
+  <meta property="og:description" content="An open-source Android push-up companion. Hands-free on-device counting, a push-up heatmap, a home-screen widget and private local backups.">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <script>
+    // Resolve the theme before first paint: saved choice first, then the system preference, light by default.
+    (function () {
+      var theme = "light";
+      try {
+        var saved = localStorage.getItem("wattsup-site-theme");
+        if (saved === "light" || saved === "dark") {
+          theme = saved;
+        } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+          theme = "dark";
+        }
+      } catch (error) {}
+      document.documentElement.dataset.theme = theme;
+      document.documentElement.style.colorScheme = theme;
+      document.documentElement.classList.add("js", "fonts-loading");
+      // Never leave the page hidden if the deferred script cannot run.
+      window.setTimeout(function () {
+        document.documentElement.classList.remove("fonts-loading");
+        var items = document.querySelectorAll("[data-reveal]");
+        for (var i = 0; i < items.length; i += 1) items[i].classList.add("is-visible");
+      }, 2500);
+
+      // Preload the bundled fonts on http(s). Skipped on file://, where font preloads hit CORS.
+      if (location.protocol === "http:" || location.protocol === "https:") {
+        [
+          "plus_jakarta_sans_400.ttf",
+          "plus_jakarta_sans_500.ttf",
+          "plus_jakarta_sans_600.ttf",
+          "plus_jakarta_sans_700.ttf",
+          "plus_jakarta_sans_800.ttf",
+          "jetbrains_mono_500.ttf",
+          "jetbrains_mono_700.ttf"
+        ].forEach(function (file) {
+          var link = document.createElement("link");
+          link.rel = "preload";
+          link.as = "font";
+          link.type = "font/ttf";
+          link.crossOrigin = "anonymous";
+          link.href = "assets/fonts/" + file;
+          document.head.appendChild(link);
+        });
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css">
+  <script src="script.js" defer></script>
+</head>
+<body id="top">
+
+  <a class="skip-link" href="#main">skip to content</a>
+
+  <svg class="svg-defs" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="icon-chevron-up" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" d="m5.5 15 6.5-6.5L18.5 15"/>
+      </symbol>
+      <symbol id="icon-arrow-up-right" viewBox="0 0 24 24">
+        <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M7 17 17 7M8 7h9v9"/>
+        </g>
+      </symbol>
+      <symbol id="icon-arrow-down" viewBox="0 0 24 24">
+        <g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 5v14M6.5 13.5 12 19l5.5-5.5"/>
+        </g>
+      </symbol>
+      <symbol id="icon-download" viewBox="0 0 24 24">
+        <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 4v11M7.5 11 12 15.5 16.5 11M5 20h14"/>
+        </g>
+      </symbol>
+      <symbol id="icon-github" viewBox="0 0 24 24">
+        <path fill="currentColor" d="M12 .6C5.7.6.6 5.7.6 12c0 5.1 3.3 9.4 7.9 10.9.6.1.8-.2.8-.5v-2c-3.2.7-3.9-1.4-3.9-1.4-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.4-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.7.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.2c0 .3.2.6.8.5a11.5 11.5 0 0 0 7.9-10.9C23.4 5.7 18.3.6 12 .6Z"/>
+      </symbol>
+      <symbol id="icon-sun" viewBox="0 0 24 24">
+        <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="12" cy="12" r="3.6"/>
+          <path d="M12 2.6v2.1M12 19.3v2.1M2.6 12h2.1M19.3 12h2.1M5.4 5.4l1.5 1.5M17.1 17.1l1.5 1.5M18.6 5.4l-1.5 1.5M6.9 17.1l-1.5 1.5"/>
+        </g>
+      </symbol>
+      <symbol id="icon-moon" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M20 14.2A8.2 8.2 0 0 1 9.8 4 8.3 8.3 0 1 0 20 14.2Z"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <div class="scroll-sentinel" aria-hidden="true"></div>
+
+  <div class="page">
+
+    <header class="site-header" id="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="#top" aria-label="watts up, back to top">
+          <span class="brand-word" aria-hidden="true">watts</span>
+          <span class="brand-badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><use href="#icon-chevron-up"/></svg>
+          </span>
+        </a>
+
+        <nav class="primary-nav" aria-label="Primary">
+          <a class="nav-link" href="#counting">counting</a>
+          <a class="nav-link" href="#progress">progress</a>
+          <a class="nav-link" href="#privacy">privacy</a>
+        </nav>
+
+        <div class="header-actions">
+          <a class="header-link" href="https://github.com/crqch/wattsup" target="_blank" rel="noopener noreferrer">
+            <svg class="icon" aria-hidden="true"><use href="#icon-github"/></svg>
+            <span>github</span>
+            <span class="sr-only"> (opens in a new tab)</span>
+          </a>
+
+          <button class="theme-toggle" id="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="dark theme" title="switch to dark theme">
+            <span class="theme-toggle-knob" aria-hidden="true"></span>
+            <svg class="theme-icon theme-icon--sun" aria-hidden="true"><use href="#icon-sun"/></svg>
+            <svg class="theme-icon theme-icon--moon" aria-hidden="true"><use href="#icon-moon"/></svg>
+          </button>
+
+          <button class="menu-toggle" id="menu-toggle" type="button" aria-expanded="false" aria-controls="mobile-nav" aria-label="open menu">
+            <span class="menu-bars" aria-hidden="true"><span></span><span></span></span>
+          </button>
+        </div>
+      </div>
+
+      <nav class="mobile-nav" id="mobile-nav" aria-label="Mobile" hidden>
+        <a class="mobile-link" href="#counting">counting</a>
+        <a class="mobile-link" href="#progress">progress</a>
+        <a class="mobile-link" href="#privacy">privacy</a>
+        <a class="mobile-link" href="#download">download</a>
+        <div class="mobile-nav-actions">
+          <a class="btn btn-primary" href="https://github.com/crqch/wattsup/releases" target="_blank" rel="noopener noreferrer">
+            get watts up
+            <svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>
+            <span class="sr-only"> from GitHub Releases (opens in a new tab)</span>
+          </a>
+          <a class="btn btn-ghost" href="https://github.com/crqch/wattsup" target="_blank" rel="noopener noreferrer">
+            <svg class="icon" aria-hidden="true"><use href="#icon-github"/></svg> source on github
+            <span class="sr-only"> (opens in a new tab)</span>
+          </a>
+        </div>
+      </nav>
+    </header>
+
+    <main id="main">
+
+      <!-- HERO -->
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-glow" aria-hidden="true"></div>
+        <div class="container hero-inner">
+          <div class="hero-copy">
+            <p class="eyebrow">open-source android push-up companion</p>
+            <h1 class="hero-title" id="hero-title">
+              <span class="title-line">push-ups,</span>
+              <span class="title-line">powered up<span class="title-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#icon-chevron-up"/></svg></span><span class="sr-only">.</span></span>
+            </h1>
+            <p class="hero-sub"><strong>watts up</strong> is a calm push-up companion that counts your reps hands-free on your phone, keeps your streak alive, and turns every session into a clean, private log.</p>
+            <div class="hero-actions">
+              <a class="btn btn-primary" href="https://github.com/crqch/wattsup/releases" target="_blank" rel="noopener noreferrer">
+                get watts up
+                <svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>
+                <span class="sr-only"> from GitHub Releases (opens in a new tab)</span>
+              </a>
+              <a class="btn btn-ghost" href="https://github.com/crqch/wattsup" target="_blank" rel="noopener noreferrer">
+                <svg class="icon" aria-hidden="true"><use href="#icon-github"/></svg>
+                view source
+                <span class="sr-only"> on GitHub (opens in a new tab)</span>
+              </a>
+            </div>
+            <p class="hero-meta">
+              <span>Android 8.0+</span>
+              <span>full + lite editions</span>
+              <span>on-device counting</span>
+            </p>
+          </div>
+
+          <div class="hero-stage">
+            <figure class="hero-figure">
+              <div class="phone phone--hero">
+                <div class="phone-screen">
+                  <img src="assets/img/home-light.png" width="824" height="1886" alt="watts up home screen in light mode: 28 push-ups today, 96 this week, 96 this month, 140 all time, a 15-week progress heatmap with month labels and a hatching chick on day one, the global push-up count and a start workout button." fetchpriority="high" decoding="async">
+                </div>
+              </div>
+            </figure>
+          </div>
+        </div>
+
+        <div class="container hero-live">
+          <div class="live-proof" id="live-proof" data-state="connecting" role="group" aria-label="Live global push-up counter from opted-in workouts">
+            <div class="live-proof-main">
+              <span class="live-proof-label">global push-ups</span>
+              <span class="live-proof-total" data-live-total>…</span>
+              <span class="live-proof-sub">from opted-in workouts</span>
+            </div>
+            <div class="live-proof-side">
+              <span class="live-proof-today"><span>today</span><strong data-live-today>…</strong></span>
+              <span class="live-proof-status">
+                <span data-live-status>connecting…</span>
+                <span class="live-proof-sep" aria-hidden="true">/</span>
+                <span data-live-meta>checking the live counter</span>
+              </span>
+            </div>
+            <span class="sr-only" role="status" aria-live="polite" data-live-announce></span>
+            <noscript><span class="live-proof-noscript">enable JavaScript to see the live count</span></noscript>
+          </div>
+        </div>
+      </section>
+
+      <!-- WHAT IT DOES -->
+      <section class="section features" id="what-it-does" aria-label="what watts up does">
+        <div class="container">
+          <div class="feature-list">
+            <article class="feature" id="counting" aria-labelledby="counting-title">
+              <div class="feature-copy" data-reveal>
+                <p class="feature-kicker">hands-free counting</p>
+                <h3 class="feature-title" id="counting-title">eyes on the floor.<br>reps on the screen.</h3>
+                <p class="feature-text">place your phone on the floor facing you. the front camera follows how close your face gets and counts clean reps on your device. a short get-ready countdown eases you in, hold the finish button for 1.5 seconds to end a set (so accidental touches do not cut it short), and +1 is always one tap away. frames never leave your phone.</p>
+                <dl class="fact-row fact-row--two">
+                  <div>
+                    <dt>counting</dt>
+                    <dd>hands-free or +1</dd>
+                  </div>
+                  <div>
+                    <dt>feedback</dt>
+                    <dd>haptic ticks + hold pulses</dd>
+                  </div>
+                </dl>
+              </div>
+              <div class="feature-visual feature-visual--dark" data-reveal>
+                <figure class="phone phone--feature">
+                  <div class="phone-screen">
+                    <img src="assets/img/workout-counting.png" width="824" height="1886" alt="Active watts up workout screen: set 02, a large rolling count of 14, total 24, a depth meter, and pause, +1 and finish set controls." loading="lazy" decoding="async">
+                  </div>
+                </figure>
+              </div>
+            </article>
+
+            <figure class="setup-band" data-reveal>
+              <div class="setup-art">
+                <img src="assets/img/counting-guide.png" width="728" height="344" alt="Counting guide illustration: phone flat on the floor screen up beneath a person in a push-up position, with up and down head positions, a downward arrow and a lime camera field." loading="lazy" decoding="async">
+              </div>
+              <figcaption class="setup-copy">
+                <p class="feature-kicker">floor setup</p>
+                <h3 class="setup-title">phone on the floor.<br>face over the camera.</h3>
+                <p class="setup-text">place your phone flat on the floor, screen up, right beneath your chest. drop into a push-up and the front camera tracks your face moving down and back up. no wearables, no tapping, no setup.</p>
+              </figcaption>
+            </figure>
+
+            <article class="feature feature--reverse" id="progress" aria-labelledby="progress-title">
+              <div class="feature-copy" data-reveal>
+                <p class="feature-kicker">your progress</p>
+                <h3 class="feature-title" id="progress-title">every rep,<br>kept in view.</h3>
+                <p class="feature-text">see today, this week, this month and all-time totals at a glance. a 15-week heatmap shows active days; the hatching chick marks your first tracked day, and tapping any day opens its workouts, sets and achievements. the same heatmap sits on your home screen as a compact, wide or stacked widget, and history switches between a list and the progress heatmap. choose whether your week starts on Sunday or Monday.</p>
+              </div>
+              <div class="feature-visual feature-visual--split" data-reveal>
+                <figure class="phone phone--feature phone--heatmap">
+                  <div class="phone-screen">
+                    <img src="assets/img/history-heatmap.png" width="824" height="2156" alt="watts up history screen in progress mode: a 15-week grid of active days with month labels and the hatching chick on the first tracking day, 116 reps, 6 active days and 28 as the best day." loading="lazy" decoding="async">
+                  </div>
+                </figure>
+                <figure class="chick-callout">
+                  <img class="chick-zoom" src="assets/img/chick-zoom.png" width="320" height="320" alt="Zoomed-in heatmap cells showing the hatching chick badge." loading="lazy" decoding="async">
+                  <figcaption>
+                    <strong>day one</strong>
+                    <span>your first tracked day.</span>
+                  </figcaption>
+                </figure>
+                <figure class="widget-shot">
+                  <img src="assets/img/widget-wide.png" width="640" height="260" alt="Wide watts up home-screen widget: the watts wordmark, 28 reps and a compact dark progress heatmap with the hatching chick badge." loading="lazy" decoding="async">
+                </figure>
+              </div>
+            </article>
+
+            <article class="feature" id="privacy" aria-labelledby="privacy-title">
+              <div class="feature-copy" data-reveal>
+                <p class="feature-kicker">private by default / open source</p>
+                <h3 class="feature-title" id="privacy-title">yours to keep.<br>no account needed.</h3>
+                <p class="feature-text">camera frames are analysed on your phone and never stored or uploaded. workouts, streaks and settings stay stored locally on your device. export or import a readable JSON backup any time, or save one to your own Google Drive. sharing to the global counter is opt-in only, and turning it off clears anything unsent. free and open source under the GPL-3.0 licence.</p>
+                <details class="tech-details">
+                  <summary>technical details</summary>
+                  <div class="tech-details-panel">
+                    <p>built with Kotlin and Jetpack Compose. hands-free counting uses CameraX and bundled ML Kit face detection; workouts and settings live in Room and DataStore. Google Drive backup uses the drive.file scope, so the app only sees the backup file it creates. the optional counter server uses Bun, TypeScript and SQLite over Server-Sent Events.</p>
+                  </div>
+                </details>
+              </div>
+              <div class="feature-visual feature-visual--trust" data-reveal>
+                <div class="trust-grid">
+                  <div class="trust-card">
+                    <div class="trust-visual"><p class="trust-figure">0</p></div>
+                    <p class="trust-label">accounts</p>
+                    <p class="trust-note">nothing to sign in to</p>
+                  </div>
+                  <div class="trust-card">
+                    <div class="trust-visual"><p class="trust-figure">0</p></div>
+                    <p class="trust-label">ads or trackers</p>
+                    <p class="trust-note">no analytics SDKs</p>
+                  </div>
+                  <div class="trust-card">
+                    <div class="trust-visual"><p class="trust-figure trust-figure--word">JSON</p></div>
+                    <p class="trust-label">backups</p>
+                    <p class="trust-note">local file or your own Google Drive</p>
+                  </div>
+                  <div class="trust-card">
+                    <div class="trust-visual">
+                      <div class="trust-toggle" aria-hidden="true"><span class="trust-toggle-knob"></span></div>
+                    </div>
+                    <p class="trust-label">global counter</p>
+                    <p class="trust-note">off until you opt in</p>
+                  </div>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- DOWNLOAD -->
+  <section class="download" id="download" aria-labelledby="download-title">
+    <div class="container">
+      <header class="download-head" data-reveal>
+        <p class="eyebrow eyebrow--on-dark">download</p>
+        <h2 class="download-title" id="download-title">start moving.<br>it's free.</h2>
+        <p class="download-lede">choose the edition that fits your phone and how you like to train. both are available on GitHub Releases for Android 8.0+.</p>
+      </header>
+
+      <div class="edition-grid" data-reveal>
+        <article class="edition-card edition-card--full">
+          <p class="edition-tag">full edition</p>
+          <h3 class="edition-title">hands-free counting.</h3>
+          <p class="edition-copy">uses your front camera to count clean reps on-device, with manual +1 always available.</p>
+          <ul class="edition-points">
+            <li>front camera rep counting</li>
+            <li>get-ready countdown and hold to finish</li>
+            <li>heatmap, history, widget and backups</li>
+          </ul>
+          <p class="edition-meta">Android 8.0+ / ~41 MB</p>
+          <a class="btn btn-volt edition-btn" href="https://github.com/crqch/wattsup/releases" target="_blank" rel="noopener noreferrer">
+            <svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>
+            get full edition
+            <span class="sr-only"> from GitHub Releases (opens in a new tab)</span>
+          </a>
+        </article>
+
+        <article class="edition-card">
+          <p class="edition-tag">lite edition</p>
+          <h3 class="edition-title">tap to count.</h3>
+          <p class="edition-copy">keeps the same progress, heatmap and backups with a manual +1 button and no camera permission.</p>
+          <ul class="edition-points">
+            <li>manual +1 counting</li>
+            <li>no camera permission or camera libraries</li>
+            <li>tiny universal APK</li>
+          </ul>
+          <p class="edition-meta">Android 8.0+ / ~2.9 MB</p>
+          <a class="btn btn-panel-ghost edition-btn" href="https://github.com/crqch/wattsup/releases" target="_blank" rel="noopener noreferrer">
+            <svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>
+            get lite edition
+            <span class="sr-only"> from GitHub Releases (opens in a new tab)</span>
+          </a>
+        </article>
+      </div>
+
+      <div class="download-links" data-reveal>
+        <a class="download-releases-link" href="https://github.com/crqch/wattsup/releases" target="_blank" rel="noopener noreferrer">
+          all releases and release notes on GitHub
+          <svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right"/></svg>
+          <span class="sr-only"> (opens in a new tab)</span>
+        </a>
+        <p class="download-note">APKs are attached to GitHub Releases. Android 8.0+ (API 26+).</p>
+      </div>
+    </div>
+  </section>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-top">
+        <div class="footer-brand">
+          <a class="brand" href="#top" aria-label="watts up, back to top">
+            <span class="brand-word" aria-hidden="true">watts</span>
+            <span class="brand-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#icon-chevron-up"/></svg></span>
+          </a>
+          <p class="footer-tagline">push-ups, powered up.</p>
+          <p class="footer-small">counted on-device. shared only if you opt in.</p>
+        </div>
+        <nav class="footer-nav" aria-label="Footer">
+          <div>
+            <h3>explore</h3>
+            <ul>
+              <li><a href="#counting">counting</a></li>
+              <li><a href="#progress">progress</a></li>
+              <li><a href="#privacy">privacy</a></li>
+              <li><a href="#download">download</a></li>
+            </ul>
+          </div>
+          <div>
+            <h3>project</h3>
+            <ul>
+              <li><a href="https://github.com/crqch/wattsup" target="_blank" rel="noopener noreferrer">GitHub repository</a></li>
+              <li><a href="https://github.com/crqch/wattsup/releases" target="_blank" rel="noopener noreferrer">releases</a></li>
+              <li><a href="https://github.com/crqch/wattsup/blob/main/docs/PRIVACY.md" target="_blank" rel="noopener noreferrer">privacy note</a></li>
+              <li><a href="https://github.com/crqch/wattsup/blob/main/docs/API.md" target="_blank" rel="noopener noreferrer">API reference</a></li>
+              <li><a href="https://github.com/crqch/wattsup/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">GPL-3.0 licence</a></li>
+            </ul>
+          </div>
+        </nav>
+      </div>
+
+      <div class="footer-bottom">
+        <p>© 2026 watts up contributors / GPL-3.0 licence</p>
+        <p class="footer-credit">Built by <a href="https://crqch.dev/" target="_blank" rel="noopener noreferrer">Michał Kosior</a></p>
+        <a class="back-top" href="#top">back to top <span aria-hidden="true">↑</span></a>
+      </div>
+    </div>
+  </footer>
+
+</body>
+</html>

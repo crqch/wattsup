@@ -1,13 +1,20 @@
 package com.wattsup.app
 
+import android.app.Activity
+import android.content.Intent
+import android.content.IntentSender
 import android.net.Uri
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.wattsup.app.data.DriveApiResult
+import com.wattsup.app.data.DriveAuthOutcome
+import com.wattsup.app.data.GoogleDriveRestore
 import com.wattsup.app.data.ReminderScheduler
 import com.wattsup.app.data.SettingsRepository
 import com.wattsup.app.data.WorkoutRepository
+import com.wattsup.app.widget.PushupHeatmapWidgetProvider
 import com.wattsup.app.domain.ActiveWorkout
 import com.wattsup.app.domain.BackupCodec
 import com.wattsup.app.domain.BackupException
@@ -15,6 +22,9 @@ import com.wattsup.app.domain.ConnectionState
 import com.wattsup.app.domain.DashboardCalculator
 import com.wattsup.app.domain.DashboardData
 import com.wattsup.app.domain.GlobalUiState
+import com.wattsup.app.domain.GoogleDriveAction
+import com.wattsup.app.domain.GoogleDriveRestorePreview
+import com.wattsup.app.domain.GoogleDriveState
 import com.wattsup.app.domain.RepCounter
 import com.wattsup.app.domain.Screen
 import com.wattsup.app.domain.Sensitivity
@@ -22,6 +32,8 @@ import com.wattsup.app.domain.Settings
 import com.wattsup.app.domain.ThemeMode
 import com.wattsup.app.domain.TrackingState
 import com.wattsup.app.domain.WeekStart
+import com.wattsup.app.ui.components.RollingNumberSession
+import com.wattsup.app.ui.components.screenRollingScope
 import com.wattsup.app.domain.Workout
 import com.wattsup.app.domain.WorkoutSummary
 import java.time.Instant
@@ -58,6 +70,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     private val workoutRepository = container.workoutRepository
     private val globalRepository = container.globalRepository
     private val reminderScheduler = container.reminderScheduler
+    private val googleDrive = container.googleDrive
 
     private val repCounter = RepCounter()
 
@@ -66,8 +79,12 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     private val _active = MutableStateFlow<ActiveWorkout?>(null)
     private val _summary = MutableStateFlow<WorkoutSummary?>(null)
     private val _backupMessage = MutableStateFlow<String?>(null)
+    private val _googleDriveState = MutableStateFlow(GoogleDriveState())
+    private val _googleDriveAuthIntent = MutableStateFlow<IntentSender?>(null)
 
     private var lastTickRealtime = 0L
+    private var pendingGoogleDriveAction: GoogleDriveAction? = null
+    private var pendingGoogleDriveRestore: GoogleDriveRestore? = null
 
     val settings: StateFlow<Settings> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, Settings())
@@ -91,16 +108,37 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.Eagerly, GlobalUiState(ConnectionState.CONNECTING))
 
     val navStack: StateFlow<List<Screen>> = _navStack.asStateFlow()
+
+    private fun setNavStack(newStack: List<Screen>) {
+        val oldStack = _navStack.value
+        if (oldStack == newStack) return
+        val oldScreens = oldStack.toSet()
+        val newScreens = newStack.toSet()
+        // Popped entries end their number-cache session; fresh pushes start clean so numbers roll
+        // in again. Entries that stay in the stack (for example Home under History) keep their
+        // settled values across predictive-back previews.
+        for (screen in oldScreens - newScreens) RollingNumberSession.clearScope(screenRollingScope(screen))
+        for (screen in newScreens - oldScreens) RollingNumberSession.clearScope(screenRollingScope(screen))
+        _navStack.value = newStack
+    }
+
+    private fun updateNavStack(transform: (List<Screen>) -> List<Screen>) {
+        setNavStack(transform(_navStack.value))
+    }
     val activeWorkout: StateFlow<ActiveWorkout?> = _active.asStateFlow()
     val summary: StateFlow<WorkoutSummary?> = _summary.asStateFlow()
     val trackingState: StateFlow<TrackingState> = repCounter.state
     val backupMessage: StateFlow<String?> = _backupMessage.asStateFlow()
+    val googleDriveState: StateFlow<GoogleDriveState> = _googleDriveState.asStateFlow()
+
+    /** One-shot consent IntentSender that the UI launches; cleared by [onGoogleDriveAuthIntentLaunched]. */
+    val googleDriveAuthIntent: StateFlow<IntentSender?> = _googleDriveAuthIntent.asStateFlow()
 
     init {
         viewModelScope.launch {
             val initial = settingsRepository.settings.first()
             repCounter.setSensitivity(initial.sensitivity)
-            _navStack.value = listOf(if (initial.onboarded) Screen.Home else Screen.Onboarding)
+            setNavStack(listOf(if (initial.onboarded) Screen.Home else Screen.Onboarding))
         }
         viewModelScope.launch {
             // Fresh installs start tracking today. Upgrading from a pre-calendar build has no saved
@@ -131,28 +169,28 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             settingsRepository.completeOnboarding(optIn)
             globalRepository.onOptInChanged(optIn)
-            _navStack.value = listOf(Screen.Home)
+            setNavStack(listOf(Screen.Home))
         }
     }
 
     fun openHistory() {
-        _navStack.update { stack -> if (stack.lastOrNull() == Screen.History) stack else stack + Screen.History }
+        updateNavStack { stack -> if (stack.lastOrNull() == Screen.History) stack else stack + Screen.History }
     }
 
     fun openSettings() {
-        _navStack.update { stack -> if (stack.lastOrNull() == Screen.Settings) stack else stack + Screen.Settings }
+        updateNavStack { stack -> if (stack.lastOrNull() == Screen.Settings) stack else stack + Screen.Settings }
     }
 
     fun openWorkoutDetail(workoutId: String) {
         if (workouts.value.none { it.id == workoutId }) return
-        _navStack.update { stack ->
+        updateNavStack { stack ->
             if (stack.lastOrNull() == Screen.HistoryDetail(workoutId)) stack else stack + Screen.HistoryDetail(workoutId)
         }
     }
 
     fun goHome() {
         _summary.value = null
-        _navStack.value = listOf(Screen.Home)
+        setNavStack(listOf(Screen.Home))
     }
 
     /**
@@ -170,7 +208,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         if (stack.size > 1) {
             val next = stack.dropLast(1)
             if (top is Screen.Summary) _summary.value = null
-            _navStack.value = next
+            setNavStack(next)
         }
     }
 
@@ -189,6 +227,10 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setWeekStart(value: WeekStart) {
         viewModelScope.launch { settingsRepository.setWeekStart(value) }
+    }
+
+    fun setHapticsEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setHapticsEnabled(enabled) }
     }
 
     fun setRemindersEnabled(enabled: Boolean) {
@@ -233,7 +275,12 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             // shared-reps stats return to zero. Already accepted global reps stay counted.
             settingsRepository.resetTrackingState(LocalDate.now().toString())
             _summary.value = null
+            refreshHeatmapWidget()
         }
+    }
+
+    private fun refreshHeatmapWidget() {
+        runCatching { PushupHeatmapWidgetProvider.requestRefresh(container.appContext) }
     }
 
     fun clearBackupMessage() {
@@ -264,7 +311,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                     }
                 }
                 val noun = if (workouts.size == 1) "workout" else "workouts"
-                "backup saved with ${workouts.size} $noun. calendar starts $effective."
+                "backup saved with ${workouts.size} $noun. history starts $effective."
             } catch (error: Exception) {
                 "couldn't export data: ${error.message ?: "unknown error"}"
             }
@@ -286,8 +333,9 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 workoutRepository.replaceAll(payload.workouts)
                 settingsRepository.setTrackingSince(effective.toString())
                 _summary.value = null
+                refreshHeatmapWidget()
                 val noun = if (payload.workouts.size == 1) "workout" else "workouts"
-                "imported ${payload.workouts.size} $noun. history was replaced and the calendar starts $effective."
+                "imported ${payload.workouts.size} $noun. history was replaced and history starts $effective."
             } catch (error: Exception) {
                 "couldn't import this file: ${error.message ?: "unknown error"}"
             }
@@ -318,12 +366,164 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     private fun parseTrackingSince(raw: String): LocalDate =
         runCatching { LocalDate.parse(raw) }.getOrNull() ?: LocalDate.now()
 
+    /**
+     * On-device Google authorization, then an optional backup of all workouts plus the calendar
+     * start date to the user's Drive. Nothing is uploaded unless the user explicitly taps the row.
+     */
+    fun backupToGoogleDrive() {
+        beginGoogleDriveAction(GoogleDriveAction.BACKUP)
+    }
+
+    /** Authorizes, downloads and validates the Drive backup, then shows a replace confirmation. */
+    fun restoreFromGoogleDrive() {
+        beginGoogleDriveAction(GoogleDriveAction.RESTORE)
+    }
+
+    private fun beginGoogleDriveAction(action: GoogleDriveAction) {
+        if (_googleDriveState.value.busy != null || _googleDriveState.value.restorePreview != null) return
+        _backupMessage.value = null
+        pendingGoogleDriveAction = action
+        _googleDriveState.update { it.copy(busy = action) }
+        viewModelScope.launch {
+            when (val outcome = googleDrive.authorize()) {
+                is DriveAuthOutcome.Authorized -> performGoogleDriveAction(action, outcome.accessToken)
+                is DriveAuthOutcome.ResolutionRequired -> {
+                    _googleDriveAuthIntent.value = outcome.intentSender
+                }
+                DriveAuthOutcome.Cancelled -> finishGoogleDriveAction(null)
+                is DriveAuthOutcome.Failed -> finishGoogleDriveAction(outcome.message)
+            }
+        }
+    }
+
+    /** Called by the UI right after it launches [googleDriveAuthIntent]. */
+    fun onGoogleDriveAuthIntentLaunched() {
+        _googleDriveAuthIntent.value = null
+    }
+
+    /** Called if the consent IntentSender could not be launched by the activity. */
+    fun onGoogleDriveAuthLaunchFailed() {
+        _googleDriveAuthIntent.value = null
+        finishGoogleDriveAction("couldn't open google sign-in. try again.")
+    }
+
+    /** Receives the result of the Google consent / account chooser activity. */
+    fun onGoogleDriveAuthResult(resultCode: Int, data: Intent?) {
+        val action = pendingGoogleDriveAction ?: return
+        _googleDriveAuthIntent.value = null
+        if (resultCode != Activity.RESULT_OK) {
+            finishGoogleDriveAction(null)
+            return
+        }
+        viewModelScope.launch {
+            when (val outcome = googleDrive.parseAuthorizationResult(data)) {
+                is DriveAuthOutcome.Authorized -> performGoogleDriveAction(action, outcome.accessToken)
+                is DriveAuthOutcome.ResolutionRequired -> {
+                    _googleDriveAuthIntent.value = outcome.intentSender
+                }
+                DriveAuthOutcome.Cancelled -> finishGoogleDriveAction(null)
+                is DriveAuthOutcome.Failed -> finishGoogleDriveAction(outcome.message)
+            }
+        }
+    }
+
+    private suspend fun performGoogleDriveAction(action: GoogleDriveAction, accessToken: String) {
+        when (action) {
+            GoogleDriveAction.BACKUP -> {
+                val message = try {
+                    val settings = settingsRepository.settings.first()
+                    val workouts = workoutRepository.workouts.first()
+                    val trackingSince = parseTrackingSince(settings.trackingSince)
+                    val effective = BackupCodec.effectiveTrackingSince(trackingSince, workouts)
+                    val json = BackupCodec.encode(effective, workouts)
+                    when (val result = withContext(Dispatchers.IO) { googleDrive.saveBackup(accessToken, json) }) {
+                        is DriveApiResult.Success -> {
+                            val noun = if (workouts.size == 1) "workout" else "workouts"
+                            "google drive backup saved with ${workouts.size} $noun. history starts $effective."
+                        }
+                        is DriveApiResult.AuthExpired -> result.message
+                        is DriveApiResult.Failure -> result.message
+                    }
+                } catch (error: Exception) {
+                    "couldn't back up to google drive: ${error.message ?: "unknown error"}"
+                }
+                finishGoogleDriveAction(message)
+            }
+
+            GoogleDriveAction.RESTORE -> {
+                val result = try {
+                    withContext(Dispatchers.IO) { googleDrive.loadBackup(accessToken) }
+                } catch (error: Exception) {
+                    DriveApiResult.Failure("couldn't restore from google drive: ${error.message ?: "unknown error"}")
+                }
+                when (result) {
+                    is DriveApiResult.Success -> {
+                        val restore = result.value
+                        pendingGoogleDriveRestore = restore
+                        pendingGoogleDriveAction = null
+                        _googleDriveState.value = GoogleDriveState(
+                            busy = null,
+                            restorePreview = GoogleDriveRestorePreview(
+                                modifiedAtMs = restore.file.modifiedAtMs,
+                                workoutCount = restore.workouts.size,
+                                totalReps = restore.totalReps,
+                                trackingSince = restore.effectiveTrackingSince,
+                            ),
+                        )
+                    }
+                    is DriveApiResult.AuthExpired -> finishGoogleDriveAction(result.message)
+                    is DriveApiResult.Failure -> finishGoogleDriveAction(result.message)
+                }
+            }
+        }
+    }
+
+    private fun finishGoogleDriveAction(message: String?) {
+        pendingGoogleDriveAction = null
+        _googleDriveState.update { it.copy(busy = null) }
+        if (message != null) _backupMessage.value = message
+    }
+
+    /** Replaces local history with the already validated backup downloaded from Google Drive. */
+    fun confirmGoogleDriveRestore() {
+        val restore = pendingGoogleDriveRestore
+        pendingGoogleDriveRestore = null
+        if (restore == null) {
+            _googleDriveState.update { it.copy(restorePreview = null) }
+            return
+        }
+        _googleDriveState.update { it.copy(restorePreview = null, busy = GoogleDriveAction.RESTORE) }
+        viewModelScope.launch {
+            val message = try {
+                val payload = restore.payload
+                val effective = restore.effectiveTrackingSince
+                workoutRepository.replaceAll(payload.workouts)
+                settingsRepository.setTrackingSince(effective.toString())
+                _summary.value = null
+                refreshHeatmapWidget()
+                val noun = if (payload.workouts.size == 1) "workout" else "workouts"
+                "restored ${payload.workouts.size} $noun from google drive. history was replaced and history starts $effective."
+            } catch (error: Exception) {
+                "couldn't restore from google drive: ${error.message ?: "unknown error"}"
+            } finally {
+                _googleDriveState.update { it.copy(busy = null) }
+            }
+            _backupMessage.value = message
+        }
+    }
+
+    fun cancelGoogleDriveRestore() {
+        pendingGoogleDriveRestore = null
+        _googleDriveState.update { it.copy(restorePreview = null) }
+    }
+
     fun deleteWorkout(workoutId: String) {
         viewModelScope.launch {
             workoutRepository.deleteWorkout(workoutId)
+            refreshHeatmapWidget()
             val top = _navStack.value.lastOrNull()
             if (top is Screen.HistoryDetail && top.workoutId == workoutId) {
-                _navStack.update { it.dropLast(1) }
+                updateNavStack { it.dropLast(1) }
             }
         }
     }
@@ -345,7 +545,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             preparing = true,
             prepareRemainingMs = PREPARE_DURATION_MS,
         )
-        _navStack.update { stack ->
+        updateNavStack { stack ->
             if (stack.lastOrNull() == Screen.Workout) stack else stack + Screen.Workout
         }
     }
@@ -503,7 +703,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         _summary.value = null
 
         if (totalReps <= 0) {
-            _navStack.value = listOf(Screen.Home)
+            setNavStack(listOf(Screen.Home))
             return
         }
 
@@ -524,11 +724,12 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         )
         val personalBest = DashboardCalculator.isPersonalBest(workout, workouts.value)
         _summary.value = WorkoutSummary(workout = workout, isPersonalBest = personalBest)
-        _navStack.value = listOf(Screen.Home, Screen.Summary(workout.id))
+        setNavStack(listOf(Screen.Home, Screen.Summary(workout.id)))
 
         viewModelScope.launch {
             val optIn = settings.value.globalOptIn
             workoutRepository.saveWorkout(workout, queueContribution = optIn)
+            refreshHeatmapWidget()
             if (optIn) globalRepository.requestDrain()
         }
     }

@@ -44,14 +44,15 @@ val LightColors = WattsColors(
 
 val DarkColors = WattsColors(
     isDark = true,
-    paper = Color(0xFF0A0B09),
-    surface = Color(0xFF151713),
-    surfaceAlt = Color(0xFF1E211B),
+    // Slightly lifted charcoal paper so the inverse rounded panel reads clearly over black.
+    paper = Color(0xFF131611),
+    surface = Color(0xFF1C2019),
+    surfaceAlt = Color(0xFF252A21),
     ink = Color(0xFFF4F6EE),
     onInk = Color(0xFF0C0D0B),
-    inkMuted = Color(0xFF9B9F93),
-    inkFaint = Color(0xFF62665C),
-    hairline = Color(0xFF282C24),
+    inkMuted = Color(0xFFA0A599),
+    inkFaint = Color(0xFF6B7065),
+    hairline = Color(0xFF30362C),
     volt = Color(0xFFCEFB40),
     inkOnVolt = Color(0xFF0C0D0B),
     globalCard = Color(0xFFCEFB40),
@@ -63,6 +64,9 @@ val DarkColors = WattsColors(
 
 // The active-workout surface is always dark, independent of the app theme.
 val WorkoutBg = Color(0xFF080907)
+
+// Pure black lower field revealed behind inverse bottom-radius panels on Home and Settings.
+val FieldBlack = Color(0xFF000000)
 val WorkoutDock = Color(0xFF141612)
 val WorkoutText = Color(0xFFF7F8F2)
 val WorkoutMuted = Color(0xFF9CA093)

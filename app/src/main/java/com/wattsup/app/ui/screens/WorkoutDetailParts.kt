@@ -84,14 +84,13 @@ fun TagPill(
 
 /**
  * Shared hero block for Summary and History detail: oversized animated total, "push-ups" label
- * and an optional personal-best / set-logged tag.
+ * and an optional personal-best tag.
  */
 @Composable
 fun HeroCount(
     reps: Int,
     isPersonalBest: Boolean,
     modifier: Modifier = Modifier,
-    showLoggedBadge: Boolean = true,
 ) {
     val colors = WattsTheme.colors
     val length = reps.toString().length
@@ -121,7 +120,7 @@ fun HeroCount(
             formatter = { it.toString() },
         )
         Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.padding(bottom = if (isPersonalBest || showLoggedBadge) 8.dp else 28.dp)) {
+        Column(modifier = Modifier.padding(bottom = if (isPersonalBest) 8.dp else 28.dp)) {
             Text(
                 text = "push-ups",
                 color = colors.ink,
@@ -134,22 +133,14 @@ fun HeroCount(
                 ),
                 maxLines = 1,
             )
-            if (isPersonalBest || showLoggedBadge) {
+            if (isPersonalBest) {
                 Spacer(Modifier.height(9.dp))
-                if (isPersonalBest) {
-                    TagPill(
-                        text = "PERSONAL BEST",
-                        container = colors.volt,
-                        content = colors.inkOnVolt,
-                        leadingIcon = Icons.Rounded.Bolt,
-                    )
-                } else {
-                    TagPill(
-                        text = "SET LOGGED",
-                        container = colors.surfaceAlt,
-                        content = colors.ink,
-                    )
-                }
+                TagPill(
+                    text = "PERSONAL BEST",
+                    container = colors.volt,
+                    content = colors.inkOnVolt,
+                    leadingIcon = Icons.Rounded.Bolt,
+                )
             }
         }
     }
@@ -165,18 +156,22 @@ fun WorkoutStatsCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = WattsTheme.colors
+    val durationSeconds = (workout.durationMs.coerceAtLeast(0L) / 1000L).toInt()
+    val avgRepMs = workout.avgRepMs.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
     WattsCard(modifier = modifier.fillMaxWidth(), radius = 30.dp) {
         Row(modifier = Modifier.fillMaxWidth()) {
             StatBlock(
                 label = "ACTIVE TIME",
-                value = formatDuration(workout.durationMs),
+                value = durationSeconds,
+                formatter = { formatDuration(it * 1000L) },
                 modifier = Modifier
                     .weight(1f)
                     .padding(start = 20.dp, end = 12.dp, top = 18.dp, bottom = 16.dp),
             )
             StatBlock(
                 label = "AVG / REP",
-                value = formatAvgRep(workout.avgRepMs),
+                value = avgRepMs,
+                formatter = { formatAvgRep(it.toLong()) },
                 modifier = Modifier
                     .weight(1f)
                     .padding(start = 12.dp, end = 20.dp, top = 18.dp, bottom = 16.dp),
@@ -186,14 +181,16 @@ fun WorkoutStatsCard(
         Row(modifier = Modifier.fillMaxWidth()) {
             StatBlock(
                 label = "SETS",
-                value = workout.sets.size.toString(),
+                value = workout.sets.size,
+                formatter = { it.toString() },
                 modifier = Modifier
                     .weight(1f)
                     .padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 16.dp),
             )
             StatBlock(
                 label = "BEST SET",
-                value = workout.bestSet.toString(),
+                value = workout.bestSet,
+                formatter = { it.toString() },
                 modifier = Modifier
                     .weight(1f)
                     .padding(start = 12.dp, end = 20.dp, top = 16.dp, bottom = 16.dp),
@@ -230,7 +227,8 @@ fun WorkoutStatsCard(
 @Composable
 private fun StatBlock(
     label: String,
-    value: String,
+    value: Int,
+    formatter: (Int) -> String,
     modifier: Modifier = Modifier,
 ) {
     val colors = WattsTheme.colors
@@ -249,9 +247,8 @@ private fun StatBlock(
             overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.height(7.dp))
-        Text(
-            text = value,
-            color = colors.ink,
+        RollingNumber(
+            value = value,
             style = TextStyle(
                 fontFamily = InterTight,
                 fontWeight = FontWeight.Bold,
@@ -259,7 +256,9 @@ private fun StatBlock(
                 lineHeight = 28.sp,
                 letterSpacing = (-0.8).sp,
             ),
-            maxLines = 1,
+            color = colors.ink,
+            durationMs = 560,
+            formatter = formatter,
         )
     }
 }
@@ -278,9 +277,8 @@ private fun SetChip(reps: Int, highlight: Boolean) {
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = reps.toString(),
-            color = if (highlight) colors.inkOnVolt else colors.ink,
+        RollingNumber(
+            value = reps,
             style = TextStyle(
                 fontFamily = InterTight,
                 fontWeight = FontWeight.Bold,
@@ -288,6 +286,9 @@ private fun SetChip(reps: Int, highlight: Boolean) {
                 lineHeight = 20.sp,
                 letterSpacing = (-0.3).sp,
             ),
+            color = if (highlight) colors.inkOnVolt else colors.ink,
+            durationMs = 420,
+            formatter = { it.toString() },
         )
     }
 }

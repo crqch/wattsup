@@ -13,26 +13,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,27 +35,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.wattsup.app.domain.CalendarDay
-import com.wattsup.app.domain.DashboardCalculator
 import com.wattsup.app.domain.DashboardData
 import com.wattsup.app.domain.DayBar
-import com.wattsup.app.domain.MonthCalendar
+import com.wattsup.app.domain.HeatmapCalculator
+import com.wattsup.app.domain.HeatmapDay
+import com.wattsup.app.domain.PushupHeatmap
 import com.wattsup.app.domain.WeekStart
 import com.wattsup.app.domain.Workout
 import com.wattsup.app.ui.components.CircleIconButton
+import com.wattsup.app.ui.components.HeatmapDayDetailDialog
 import com.wattsup.app.ui.components.MicroLabel
 import com.wattsup.app.ui.components.PillButton
+import com.wattsup.app.ui.components.PushupHeatmapGrid
 import com.wattsup.app.ui.components.RadialGlow
 import com.wattsup.app.ui.components.RollingNumber
 import com.wattsup.app.ui.components.SegmentedControl
-import com.wattsup.app.ui.components.SignalRings
 import com.wattsup.app.ui.components.WattsCard
 import com.wattsup.app.ui.theme.InterTight
 import com.wattsup.app.ui.theme.JetBrainsMono
@@ -70,16 +66,15 @@ import com.wattsup.app.util.formatCompactCount
 import com.wattsup.app.util.formatDuration
 import com.wattsup.app.util.formatShortDuration
 import java.time.LocalDate
-import java.time.YearMonth
 import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 /**
- * History: list and month-calendar views. The list shows the 7-day bar card and day-grouped
- * workout rows; the calendar shows active-day streaks for past months, limited to the tracking
- * window from the date tracking began (the start date is ringed). Both modes use the selected
- * week start (Sunday or Monday). Tapping a row opens [HistoryDetailScreen].
+ * History: list and heatmap views. The list shows the 7-day bar card and day-grouped workout
+ * rows; the progress view shows a scrollable push-up heatmap (latest 15 weeks minimum) limited
+ * to the tracking window with short month labels,
+ * with a rotated hatching-chick milestone on day one. Both modes use the selected week start
+ * (Sunday or Monday). Tapping a row opens [HistoryDetailScreen].
  */
 @Composable
 fun HistoryScreen(
@@ -94,27 +89,22 @@ fun HistoryScreen(
 ) {
     val colors = WattsTheme.colors
     val effectiveSince = if (trackingSince.isAfter(today)) today else trackingSince
-    val todayMonth = YearMonth.from(today)
-    val trackingMonth = YearMonth.from(effectiveSince)
-    val maxOffset = ChronoUnit.MONTHS.between(trackingMonth, todayMonth).toInt().coerceAtLeast(0)
-
-    var showCalendar by rememberSaveable { mutableStateOf(false) }
-    var monthOffset by rememberSaveable { mutableIntStateOf(0) }
-    LaunchedEffect(effectiveSince, today) {
-        if (monthOffset > maxOffset) monthOffset = maxOffset
-        if (monthOffset < 0) monthOffset = 0
-    }
-    val safeOffset = monthOffset.coerceIn(0, maxOffset)
-    val shownMonth = todayMonth.minusMonths(safeOffset.toLong())
-    val calendar = remember(dashboard.workouts, today, shownMonth, effectiveSince, weekStart) {
-        DashboardCalculator.computeMonthCalendar(
+    var showHeatmap by rememberSaveable { mutableStateOf(false) }
+    var selectedDay by remember { mutableStateOf<HeatmapDay?>(null) }
+    val heatmap = remember(dashboard.workouts, today, weekStart, effectiveSince) {
+        HeatmapCalculator.compute(
             workouts = dashboard.workouts,
             today = today,
-            month = shownMonth,
-            trackingSince = effectiveSince,
+            weeks = HeatmapCalculator.DEFAULT_WEEKS,
             weekStart = weekStart,
-            locale = Locale.getDefault(),
+            trackingSince = effectiveSince,
+            scrollableHistory = true,
         )
+    }
+    val startedLabel = remember(effectiveSince) {
+        "started " + DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
+            .format(effectiveSince)
+            .lowercase(Locale.getDefault())
     }
 
     Box(
@@ -129,15 +119,6 @@ fun HistoryScreen(
             centerXFraction = 0.94f,
             centerYFraction = 0.0f,
             radiusFraction = 0.78f,
-        )
-        SignalRings(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = 160.dp, y = (-140).dp)
-                .size(330.dp),
-            color = if (colors.isDark) colors.volt else colors.ink,
-            baseAlpha = if (colors.isDark) 0.34f else 0.24f,
-            strokeWidth = 1.6.dp,
         )
 
         Column(
@@ -167,8 +148,6 @@ fun HistoryScreen(
                 }
             }
             Spacer(Modifier.height(16.dp))
-            MicroLabel(text = "EVERY SET COUNTS")
-            Spacer(Modifier.height(6.dp))
             Text(
                 text = "your history",
                 color = colors.ink,
@@ -182,19 +161,17 @@ fun HistoryScreen(
             )
             Spacer(Modifier.height(16.dp))
             SegmentedControl(
-                options = listOf("list", "calendar"),
-                selectedIndex = if (showCalendar) 1 else 0,
-                onSelect = { showCalendar = it == 1 },
+                options = listOf("list", "progress"),
+                selectedIndex = if (showHeatmap) 1 else 0,
+                onSelect = { showHeatmap = it == 1 },
             )
             Spacer(Modifier.height(16.dp))
 
-            if (showCalendar) {
-                MonthCalendarCard(
-                    calendar = calendar,
-                    canGoOlder = safeOffset < maxOffset,
-                    canGoNewer = safeOffset > 0,
-                    onOlder = { monthOffset = (safeOffset + 1).coerceAtMost(maxOffset) },
-                    onNewer = { monthOffset = (safeOffset - 1).coerceAtLeast(0) },
+            if (showHeatmap) {
+                HistoryHeatmapCard(
+                    heatmap = heatmap,
+                    startedLabel = startedLabel,
+                    onDayClick = { selectedDay = it },
                 )
             } else if (dashboard.workouts.isEmpty()) {
                 HistoryEmpty(onStartWorkout = onStartWorkout)
@@ -217,142 +194,100 @@ fun HistoryScreen(
             Spacer(Modifier.height(28.dp))
         }
     }
+
+    selectedDay?.let { day ->
+        HeatmapDayDetailDialog(
+            day = day,
+            workouts = dashboard.workouts,
+            badges = heatmap.badges,
+            onDismiss = { selectedDay = null },
+        )
+    }
 }
 
 @Composable
-private fun MonthCalendarCard(
-    calendar: MonthCalendar,
-    canGoOlder: Boolean,
-    canGoNewer: Boolean,
-    onOlder: () -> Unit,
-    onNewer: () -> Unit,
+private fun HistoryHeatmapCard(
+    heatmap: PushupHeatmap,
+    startedLabel: String,
+    onDayClick: (HeatmapDay) -> Unit,
 ) {
     val colors = WattsTheme.colors
-    val monthTitle = remember(calendar.month) {
-        DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
-            .format(calendar.month.atDay(1))
-            .lowercase(Locale.getDefault())
-    }
-    val startedLabel = remember(calendar.trackingSince) {
-        "started " + DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
-            .format(calendar.trackingSince)
-            .lowercase(Locale.getDefault())
-    }
     WattsCard(modifier = Modifier.fillMaxWidth(), radius = 30.dp) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                CircleIconButton(
-                    icon = Icons.Rounded.ChevronLeft,
-                    contentDescription = "previous month",
-                    onClick = onOlder,
-                    enabled = canGoOlder,
-                    containerColor = colors.surfaceAlt,
-                    contentColor = colors.ink,
-                    borderColor = null,
-                    size = 40.dp,
-                    iconSize = 20.dp,
-                )
                 Text(
-                    text = monthTitle,
+                    text = "your progress",
                     color = colors.ink,
-                    style = TextStyle(
-                        fontFamily = InterTight,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 21.sp,
-                        lineHeight = 24.sp,
-                        letterSpacing = (-0.5).sp,
-                    ),
-                    modifier = Modifier.weight(1f),
-                    textAlign = TextAlign.Center,
+                    style = WattsType.cardTitle.copy(fontSize = 21.sp, lineHeight = 24.sp),
                 )
-                CircleIconButton(
-                    icon = Icons.Rounded.ChevronRight,
-                    contentDescription = "next month",
-                    onClick = onNewer,
-                    enabled = canGoNewer,
-                    containerColor = colors.surfaceAlt,
-                    contentColor = colors.ink,
-                    borderColor = null,
-                    size = 40.dp,
-                    iconSize = 20.dp,
-                )
-            }
-            Spacer(Modifier.height(14.dp))
-            Row(modifier = Modifier.fillMaxWidth()) {
-                calendar.weekdayLetters.forEach { letter ->
-                    Text(
-                        text = letter,
-                        color = colors.inkMuted,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clearAndSetSemantics {
+                        contentDescription = "${heatmap.currentStreak} day streak"
+                    },
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Whatshot,
+                        contentDescription = null,
+                        tint = if (colors.isDark) colors.volt else colors.ink,
+                        modifier = Modifier.size(19.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    RollingNumber(
+                        value = heatmap.currentStreak,
                         style = TextStyle(
-                            fontFamily = JetBrainsMono,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 10.sp,
-                            lineHeight = 12.sp,
-                            letterSpacing = 0.6.sp,
+                            fontFamily = InterTight,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            lineHeight = 21.sp,
+                            letterSpacing = (-0.3).sp,
                         ),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.weight(1f),
+                        color = colors.ink,
+                        durationMs = 480,
                     )
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            calendar.weeks.forEach { week ->
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    week.days.forEach { cell ->
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (cell != null) CalendarDayCell(cell)
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            Box(
+            Spacer(Modifier.height(18.dp))
+            PushupHeatmapGrid(
+                heatmap = heatmap,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(1.dp)
-                    .background(colors.hairline),
+                    .height(172.dp),
+                onDayClick = onDayClick,
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
             Row(modifier = Modifier.fillMaxWidth()) {
-                CalendarStat(
+                HeatmapStat(
                     label = "reps",
-                    value = calendar.totalReps,
+                    value = heatmap.totalReps,
                     modifier = Modifier.weight(1f),
                     formatter = { formatCompactCount(it) },
                 )
-                CalendarStat(
+                HeatmapStat(
                     label = "active days",
-                    value = calendar.activeDays,
+                    value = heatmap.activeDays,
                     modifier = Modifier.weight(1f),
                 )
-                CalendarStat(
-                    label = "best streak",
-                    value = calendar.bestStreak,
+                HeatmapStat(
+                    label = "best day",
+                    value = heatmap.bestDayReps,
                     modifier = Modifier.weight(1f),
-                    formatter = { "$it" },
-                    valueSuffix = if (calendar.bestStreak == 1) " day" else " days",
+                    formatter = { formatCompactCount(it) },
                 )
             }
             Spacer(Modifier.height(16.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(13.dp)
-                            .border(1.5.dp, colors.ink, CircleShape),
+                    Text(
+                        text = "🐣",
+                        style = TextStyle(fontSize = 13.sp, lineHeight = 15.sp),
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
@@ -361,78 +296,33 @@ private fun MonthCalendarCard(
                         style = WattsType.settingSubtitle.copy(fontSize = 12.sp, lineHeight = 15.sp),
                     )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(9.dp)
-                            .background(colors.volt, CircleShape)
-                            .border(1.5.dp, colors.ink, CircleShape),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = "today",
-                        color = colors.inkMuted,
-                        style = WattsType.settingSubtitle.copy(fontSize = 12.sp, lineHeight = 15.sp),
-                    )
-                }
-            }
-            Spacer(Modifier.height(7.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(11.dp)
-                        .background(colors.ink, CircleShape),
-                )
-                Spacer(Modifier.width(7.dp))
-                Text(
-                    text = "a filled day has at least one rep",
-                    color = colors.inkMuted,
-                    style = WattsType.settingSubtitle.copy(fontSize = 12.sp, lineHeight = 15.sp),
-                )
             }
         }
     }
 }
 
 @Composable
-private fun CalendarStat(
+private fun HeatmapStat(
     label: String,
     value: Int,
     modifier: Modifier = Modifier,
     formatter: (Int) -> String = { "$it" },
-    valueSuffix: String = "",
 ) {
     val colors = WattsTheme.colors
     Column(modifier = modifier) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            RollingNumber(
-                value = value,
-                style = TextStyle(
-                    fontFamily = InterTight,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 23.sp,
-                    lineHeight = 25.sp,
-                    letterSpacing = (-0.6).sp,
-                ),
-                color = colors.ink,
-                durationMs = 520,
-                formatter = formatter,
-            )
-            if (valueSuffix.isNotEmpty()) {
-                Text(
-                    text = valueSuffix,
-                    color = colors.ink,
-                    style = TextStyle(
-                        fontFamily = InterTight,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        lineHeight = 22.sp,
-                        letterSpacing = (-0.1).sp,
-                    ),
-                    modifier = Modifier.padding(bottom = 1.dp),
-                )
-            }
-        }
+        RollingNumber(
+            value = value,
+            style = TextStyle(
+                fontFamily = InterTight,
+                fontWeight = FontWeight.Bold,
+                fontSize = 23.sp,
+                lineHeight = 25.sp,
+                letterSpacing = (-0.6).sp,
+            ),
+            color = colors.ink,
+            durationMs = 520,
+            formatter = formatter,
+        )
         Spacer(Modifier.height(3.dp))
         Text(
             text = label,
@@ -444,73 +334,6 @@ private fun CalendarStat(
                 lineHeight = 16.sp,
             ),
         )
-    }
-}
-
-@Composable
-private fun CalendarDayCell(cell: CalendarDay) {
-    val colors = WattsTheme.colors
-    if (cell.isBeforeTracking) {
-        // Before the tracking start date, numbers stay visible only as a faint grid hint. They are
-        // never active, ringed, counted in totals or clickable, and earlier months are unreachable.
-        Box(modifier = Modifier.size(42.dp), contentAlignment = Alignment.Center) {
-            Text(
-                text = cell.dayOfMonth.toString(),
-                color = colors.inkFaint.copy(alpha = 0.42f),
-                style = TextStyle(
-                    fontFamily = InterTight,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 12.5.sp,
-                    lineHeight = 14.sp,
-                ),
-            )
-        }
-        return
-    }
-    Box(
-        modifier = Modifier.size(42.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (cell.isStartDate) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .border(2.dp, colors.ink, CircleShape),
-            )
-        }
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .background(if (cell.isActive) colors.ink else Color.Transparent, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = cell.dayOfMonth.toString(),
-                color = when {
-                    cell.isActive -> colors.onInk
-                    cell.isFuture -> colors.inkFaint
-                    cell.isStartDate || cell.isToday -> colors.ink
-                    else -> colors.inkMuted
-                },
-                style = TextStyle(
-                    fontFamily = InterTight,
-                    fontWeight = if (cell.isActive || cell.isToday) FontWeight.Bold else FontWeight.SemiBold,
-                    fontSize = 13.5.sp,
-                    lineHeight = 15.sp,
-                    letterSpacing = (-0.1).sp,
-                ),
-            )
-            if (cell.isToday) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .offset(y = 3.dp)
-                        .size(9.dp)
-                        .background(colors.volt, CircleShape)
-                        .border(1.5.dp, colors.ink, CircleShape),
-                )
-            }
-        }
     }
 }
 
@@ -529,15 +352,6 @@ private fun HistoryEmpty(onStartWorkout: () -> Unit) {
                 .height(190.dp),
             contentAlignment = Alignment.Center,
         ) {
-            SignalRings(
-                modifier = Modifier.fillMaxSize(),
-                color = if (colors.isDark) colors.volt else colors.ink,
-                baseAlpha = if (colors.isDark) 0.55f else 0.38f,
-                strokeWidth = 1.8.dp,
-                centerXFraction = 0.5f,
-                centerYFraction = 0.5f,
-                rotationDegrees = -12f,
-            )
             Text(
                 text = "0",
                 color = colors.ink,
@@ -573,8 +387,7 @@ private fun HistoryEmpty(onStartWorkout: () -> Unit) {
             text = "start a set",
             onClick = onStartWorkout,
             modifier = Modifier.width(224.dp),
-            leadingIcon = Icons.Rounded.PlayArrow,
-            leadingIconInBadge = true,
+            style = com.wattsup.app.ui.components.PillStyle.Volt,
         )
     }
 }
@@ -664,12 +477,6 @@ private fun DayBarColumn(day: DayBar, maxReps: Int, modifier: Modifier = Modifie
                         .clip(RoundedCornerShape(percent = 50))
                         .background(if (day.isToday) colors.volt else colors.ink),
                 )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .background(colors.inkFaint.copy(alpha = 0.40f), CircleShape),
-                )
             }
         }
         Spacer(Modifier.height(9.dp))
@@ -744,8 +551,8 @@ private fun HistoryWorkoutCard(
                 .padding(horizontal = 11.dp, vertical = 7.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = formatShortDuration(workout.durationMs),
+            RollingNumber(
+                value = (workout.durationMs / 1000L).toInt().coerceAtLeast(0),
                 color = colors.onInk,
                 style = TextStyle(
                     fontFamily = JetBrainsMono,
@@ -754,7 +561,8 @@ private fun HistoryWorkoutCard(
                     lineHeight = 12.sp,
                     letterSpacing = 0.3.sp,
                 ),
-                maxLines = 1,
+                durationMs = 420,
+                formatter = { formatShortDuration(it * 1000L) },
             )
         }
         Spacer(Modifier.width(4.dp))

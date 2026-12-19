@@ -10,6 +10,8 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -19,7 +21,9 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.wattsup.app.BuildConfig
 import com.wattsup.app.domain.ActiveWorkout
+import com.wattsup.app.domain.ArchitectureReport
 import com.wattsup.app.domain.ConnectionState
 import com.wattsup.app.domain.DashboardCalculator
 import com.wattsup.app.domain.GlobalSnapshot
@@ -84,7 +88,7 @@ class FlowTest {
     }
 
     /** Presses a node, keeps it held past its hold threshold, then lifts the finger. */
-    private fun holdText(text: String, holdMs: Long = 3_400L) {
+    private fun holdText(text: String, holdMs: Long = 2_000L) {
         composeRule.onNodeWithText(text).performTouchInput {
             down(center)
             advanceEventTime(holdMs)
@@ -159,7 +163,9 @@ class FlowTest {
         composeRule.onNodeWithText("let's go").performClick()
         settle()
 
-        composeRule.onNodeWithText("hands-free reps.").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            if (BuildConfig.CAMERA_COUNTING) "hands-free reps." else "tap to count.",
+        ).assertIsDisplayed()
         composeRule.onNodeWithText("got it").performClick()
         settle()
 
@@ -214,9 +220,11 @@ class FlowTest {
         composeRule.onNodeWithContentDescription("9,727,929").assertIsDisplayed()
         composeRule.onNodeWithText("today", substring = false).assertIsDisplayed()
         composeRule.onNodeWithText("TODAY +12,480").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("your progress", substring = true).assertExists()
+        composeRule.onNodeWithText("your progress").assertExists()
 
-        composeRule.onNodeWithText("start workout").performScrollTo().performClick()
-        composeRule.onNodeWithContentDescription("your history").performScrollTo().performClick()
+        composeRule.onNodeWithText("start workout").performClick()
+        composeRule.onNodeWithContentDescription("your history").performClick()
         composeRule.onNodeWithContentDescription("settings").performClick()
         settle()
 
@@ -289,7 +297,7 @@ class FlowTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("leave without a workout?").assertDoesNotExist()
 
-        // Finishing from the modal requires a 3 second hold.
+        // Finishing from the modal requires the short hold.
         composeRule.onNodeWithContentDescription("end workout").performClick()
         composeRule.waitForIdle()
         holdText("finish")
@@ -358,7 +366,7 @@ class FlowTest {
         composeRule.onNodeWithText("finish set").performClick()
         composeRule.waitForIdle()
         assertEquals(0, finishedSet)
-        // Holding for 3 seconds completes the hold action exactly once.
+        // Holding for the full short duration completes the hold action exactly once.
         holdText("finish set")
         settle()
         assertEquals(1, finishedSet)
@@ -432,9 +440,9 @@ class FlowTest {
             )
         }
 
-        composeRule.onNodeWithText("set 1 logged.").assertIsDisplayed()
-        composeRule.onNodeWithText("14 reps").assertIsDisplayed()
-        composeRule.onNodeWithText("0:29").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("set 1 logged.").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("14 reps").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("0:29").assertIsDisplayed()
         composeRule.onNodeWithText("+30s").performClick()
         composeRule.onNodeWithText("skip rest").performClick()
         settle()
@@ -476,7 +484,8 @@ class FlowTest {
             )
         }
 
-        composeRule.onNodeWithText("WORKOUT COMPLETE").assertIsDisplayed()
+        composeRule.onNodeWithText("WORKOUT COMPLETE").assertDoesNotExist()
+        composeRule.onNodeWithText("SET LOGGED").assertDoesNotExist()
         composeRule.onNodeWithText("PERSONAL BEST").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("28").assertIsDisplayed()
         composeRule.onNodeWithText("ACTIVE TIME").assertIsDisplayed()
@@ -525,9 +534,85 @@ class FlowTest {
 
         composeRule.onNodeWithText("last 7 days").assertIsDisplayed()
         // "1m 1s" appears only on the 2-day-old 24-rep workout.
-        composeRule.onNodeWithText("1m 1s").performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("1m 1s").performScrollTo().performClick()
         settle()
         assertEquals(listOf("wed"), opened)
+    }
+
+    @Test
+    fun historyHeatmapShowsGridAndFirstDayEmoji() {
+        setContent {
+            HistoryScreen(
+                dashboard = sampleDashboard(),
+                onBack = {},
+                onStartWorkout = {},
+                onOpenWorkout = {},
+                trackingSince = today.minusDays(4),
+                weekStart = WeekStart.SUNDAY,
+                today = today,
+            )
+        }
+        composeRule.onNodeWithText("progress").performClick()
+        settle()
+        composeRule.onNodeWithText("your progress").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("your progress", substring = true).assertExists()
+        composeRule.onNodeWithText("last 15 weeks").assertDoesNotExist()
+        composeRule.onAllNodesWithText("🐣").onFirst().assertExists()
+        composeRule.onNodeWithText("reps").assertExists()
+        composeRule.onNodeWithText("active days").assertExists()
+        composeRule.onNodeWithText("best day").assertExists()
+        composeRule.onNodeWithText("calendar").assertDoesNotExist()
+    }
+
+    @Test
+    fun historyHeatmapDayOpensDayLogsAndAchievements() {
+        val since = today.minusDays(4)
+        setContent {
+            HistoryScreen(
+                dashboard = sampleDashboard(),
+                onBack = {},
+                onStartWorkout = {},
+                onOpenWorkout = {},
+                trackingSince = since,
+                weekStart = WeekStart.SUNDAY,
+                today = today,
+            )
+        }
+        composeRule.onNodeWithText("progress").performClick()
+        settle()
+        val todayDescription = com.wattsup.app.ui.components.heatmapDayDescription(
+            com.wattsup.app.domain.HeatmapDay(
+                date = today,
+                reps = 28,
+                level = 3,
+                isToday = true,
+                isFuture = false,
+                isBeforeTracking = false,
+            ),
+        )
+        composeRule.onNodeWithContentDescription(todayDescription).performClick()
+        settle()
+        composeRule.onNodeWithText("today", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("done").performClick()
+        settle()
+        composeRule.onNodeWithText("done").assertDoesNotExist()
+
+        // The tracking start day carries the rotated day-one achievement badge and its log.
+        val firstDescription = com.wattsup.app.ui.components.heatmapDayDescription(
+            com.wattsup.app.domain.HeatmapDay(
+                date = since,
+                reps = 0,
+                level = 0,
+                isToday = false,
+                isFuture = false,
+                isBeforeTracking = false,
+                isFirstDay = true,
+            ),
+        )
+        composeRule.onNodeWithContentDescription(firstDescription).performClick()
+        settle()
+        composeRule.onNodeWithText("day one").assertIsDisplayed()
+        composeRule.onAllNodesWithText("🐣").onFirst().assertExists()
     }
 
     @Test
@@ -546,6 +631,7 @@ class FlowTest {
         }
 
         composeRule.onNodeWithText("PERSONAL BEST").assertIsDisplayed()
+        composeRule.onNodeWithText("WORKOUT").assertDoesNotExist()
         composeRule.onNodeWithText("share result").performScrollTo().performClick()
         settle()
         assertEquals(listOf(selected), shared)
@@ -568,6 +654,26 @@ class FlowTest {
         assertEquals(1, deleted)
     }
 
+    @Test
+    fun wrongArchitectureScreenExplainsTheMismatchAndOpensReleases() {
+        var opened = 0
+        setContent {
+            WrongArchitectureScreen(
+                report = ArchitectureReport(
+                    deviceAbis = listOf("armeabi-v7a"),
+                    apkAbis = listOf("arm64-v8a"),
+                ),
+                onOpenReleases = { opened += 1 },
+            )
+        }
+        composeRule.onNodeWithText("this APK doesn't fit your phone.").assertIsDisplayed()
+        composeRule.onNodeWithText("arm64-v8a").assertIsDisplayed()
+        composeRule.onNodeWithText("armeabi-v7a").assertIsDisplayed()
+        composeRule.onNodeWithText("open releases").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, opened)
+    }
+
     // ---------------------------------------------------------------------------------------------
     // Settings
     // ---------------------------------------------------------------------------------------------
@@ -578,6 +684,7 @@ class FlowTest {
         val sensitivities = mutableListOf<Sensitivity>()
         var remindersEnabled: Boolean? = null
         var globalOptIn: Boolean? = null
+        var hapticsEnabled: Boolean? = null
         var clearCount = 0
         val weekStarts = mutableListOf<WeekStart>()
         setContent {
@@ -596,35 +703,48 @@ class FlowTest {
                 onSetServerUrl = {},
                 onClearHistory = { clearCount += 1 },
                 onSetWeekStart = { weekStarts += it },
+                onSetHapticsEnabled = { hapticsEnabled = it },
             )
         }
 
         composeRule.onNodeWithText("settings").assertIsDisplayed()
         // Segments.
         composeRule.onNodeWithText("dark").performClick()
-        composeRule.onNodeWithText("strict").performScrollTo().performClick()
+        if (BuildConfig.CAMERA_COUNTING) {
+            composeRule.onNodeWithText("strict").performScrollTo().performClick()
+            settle()
+            assertEquals(listOf(Sensitivity.STRICT), sensitivities)
+        } else {
+            composeRule.onNodeWithText("manual counting").performScrollTo().assertIsDisplayed()
+            assertTrue(sensitivities.isEmpty())
+        }
         settle()
         assertEquals(listOf(ThemeMode.DARK), themes)
-        assertEquals(listOf(Sensitivity.STRICT), sensitivities)
 
         // Week start option lives in Settings and reports the selected day.
         composeRule.onNodeWithText("monday").performScrollTo().performClick()
         settle()
         assertEquals(listOf(WeekStart.MONDAY), weekStarts)
 
-        // Labeled switches: reminders turns off, sharing turns on, each via a physical tap.
+        // Labeled switches: reminders turns off, sharing turns on, haptics toggles off.
         composeRule.onNodeWithContentDescription("daily nudge").performScrollTo().performClick()
         composeRule.onNodeWithContentDescription("share my reps").performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("haptic feedback").performScrollTo().performClick()
         settle()
         assertEquals(false, remindersEnabled)
         assertEquals(true, globalOptIn)
+        assertEquals(false, hapticsEnabled)
 
-        // Counting guide opens and closes.
-        composeRule.onNodeWithText("counting guide").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("got it").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("got it").assertDoesNotExist()
+        // Counting guide (full edition) opens and closes; the lite edition has no camera guide.
+        if (BuildConfig.CAMERA_COUNTING) {
+            composeRule.onNodeWithText("counting guide").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("got it").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("got it").assertDoesNotExist()
+        } else {
+            composeRule.onNodeWithText("counting guide").assertDoesNotExist()
+        }
 
         // Privacy dialog.
         composeRule.onNodeWithText("privacy").performScrollTo().performClick()
@@ -635,6 +755,11 @@ class FlowTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("privacy, plainly.").assertDoesNotExist()
 
+        // Your data now lives inside the collapsible Advanced card at the bottom of Settings.
+        composeRule.onNodeWithText("advanced").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("advanced").assertIsDisplayed()
+
         // Clear history: cancel first, then confirm.
         composeRule.onNodeWithText("clear local history").performScrollTo().performClick()
         composeRule.waitForIdle()
@@ -643,7 +768,15 @@ class FlowTest {
         assertEquals(0, clearCount)
         composeRule.onNodeWithText("clear local history").performScrollTo().performClick()
         composeRule.waitForIdle()
+        // Quick tap on the destructive hold button must not clear anything.
         composeRule.onNodeWithText("clear").performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, clearCount)
+        composeRule.onNodeWithText("clear").performTouchInput {
+            down(center)
+            advanceEventTime(2_000L)
+            up()
+        }
         composeRule.waitForIdle()
         assertEquals(1, clearCount)
     }
@@ -703,11 +836,11 @@ class FlowTest {
                 onSetGlobalOptIn = {},
                 onSetServerUrl = {},
                 onClearHistory = {},
-                backupMessage = "backup saved with 2 workouts. calendar starts 2026-12-18.",
+                backupMessage = "backup saved with 2 workouts. history starts 2026-12-18.",
                 onDismissBackupMessage = { dismissed += 1 },
             )
         }
-        composeRule.onNodeWithText("backup saved with 2 workouts. calendar starts 2026-12-18.").assertIsDisplayed()
+        composeRule.onNodeWithText("backup saved with 2 workouts. history starts 2026-12-18.").assertIsDisplayed()
         composeRule.onNodeWithText("ok").performClick()
         composeRule.waitForIdle()
         assertEquals(1, dismissed)
@@ -731,6 +864,8 @@ class FlowTest {
                 onClearHistory = { cleared += 1 },
             )
         }
+        composeRule.onNodeWithText("advanced").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("no saved workouts on this phone.").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("clear local history").performScrollTo().performClick()
         composeRule.waitForIdle()
