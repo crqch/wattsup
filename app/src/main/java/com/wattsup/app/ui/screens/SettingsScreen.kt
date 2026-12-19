@@ -10,6 +10,13 @@ import android.provider.Settings as SystemSettings
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -599,6 +606,11 @@ fun SettingsScreen(
                 val startDateIsOlder = settings.trackingSince.isNotBlank() && settings.trackingSince != todayIso
                 val hasLocalData = hasWorkouts || settings.sharedReps > 0 || startDateIsOlder
                 DarkSettingsCard {
+                    val chevronRotation by animateFloatAsState(
+                        targetValue = if (advancedExpanded) 180f else 0f,
+                        animationSpec = tween(durationMillis = 240),
+                        label = "advancedChevron",
+                    )
                     SettingRow(
                         title = "advanced",
                         subtitle = "your data, exports and local reset",
@@ -612,48 +624,60 @@ fun SettingsScreen(
                                 tint = WorkoutMuted,
                                 modifier = Modifier
                                     .size(20.dp)
-                                    .rotate(if (advancedExpanded) 180f else 0f),
+                                    .rotate(chevronRotation),
                             )
                         },
                     )
-                    if (advancedExpanded) {
-                        DarkSettingsDivider()
-                        SettingRow(
-                            title = "export data",
-                            subtitle = "save a JSON backup of your workouts and start date.",
-                            titleColor = WorkoutText,
-                            subtitleColor = WorkoutMuted,
-                            onClick = { exportLauncher.launch("wattsup-backup-$todayIso.json") },
-                            trailing = { Chevron(tint = WorkoutMuted) },
-                        )
-                        DarkSettingsDivider()
-                        SettingRow(
-                            title = "import data",
-                            subtitle = "restore a backup and replace local history.",
-                            titleColor = WorkoutText,
-                            subtitleColor = WorkoutMuted,
-                            onClick = { importLauncher.launch(arrayOf("*/*")) },
-                            trailing = { Chevron(tint = WorkoutMuted) },
-                        )
-                        DarkSettingsDivider()
-                        SettingRow(
-                            title = "clear local history",
-                            subtitle = when {
-                                hasWorkouts -> "delete ${dashboard.workouts.size} saved ${if (dashboard.workouts.size == 1) "workout" else "workouts"}, reset stats and start fresh today."
-                                hasLocalData -> "reset your local shared count and start fresh today."
-                                else -> "no saved workouts on this phone."
-                            },
-                            titleColor = if (hasLocalData) WorkoutDanger else WorkoutFaint,
-                            subtitleColor = WorkoutMuted,
-                            onClick = if (hasLocalData) {
-                                { dialog = SettingsDialog.ClearHistory }
-                            } else {
-                                null
-                            },
-                            trailing = {
-                                Chevron(tint = if (hasLocalData) WorkoutDanger else WorkoutFaint)
-                            },
-                        )
+                    AnimatedVisibility(
+                        visible = advancedExpanded,
+                        enter = expandVertically(
+                            animationSpec = tween(durationMillis = 260),
+                            expandFrom = Alignment.Top,
+                        ) + fadeIn(tween(durationMillis = 190)),
+                        exit = shrinkVertically(
+                            animationSpec = tween(durationMillis = 220),
+                            shrinkTowards = Alignment.Top,
+                        ) + fadeOut(tween(durationMillis = 150)),
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            DarkSettingsDivider()
+                            SettingRow(
+                                title = "export data",
+                                subtitle = "save a JSON backup of your workouts and start date.",
+                                titleColor = WorkoutText,
+                                subtitleColor = WorkoutMuted,
+                                onClick = { exportLauncher.launch("wattsup-backup-$todayIso.json") },
+                                trailing = { Chevron(tint = WorkoutMuted) },
+                            )
+                            DarkSettingsDivider()
+                            SettingRow(
+                                title = "import data",
+                                subtitle = "restore a backup and replace local history.",
+                                titleColor = WorkoutText,
+                                subtitleColor = WorkoutMuted,
+                                onClick = { importLauncher.launch(arrayOf("*/*")) },
+                                trailing = { Chevron(tint = WorkoutMuted) },
+                            )
+                            DarkSettingsDivider()
+                            SettingRow(
+                                title = "clear local history",
+                                subtitle = when {
+                                    hasWorkouts -> "delete ${dashboard.workouts.size} saved ${if (dashboard.workouts.size == 1) "workout" else "workouts"}, reset stats and start fresh today."
+                                    hasLocalData -> "reset your local shared count and start fresh today."
+                                    else -> "no saved workouts on this phone."
+                                },
+                                titleColor = if (hasLocalData) WorkoutDanger else WorkoutFaint,
+                                subtitleColor = WorkoutMuted,
+                                onClick = if (hasLocalData) {
+                                    { dialog = SettingsDialog.ClearHistory }
+                                } else {
+                                    null
+                                },
+                                trailing = {
+                                    Chevron(tint = if (hasLocalData) WorkoutDanger else WorkoutFaint)
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -674,13 +698,21 @@ fun SettingsScreen(
             },
         )
 
-        SettingsDialog.ClearHistory -> WattsDialog(
+        SettingsDialog.ClearHistory -> WattsBottomSheet(
             onDismissRequest = { dialog = null },
-            title = "clear local history?",
+            containerColor = WorkoutDock,
+            contentColor = WorkoutText,
+            handleColor = WorkoutMuted.copy(alpha = 0.55f),
         ) {
             Text(
+                text = "clear local history?",
+                color = WorkoutText,
+                style = WattsType.dialogTitle,
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
                 text = "this deletes every workout on this phone, resets your stats, returns your local shared-reps count to zero and starts your history fresh today. reps already counted globally stay counted.",
-                color = colors.inkMuted,
+                color = WorkoutMuted,
                 style = WattsType.body.copy(fontSize = 15.sp, lineHeight = 21.sp),
             )
             Spacer(Modifier.height(20.dp))
@@ -692,18 +724,23 @@ fun SettingsScreen(
                     text = "keep it",
                     onClick = { dialog = null },
                     modifier = Modifier.weight(1f),
-                    style = PillStyle.Surface,
-                    height = 52.dp,
+                    style = PillStyle.Glass,
+                    height = 54.dp,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        horizontal = 12.dp,
+                        vertical = 10.dp,
+                    ),
                 )
-                PillButton(
+                HoldPillButton(
                     text = "clear",
-                    onClick = {
+                    onComplete = {
                         dialog = null
                         onClearHistory()
                     },
+                    holdMillis = HOLD_TO_FINISH_MS,
+                    height = 54.dp,
                     modifier = Modifier.weight(1f),
-                    style = PillStyle.Danger,
-                    height = 52.dp,
+                    hapticsEnabled = settings.hapticsEnabled,
                 )
             }
         }
@@ -1103,6 +1140,7 @@ private fun LicencesDialog(onDismiss: () -> Unit) {
                 .heightIn(max = 520.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
+            LicenceLine("watts up", "GPL-3.0")
             LicenceLine("Plus Jakarta Sans", "SIL Open Font License 1.1")
             LicenceLine("JetBrains Mono", "SIL Open Font License 1.1")
             LicenceLine(
@@ -1119,7 +1157,7 @@ private fun LicencesDialog(onDismiss: () -> Unit) {
             if (BuildConfig.CAMERA_COUNTING) {
                 LicenceLine("ML Kit Face Detection", "Google APIs Terms · ML Kit Terms")
             }
-            LicenceLine("Bun, TypeScript (server)", "MIT · Apache License 2.0")
+            LicenceLine("Bun · TypeScript", "MIT · Apache License 2.0")
             Spacer(Modifier.height(8.dp))
             Text(
                 text = "font licence texts are bundled with the project in docs/licenses.",

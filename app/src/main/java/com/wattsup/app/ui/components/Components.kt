@@ -728,9 +728,11 @@ fun WattsBottomSheet(
     containerColor: Color = WattsTheme.colors.surface,
     contentColor: Color = WattsTheme.colors.ink,
     handleColor: Color = WattsTheme.colors.inkFaint.copy(alpha = 0.55f),
+    partiallyExpanded: Boolean = false,
+    fillAvailableHeight: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = !partiallyExpanded)
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         modifier = modifier,
@@ -752,6 +754,7 @@ fun WattsBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(if (fillAvailableHeight) Modifier.fillMaxHeight() else Modifier)
                 .navigationBarsPadding()
                 .padding(horizontal = 22.dp)
                 .padding(bottom = 24.dp),

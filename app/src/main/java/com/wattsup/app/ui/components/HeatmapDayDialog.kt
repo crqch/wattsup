@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -83,6 +82,9 @@ fun HeatmapDayDetailDialog(
     WattsBottomSheet(
         onDismissRequest = onDismiss,
         modifier = modifier,
+        // Opens at the half-height anchor and can be pulled up to a full-screen drawer.
+        partiallyExpanded = true,
+        fillAvailableHeight = true,
     ) {
         Text(
             text = dateTitle,
@@ -93,7 +95,7 @@ fun HeatmapDayDetailDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 380.dp)
+                .weight(1f, fill = true)
                 .verticalScroll(rememberScrollState()),
         ) {
             Text(

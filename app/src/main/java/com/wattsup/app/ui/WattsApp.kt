@@ -8,7 +8,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -22,7 +26,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -52,6 +56,9 @@ import com.wattsup.app.ui.screens.WorkoutRoute
 import com.wattsup.app.ui.theme.WattsTheme
 import com.wattsup.app.util.shareWorkoutText
 import java.time.LocalDate
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /**
  * Root composable: applies the persisted theme (or system), animates between screens in the
@@ -130,8 +137,18 @@ fun WattsApp(viewModel: MainViewModel) {
         }
 
         val canPredictiveBack = topScreen != Screen.Workout && navStack.size > 1
-        var backProgress by remember { mutableFloatStateOf(0f) }
-        val backPreviewActive by remember { derivedStateOf { backProgress > 0.001f } }
+        val backProgress = remember { Animatable(0f) }
+        val backPreviewActive by remember { derivedStateOf { backProgress.value > 0.001f } }
+        var pendingPredictiveNavigation by remember { mutableStateOf(false) }
+
+        LaunchedEffect(navStack) {
+            if (pendingPredictiveNavigation) {
+                // The stack has already swapped while the outgoing screen is fully faded and
+                // offset, so resetting the gesture transform causes no visual jump.
+                backProgress.snapTo(0f)
+                pendingPredictiveNavigation = false
+            }
+        }
 
         val renderScreen: @Composable (List<Screen>) -> Unit = { stack ->
                     when (val screen = stack.last()) {
@@ -240,12 +257,25 @@ fun WattsApp(viewModel: MainViewModel) {
         PredictiveBackHandler(enabled = canPredictiveBack) { backEvent ->
             try {
                 backEvent.collect { event ->
-                    backProgress = event.progress.coerceIn(0f, 1f)
+                    backProgress.snapTo(event.progress.coerceIn(0f, 1f))
                 }
-                viewModel.onBack()
-            } finally {
-                backProgress = 0f
+            } catch (cancelled: CancellationException) {
+                withContext(NonCancellable) {
+                    backProgress.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                    )
+                }
+                throw cancelled
             }
+            // The gesture committed: continue from the current offset to fully dismissed rather
+            // than restarting a second back animation from zero.
+            backProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+            )
+            pendingPredictiveNavigation = true
+            viewModel.onBack()
         }
 
         Surface(
@@ -273,28 +303,34 @@ fun WattsApp(viewModel: MainViewModel) {
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                val progress = backProgress.coerceIn(0f, 1f)
-                                translationX = progress * 110.dp.toPx()
+                                val progress = backProgress.value.coerceIn(0f, 1f)
+                                translationX = progress * 120.dp.toPx()
                                 val scale = 1f - progress * 0.04f
                                 scaleX = scale
                                 scaleY = scale
-                                alpha = 1f - progress * 0.06f
+                                alpha = (1f - progress).coerceIn(0f, 1f)
                             },
                     ) {
                         AnimatedContent(
                             targetState = navStack,
                             modifier = Modifier.fillMaxSize(),
                             transitionSpec = {
-                                val forward = targetState.size >= initialState.size
-                                (
-                                    slideInHorizontally(tween(270)) { width ->
-                                        if (forward) width / 5 else -width / 4
-                                    } + fadeIn(tween(260))
-                                    ) togetherWith (
-                                    slideOutHorizontally(tween(220)) { width ->
-                                        if (forward) -width / 8 else width / 5
-                                    } + fadeOut(tween(160))
-                                    ) using SizeTransform(clip = false)
+                                if (pendingPredictiveNavigation) {
+                                    // The predictive gesture already completed the visual
+                                    // transition; swapping content must be instant.
+                                    EnterTransition.None togetherWith ExitTransition.None
+                                } else {
+                                    val forward = targetState.size >= initialState.size
+                                    (
+                                        slideInHorizontally(tween(270)) { width ->
+                                            if (forward) width / 5 else -width / 4
+                                        } + fadeIn(tween(260))
+                                        ) togetherWith (
+                                        slideOutHorizontally(tween(220)) { width ->
+                                            if (forward) -width / 8 else width / 5
+                                        } + fadeOut(tween(160))
+                                        ) using SizeTransform(clip = false)
+                                }
                             },
                             label = "appScreens",
                         ) { stack ->

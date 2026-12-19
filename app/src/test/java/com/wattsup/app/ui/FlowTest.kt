@@ -768,7 +768,15 @@ class FlowTest {
         assertEquals(0, clearCount)
         composeRule.onNodeWithText("clear local history").performScrollTo().performClick()
         composeRule.waitForIdle()
+        // Quick tap on the destructive hold button must not clear anything.
         composeRule.onNodeWithText("clear").performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, clearCount)
+        composeRule.onNodeWithText("clear").performTouchInput {
+            down(center)
+            advanceEventTime(2_000L)
+            up()
+        }
         composeRule.waitForIdle()
         assertEquals(1, clearCount)
     }
