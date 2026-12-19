@@ -33,22 +33,24 @@ and, only if you opt in, adds your reps to a live global counter.</p>
   camera permission, and counts every rep with the `+1` button. It is a tiny universal APK for
   low-end phones, camera-free devices, or anyone who prefers to keep it simple.
 - **A calmer start and safer finish.** Every workout opens with a 3 second get-ready countdown before
-  counting begins. Finishing a set requires holding the button for 3 seconds while it fills with volt
-  color; leaving an active session with system Back or the close button opens a confirmation modal
-  whose finish action is another 3 second hold.
-- **Focused workouts.** Giant mechanical rolling rep count with soft motion blur, set tracking, a 30
-  second rest sheet with `+30s` / `skip rest` / `finish workout`, pause, camera toggle, manual mode and
-  a light haptic tick per rep.
-- **A home for your progress.** Today / this week / this month / all-time totals, a seven-day streak
-  strip, History with a last-7-days bar card and per-day groups, a detail view with set breakdown,
-  personal-best tags and system sharing. Every count animates with the rolling odometer treatment.
-- **A calendar built around your streak.** History now has list and calendar modes. The month grid
-  shows active days as filled ink circles, marks today with a volt dot, rings the date tracking began
-  and never shows months or days before that start date. Month totals, active days and best streak
-  are summarized below the grid.
+  counting begins. A floating `stop` pill is always one tap away and opens a finish confirmation
+  modal. Finishing a set uses a short 1.5 second hold whose volt fill blooms organically like liquid
+  instead of a straight wipe; the modal's finish action uses the same hold.
+- **Focused workouts.** Giant whole-number rolling rep count with soft motion blur, set tracking, a
+  30 second rest sheet with `+30s` / `skip rest` / `finish workout`, pause, camera toggle, manual mode
+  and a light haptic tick per rep. The active-set controls float directly over the dark backdrop with
+  no heavy card around them.
+- **A home for your progress.** Today / this week / this month / all-time totals and a 15-week push-up
+  heatmap with streak and five intensity levels. The first tracking day carries a rotated hatching
+  chick emoji, ready for future achievement badges. The same heatmap is available as a resizable
+  home-screen widget. History has list and heatmap modes, a last-7-days bar card, per-day groups, a
+  detail view with set breakdown, personal-best tags and system sharing.
+- **A heatmap built around your streak.** History's heatmap shows active days as volt squares that
+  climb through four intensities, marks today with an ink ring and keeps everything before the
+  tracking start date empty. Reps, active days and best day are summarized below the grid.
 - **Your week, your way.** A Settings option switches the first day of the week between Sunday and
-  Monday, updating the Home strip, weekday labels and the calendar together.
-- **Backups that keep the calendar honest.** Export a readable JSON backup of every workout plus the
+  Monday, updating the Home and History heatmaps and weekday labels together.
+- **Backups that keep your progress honest.** Export a readable JSON backup of every workout plus the
   tracking start date; import replaces local history and restores that start date. Clearing local
   history restarts tracking today and resets the local shared-reps counter. Imported workouts are
   never queued for the global count.
@@ -63,10 +65,11 @@ and, only if you opt in, adds your reps to a live global counter.</p>
 - **Opt-in by design.** Onboarding makes you choose: "join the global count" or "keep it local", with
   nothing preselected. You can change your mind at any time; turning sharing off clears every queued
   unsent rep immediately. No account, no ads, no analytics, no paywall.
-- **Crafted interface.** A complete original design system: Inter Tight + JetBrains Mono, warm paper
-  and ink, electric volt accent, rounded cards, original Canvas artwork and illustrated guide,
-  light/dark/system themes
-  with a crossfaded theme switch, sliding segmented controls and an optional daily reminder.
+- **Minimal crafted interface.** A complete original design system: Inter Tight + JetBrains Mono,
+  warm paper and ink, electric volt accent, rounded cards, soft radial glows only (the decorative
+  line-ring motif is gone), original pose artwork and illustrated guide, light/dark/system themes
+  with a crossfaded theme switch, sliding segmented controls and an optional daily reminder. The
+  Home start action is a neon volt pill with no play icon.
 - **Open-source server included.** A zero-runtime-dependency Bun + TypeScript + SQLite service with a
   live web dashboard, SSE fan-out, idempotent contributions, validation, rate limits, tests and a
   Dockerfile.
@@ -77,10 +80,13 @@ and, only if you opt in, adds your reps to a live global counter.</p>
 | --- | --- |
 | Full and lite editions | Two flavors share the same application ID and signing key. `full` ships the unified CameraX + ML Kit build; `lite` drops camera code, camera permission and detector libraries for a tiny manual `+1` APK with its own onboarding copy and artwork. |
 | Google Drive backup | Optional on-device Google authorization with the narrow `drive.file` scope and a visible `wattsup-backup.json` in the user's Drive. Restore validates with `BackupCodec`, asks for confirmation and never queues imported workouts. |
-| Signal ring artwork | Brand rings are now distorted organic bands with radial gradient bloom, sweep gradient highlights, partial bright arcs, dotted echoes and soft halos in Home, the global counter card, onboarding, History, Summary, Settings and the wrong-build screen. |
+| Heatmap and widget | A 15-week push-up heatmap card on Home and History, plus a resizable home-screen AppWidget with wide, stacked and compact layouts. Five intensity levels, today ring, streak and a rotated hatching-chick badge on tracking day one; the badge list is ready for future milestone emojis. |
+| Minimal set screen | Floating `stop` pill, lighter controls without the heavy dock card, shorter 1.5 second hold, organic radial fluid bloom with subtle press scale, and a neon `start workout` button without a play icon. |
+| Whole-number rolling counts | `RollingNumber` counts through intermediate whole numbers with vertical motion blur instead of independent per-digit reels. Every component that shows a count settles on the exact target value. |
+| Lines removed | The concentric line motif is completely gone from every screen; backgrounds now use only soft radial glows. |
 | Install diagnostics | Startup ABI inspection catches mismatched full/lite sideloads with a friendly explanation and release link. |
 | Counting guide illustration | Replaced the abstract schematic with a clear pose illustration: raised-plank outline, lowered push-up silhouette, downward motion arrow, flat phone and lime camera field with face-tracking brackets. Transparent light and dark PNGs swap with the active theme so the artwork sits cleanly on both surfaces. |
-| Test coverage | 106 full-edition tests and 109 lite-edition tests, including Drive REST, consent resolution, confirmed restore and manual-edition checks. |
+| Test coverage | 120 full-edition tests and 123 lite-edition tests, including Drive REST, consent resolution, confirmed restore, heatmap calculations, rolling numbers, widget geometry and manual-edition checks. |
 
 ## 0.2.0 highlights
 
@@ -130,7 +136,7 @@ usually blocks mismatched installs before the app can launch, so this screen is 
 </p>
 <p align="center">
   <img src="docs/screenshots/11-history.png" width="200" alt="History list">
-  <img src="docs/screenshots/18-history-calendar.png" width="200" alt="History calendar limited to the tracking start date">
+  <img src="docs/screenshots/18-history-heatmap.png" width="200" alt="History heatmap with the rotated hatching chick on tracking day one">
   <img src="docs/screenshots/14-settings-light.png" width="200" alt="Settings light">
 </p>
 <p align="center">
@@ -140,13 +146,18 @@ usually blocks mismatched installs before the app can launch, so this screen is 
 </p>
 
 <p align="center">
+  <img src="docs/screenshots/20-widget-heatmap.png" width="380" alt="Home-screen push-up heatmap widget renderer capture">
+</p>
+
+<p align="center">
   <img src="docs/screenshots/16-server-dashboard.png" width="720" alt="Live web dashboard served by the watts up counter server">
 </p>
 
 All app screenshots are real Jetpack Compose renders produced by the screenshot test suite, with no
-design mockups, stock images or third-party artwork. The dashboard capture is the real page served
-by `server/` with the stream connected. Offline, empty-state, detail and component shots live in
-[`docs/screenshots/`](docs/screenshots/).
+design mockups, stock images or third-party artwork. `20-widget-heatmap.png` is a direct capture of
+the Android widget renderer bitmap at 4×3 proportions. The dashboard capture is the real page
+served by `server/` with the stream connected. Offline, empty-state, detail and component shots live
+in [`docs/screenshots/`](docs/screenshots/).
 
 ## Repository layout
 
@@ -161,7 +172,7 @@ by `server/` with the stream connected. Offline, empty-state, detail and compone
 │   ├── GOOGLE_DRIVE.md     optional Drive backup and Google Cloud OAuth setup
 │   ├── API.md              server API reference, env vars, Docker, smoke tests
 │   ├── licenses/           SIL OFL texts for Inter Tight and JetBrains Mono
-│   └── screenshots/        18 generated Compose renders + server dashboard capture
+│   └── screenshots/        18 Compose renders + widget renderer capture + server dashboard capture
 ├── app/                    Android app (Kotlin 2.0, Jetpack Compose, Room; full + lite flavors)
 ├── server/                 Bun + TypeScript realtime counter + web dashboard + tests
 └── output/                 built debug/release APKs (gitignored)
@@ -254,11 +265,11 @@ for the full algorithm and edge cases.
 
 Starting a workout opens a 3 second get-ready countdown (`get ready`, 3-2-1, `get into plank
 position.`) while the tracker stays idle. The countdown can be skipped with `start now`; otherwise
-the active timer and tracker begin automatically when it reaches zero. Finishing a set is a 3 second
-hold; a volt fill grows across the button while holding and drains when released early. System Back
-and the close button open a finish-session modal instead of ending the workout. Its `finish` action
-is also a 3 second hold. Finishing from the rest sheet opens the same modal. Nothing is saved when
-the total is zero.
+the active timer and tracker begin automatically when it reaches zero. Finishing a set is a short
+1.5 second hold; an organic volt bloom expands from the centre while holding and drains when
+released early. System Back and the top-left `stop` pill open a finish-session modal instead of
+ending the workout. Its `finish` action is the same 1.5 second hold. Finishing from the rest sheet
+opens the same modal. Nothing is saved when the total is zero.
 
 ### Global counter and opt-in delivery
 
@@ -277,14 +288,13 @@ the total is zero.
   implausible timestamps, rate-limits per install hash, broadcasts snapshots to all SSE clients, and
   serves a self-contained live web dashboard at `/`.
 
-### Backups, calendar and tracking start
+### Backups and tracking start
 
-- A local `trackingSince` date anchors the calendar. Fresh installs start tracking today; an
+- A local `trackingSince` date anchors progress views. Fresh installs start tracking today; an
   upgrade from 0.1.0 with existing history anchors the date at the earliest saved workout. Clear
-  local history restarts it today and importing a backup restores the file's date. The History
-  calendar only navigates between its month and the current month, shows earlier days as faint
-  non-counting hints, rings the start date and marks today with a volt dot. Month totals, active
-  days and best streak ignore anything outside that window.
+  local history restarts it today and importing a backup restores the file's date. The 15-week Home
+  and History heatmaps stay inside that window, leave earlier days empty and place a rotated
+  hatching-chick emoji on the first day. Week start follows Settings.
 - Export writes pretty-printed JSON containing `format: "wattsup-backup"`, `schemaVersion: 1`,
   `exportedAt`, `trackingSince` and the full `workouts` array (ids, timestamps, local dates, reps, set
   breakdown, active duration and rest). Fonts, theme, reminders, opt-in, install ID and shared-reps
@@ -303,6 +313,25 @@ the total is zero.
   stored by watts up, and imported workouts are never queued for the global counter. See
   [`docs/GOOGLE_DRIVE.md`](docs/GOOGLE_DRIVE.md) for Google Cloud setup and the package fingerprints.
 
+### Heatmap, widget and rolling numbers
+
+- `HeatmapCalculator` builds a 15-week grid ending on the current week, using the selected Sunday or
+  Monday week start and the tracking start date. Daily reps map to fixed levels 0 to 4. The model
+  exposes `HeatmapBadge(date, emoji, rotationDegrees)` entries so future achievements can pin more
+  emojis to particular days; today the tracking start date emits the rotated hatching-chick badge.
+- Home and History render the grid with `PushupHeatmapGrid`, including a thin ink ring on today and
+  the rotated milestone emoji overlapping its cell corner. `HistoryScreen` uses this heatmap view in
+  place of the old month calendar.
+- `PushupHeatmapWidgetProvider` serves a resize-aware home-screen AppWidget from a Room query on a
+  background dispatcher. Its canvas renderer draws today's reps, streak, active days and the same
+  heatmap on a rounded ink card, with wide, stacked and compact layouts. Widgets refresh after
+  workouts are saved, deleted, imported, restored or cleared.
+- `RollingNumber` animates whole numbers through intermediate integers (0 to 24 visibly counts
+  through 1, 2, 3 and so on) using a single eased value, vertical sliding between adjacent integers
+  and velocity-driven motion blur. Android 12+ uses an anisotropic `BlurEffect`; older releases fall
+  back to a directional ghost trail. Layout width stays stable across digit changes, mid-flight
+  retargets continue smoothly, and accessibility exposes only the final formatted value.
+
 Read [`docs/PRIVACY.md`](docs/PRIVACY.md) for the complete data inventory and [`docs/API.md`](docs/API.md)
 for endpoints and status codes.
 
@@ -310,9 +339,9 @@ for endpoints and status codes.
 
 | Suite | Command | What it covers |
 | --- | --- | --- |
-| JVM unit tests (64) | `./gradlew :app:testFullDebugUnitTest` | `RepCounterTest`, `DashboardCalculatorTest` (including calendar window, start-date clamping, month stats and week-start overrides), `FormattersTest`, `BackupCodecTest` (round trip, normalisation and strict rejection matrix), `GlobalApiTest` (minimal payload and response classification against MockWebServer), `GoogleDriveApiTest` (Drive REST client, backup/restore payloads and token-free error paths) and `ApkArchitectureTest` (unified APK compatibility, single-ABI mismatch, no-native-libraries and fail-open cases). |
-| Compose screenshot renders (18) | `./gradlew :app:recordRoborazziFullDebug --tests "com.wattsup.app.ui.ScreenshotTest"` | Real Compose renders through Robolectric 4.18.1 native graphics + Roborazzi at 412 dp widths (xhdpi), SDK 35, fixed sample data: onboarding, Home light/dark/offline, get-ready countdown, counting, rest, manual, Summary, History list/empty/calendar, detail, Settings light/dark with the tall layout, and the counting guide illustration in dark theme. |
-| Robolectric UI flows (17) + back test (1) | `./gradlew :app:testFullDebugUnitTest` | `FlowTest`: onboarding gating, Home callbacks, workout disabled/paused/counting/rest wiring, quick tap vs 3 second hold for finishing a set, finish modal keep-going and hold-to-finish, prepare countdown and skip, Summary, History list and empty state, detail delete, Settings segments, week start, labeled switches, backup result dialog and dialogs, URL validation, and the wrong-architecture fallback screen. `WorkoutBackTest`: system Back on an active workout opens the modal and only the full hold finishes. |
+| JVM unit tests (77) | `./gradlew :app:testFullDebugUnitTest` | `RepCounterTest`, `DashboardCalculatorTest`, `FormattersTest`, `BackupCodecTest`, `GlobalApiTest`, `GoogleDriveApiTest`, `ApkArchitectureTest`, `HeatmapCalculatorTest` (levels, week order, tracking window, streaks and milestones), `RollingNumberTest` (semantics and mid-flight retargeting) and `WidgetGeometryTest` (layout modes and grid fitting). |
+| Compose screenshot renders (18) | `./gradlew :app:recordRoborazziFullDebug --tests "com.wattsup.app.ui.ScreenshotTest"` | Real Compose renders through Robolectric 4.18.1 native graphics + Roborazzi at 412 dp widths (xhdpi), SDK 35, fixed sample data: onboarding, Home light/dark/offline with heatmap, get-ready countdown, counting, rest, manual, Summary, History list/empty/heatmap with chick badge, detail, Settings light/dark with the tall layout, and the counting guide illustration in dark theme. |
+| Robolectric UI flows (18) + back test (1) | `./gradlew :app:testFullDebugUnitTest` | `FlowTest`: onboarding gating, Home callbacks and heatmap, workout disabled/paused/counting/rest wiring, quick tap vs short hold for finishing a set, finish modal keep-going and hold-to-finish, prepare countdown and skip, Summary, History list/empty/heatmap with first-day emoji, detail delete, Settings segments, week start, labeled switches, backup result dialog and dialogs, URL validation, and the wrong-architecture fallback screen. `WorkoutBackTest`: system Back on an active workout opens the modal and only the full hold finishes. |
 | End-to-end wiring (6) | `./gradlew :app:testFullDebugUnitTest` | `AppIntegrationTest` drives the real `WattsApp` + `MainViewModel` + `AppContainer`: onboarding opt-out, prepare countdown skip, manual reps, hold-to-finish set, rest sheet, finish modal hold, Summary, Home, History, Settings opt-in toggle, backup export to a real file, import replacing history with an older start date, clear-history reset and re-import. `GlobalSyncIntegrationTest` drives opt-in delivery against MockWebServer: 503 retry with identical payload, duplicate-safe acknowledgement, shared-reps counter, snapshot cache and opt-out queue clearing. `GoogleDriveIntegrationTest` and `GoogleDriveAuthFlowTest` cover Drive backup/restore and Google sign-in consent resolution, cancellation and failure paths. |
 | Lite edition (3) | `./gradlew :app:testLiteDebugUnitTest` | `LiteEditionTest` verifies manual-only onboarding copy and artwork labels, settings without sensitivity or camera guide (and the `0.3.0-lite (3)` version row), manual mode workout copy, no camera controls and `onCameraActiveChanged(false)`. |
 | Server tests (16) | `cd server && bun test` | Happy path, idempotency, UUID normalisation, timestamp clamping, UTC day rollover, validation matrix (400/413/415/429), rate limits, SSE initial/broadcast/heartbeat, CORS, health, static dashboard/fonts and SQLite persistence across reopen. |
@@ -320,8 +349,8 @@ for endpoints and status codes.
 | Android lint | `./gradlew :app:lintFullDebug :app:lintLiteDebug` | Passes with no errors. |
 | Live smoke check | manual / headless Chromium | Hosted Bun server verified over HTTPS: health, global snapshot, dashboard HTML, SSE initial snapshot and invalid POST returning 400 without counting fake reps. |
 
-The full edition's Android JVM suite totals **106 tests** (64 unit + 18 screenshot + 17 flow + 1 back
-+ 6 integration). The lite edition runs the same shared suite plus its 3 edition-specific tests (109
+The full edition's Android JVM suite totals **120 tests** (77 unit + 18 screenshot + 18 flow + 1 back
++ 6 integration). The lite edition runs the same shared suite plus its 3 edition-specific tests (123
 total). Screenshot recording writes PNGs to `app/build/outputs/roborazzi/`; the curated set is copied
 to `docs/screenshots/`. Robolectric native graphics makes these renders possible on Linux aarch64
 without an emulator. Reproducing screenshots on a different CPU architecture can shift a few
@@ -330,10 +359,11 @@ anti-aliasing channel values, so record and verify on the same architecture.
 ### Manual verification notes
 
 This workspace had no KVM/emulator, so camera framing, ML Kit frame rates on physical hardware, the
-system file picker and the notification shade were not exercised on a live device. The analyzer math,
-state machine, permission fallbacks, backup I/O (through real ContentResolver file URIs in
-Robolectric), reminders scheduling code, APK packaging and all non-camera flows are covered by the
-automated suites above. See "Manual verification checklist" in
+system file picker, the notification shade and a live home-screen launcher widget were not
+exercised on a live device. The analyzer math, state machine, permission fallbacks, backup I/O
+(through real ContentResolver file URIs in Robolectric), heatmap calculations, widget geometry and
+renderer, rolling-number animation, reminders scheduling code, APK packaging and all non-camera
+flows are covered by the automated suites above. See "Manual verification checklist" in
 [`PLAN.md` §7.2](PLAN.md#72-manual-verification-checklist-device) for a device pass before publishing.
 
 ## Design and documentation

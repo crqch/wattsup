@@ -18,10 +18,11 @@ suitable for low-end or camera-free devices. Everything else in this policy appl
 - **Face measurements.** Only a derived `faceScale` number (relative bounding-box size) is passed
   to the rep counter in memory. It disappears when the set ends.
 - **Workouts, streaks and stats.** Saved workouts, set breakdowns, today/week/month/all-time totals,
-  streak days, the 7-day chart and the History calendar live in a private Room database on your
-  phone. The calendar uses a local tracking start date (today on a fresh install, or your earliest
-  saved workout when upgrading from a build without a calendar), so days and months before tracking
-  began are never shown as active.
+  streak days, the 7-day chart and the push-up heatmaps live in a private Room database on your
+  phone. The heatmaps use a local tracking start date (today on a fresh install, or your earliest
+  saved workout when upgrading from an older build), so days before tracking began stay empty. The
+  optional home-screen heatmap widget reads the same local database to draw your recent activity
+  grid and does not make network requests.
 - **Settings and reminders.** Theme, sensitivity, week start (Sunday or Monday), reminder time, the
   tracking start date, your local shared-reps count, the cached global snapshot and your opt-in
   choice live in Android DataStore. Reminders are scheduled locally with AlarmManager and shown by
@@ -116,12 +117,12 @@ addresses and request metadata; that is outside the app's database and under the
   itself does not send the file anywhere.
 - **Settings → Data → Import data:** after you pick a backup file and confirm, the app validates it,
   replaces local workouts with the backup, clears unsent queue rows and restores the backup's
-  tracking start date so the calendar stays consistent with the backup. Imported workouts are never
+  tracking start date so the heatmap stays consistent with the backup. Imported workouts are never
   sent to the global counter, and your theme, reminders, server URL, install ID, opt-in choice and
   current local shared-reps counter stay as they are on this device.
 - **Settings → Data → Clear local history:** deletes every saved workout on the phone, resets your
   stats, clears unsent queue rows, returns the local shared-reps counter to zero and restarts the
-  tracking calendar today. A backup exported after this reset carries today as its start date.
+  tracking window today. A backup exported after this reset carries today as its start date.
   Contributions already accepted by the server stay in the global total.
 - **History → workout detail → Delete:** removes that workout and any unsent queue row for it.
 - **Settings → Global count → Connection:** point the app at your own watts up server (for example a
