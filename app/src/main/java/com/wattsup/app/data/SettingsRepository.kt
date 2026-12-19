@@ -12,6 +12,7 @@ import com.wattsup.app.domain.GlobalSnapshot
 import com.wattsup.app.domain.Sensitivity
 import com.wattsup.app.domain.Settings
 import com.wattsup.app.domain.ThemeMode
+import com.wattsup.app.domain.WeekStart
 import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +34,8 @@ class SettingsRepository(
         val ONBOARDED = booleanPreferencesKey("onboarded")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val SENSITIVITY = stringPreferencesKey("sensitivity")
+        val WEEK_START = stringPreferencesKey("week_start")
+        val TRACKING_SINCE = stringPreferencesKey("tracking_since")
         val REMINDERS_ENABLED = booleanPreferencesKey("reminders_enabled")
         val REMINDER_MINUTES = intPreferencesKey("reminder_minutes")
         val GLOBAL_OPT_IN = booleanPreferencesKey("global_opt_in")
@@ -61,12 +64,14 @@ class SettingsRepository(
             onboarded = this[Keys.ONBOARDED] ?: false,
             themeMode = ThemeMode.from(this[Keys.THEME_MODE]),
             sensitivity = Sensitivity.from(this[Keys.SENSITIVITY]),
+            weekStart = WeekStart.from(this[Keys.WEEK_START]),
             remindersEnabled = this[Keys.REMINDERS_ENABLED] ?: false,
             reminderMinutes = (this[Keys.REMINDER_MINUTES] ?: DEFAULT_REMINDER_MINUTES).coerceIn(0, 1439),
             globalOptIn = this[Keys.GLOBAL_OPT_IN] ?: false,
             deviceId = this[Keys.DEVICE_ID] ?: "",
             serverUrl = if (storedUrl.isNullOrBlank()) defaultServerUrl else storedUrl,
             sharedReps = (this[Keys.SHARED_REPS] ?: 0).coerceAtLeast(0),
+            trackingSince = this[Keys.TRACKING_SINCE] ?: "",
             cachedGlobalTotal = this[Keys.CACHED_GLOBAL_TOTAL],
             cachedGlobalToday = this[Keys.CACHED_GLOBAL_TODAY],
             cachedGlobalWorkoutsToday = this[Keys.CACHED_GLOBAL_WORKOUTS_TODAY],
@@ -74,7 +79,11 @@ class SettingsRepository(
         )
     }
 
-    /** Creates the random install ID and persists the default server URL on first run. */
+    /**
+     * Creates the random install ID, persists the default server URL and picks a locale-matching
+     * week start on first run. The tracking start date is initialized by the ViewModel once it can
+     * see existing workouts, so upgrading from 0.1.0 keeps earlier history visible in the calendar.
+     */
     suspend fun ensureDefaults() {
         dataStore.edit { prefs ->
             if (prefs[Keys.DEVICE_ID].isNullOrBlank()) {
@@ -82,6 +91,9 @@ class SettingsRepository(
             }
             if (prefs[Keys.SERVER_URL].isNullOrBlank() && defaultServerUrl.isNotBlank()) {
                 prefs[Keys.SERVER_URL] = defaultServerUrl
+            }
+            if (prefs[Keys.WEEK_START].isNullOrBlank()) {
+                prefs[Keys.WEEK_START] = WeekStart.forLocale().storageValue
             }
         }
     }
@@ -98,6 +110,18 @@ class SettingsRepository(
     suspend fun setThemeMode(mode: ThemeMode) = edit { it[Keys.THEME_MODE] = mode.storageValue }
 
     suspend fun setSensitivity(value: Sensitivity) = edit { it[Keys.SENSITIVITY] = value.storageValue }
+
+    suspend fun setWeekStart(value: WeekStart) = edit { it[Keys.WEEK_START] = value.storageValue }
+
+    suspend fun setTrackingSince(isoDate: String) = edit { it[Keys.TRACKING_SINCE] = isoDate }
+
+    /** Clear-history reset: calendar restarts today and the local shared-reps counter returns to 0. */
+    suspend fun resetTrackingState(todayIso: String) {
+        dataStore.edit { prefs ->
+            prefs[Keys.TRACKING_SINCE] = todayIso
+            prefs[Keys.SHARED_REPS] = 0
+        }
+    }
 
     suspend fun setRemindersEnabled(enabled: Boolean) = edit { it[Keys.REMINDERS_ENABLED] = enabled }
 

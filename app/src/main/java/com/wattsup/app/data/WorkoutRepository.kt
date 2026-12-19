@@ -47,6 +47,15 @@ class WorkoutRepository(
         pendingDao.clear()
     }
 
+    /**
+     * Replaces local history with imported workouts. Any unsent contribution rows from the old
+     * history are cleared; imported workouts are never queued for the global counter.
+     */
+    suspend fun replaceAll(workouts: List<Workout>) {
+        workoutDao.replaceAll(workouts.map { it.toEntity() })
+        pendingDao.clear()
+    }
+
     suspend fun findWorkout(workoutId: String): Workout? = workoutDao.findById(workoutId)?.toDomain()
 
     suspend fun pendingContributions(): List<PendingContributionEntity> = pendingDao.getAll()

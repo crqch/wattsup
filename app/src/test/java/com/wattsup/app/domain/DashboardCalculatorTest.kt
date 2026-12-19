@@ -2,10 +2,12 @@ package com.wattsup.app.domain
 
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.YearMonth
 import java.time.ZoneId
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -233,5 +235,200 @@ class DashboardCalculatorTest {
         assertEquals(120_000, result.monthReps)
         assertEquals(120_000, result.allTimeReps)
         assertEquals(1, result.streak)
+    }
+
+    @Test
+    fun explicitWeekStartSettingOverridesLocale() {
+        val usWithMondayStart = DashboardCalculator.compute(sampleWorkouts(), today, Locale.US, WeekStart.MONDAY)
+        assertEquals(85, usWithMondayStart.weekReps)
+        assertEquals(LocalDate.of(2026, 12, 14), usWithMondayStart.weekDays.first().date)
+        assertEquals(listOf("M", "T", "W", "T", "F", "S", "S"), usWithMondayStart.weekDays.map { it.letter })
+
+        val ukWithSundayStart = DashboardCalculator.compute(sampleWorkouts(), today, Locale.UK, WeekStart.SUNDAY)
+        assertEquals(90, ukWithSundayStart.weekReps)
+        assertEquals(LocalDate.of(2026, 12, 13), ukWithSundayStart.weekDays.first().date)
+        assertEquals(listOf("S", "M", "T", "W", "T", "F", "S"), ukWithSundayStart.weekDays.map { it.letter })
+    }
+
+    @Test
+    fun monthCalendarLimitsToTrackingStartAndComputesMonthStats() {
+        val since = LocalDate.of(2026, 12, 15)
+        val workouts = listOf(
+            workout("before", LocalDate.of(2026, 12, 13), 5),
+            workout("start", LocalDate.of(2026, 12, 15), 14),
+            workout("wed", LocalDate.of(2026, 12, 16), 24),
+            workout("today", LocalDate.of(2026, 12, 18), 28),
+            workout("future", LocalDate.of(2026, 12, 20), 9),
+        )
+        val cal = DashboardCalculator.computeMonthCalendar(
+            workouts = workouts,
+            today = today,
+            month = YearMonth.of(2026, 12),
+            trackingSince = since,
+            weekStart = WeekStart.SUNDAY,
+            locale = Locale.US,
+        )
+
+        assertEquals(YearMonth.of(2026, 12), cal.month)
+        assertEquals(listOf("S", "M", "T", "W", "T", "F", "S"), cal.weekdayLetters)
+        assertEquals(5, cal.weeks.size)
+        assertTrue(cal.weeks.all { it.days.size == 7 })
+
+        // December 2026 starts on Tuesday: two leading blanks under a Sunday-first grid.
+        assertNull(cal.weeks[0].days[0])
+        assertNull(cal.weeks[0].days[1])
+        assertEquals(1, cal.weeks[0].days[2]!!.dayOfMonth)
+        // 2 leading blanks + 31 days = 33 cells, so the final week has two trailing blanks.
+        assertNull(cal.weeks.last().days[5])
+        assertNull(cal.weeks.last().days[6])
+
+        val cells = cal.weeks.flatMap { it.days }.filterNotNull()
+        assertEquals(31, cells.size)
+
+        val dec1 = cells.first { it.dayOfMonth == 1 }
+        assertTrue(dec1.isBeforeTracking)
+        assertFalse(dec1.isActive)
+        assertFalse(dec1.isStartDate)
+
+        // Dec 13 has a saved workout, but it predates the tracking start date, so it stays blank
+        // and never contributes to totals or streaks.
+        val dec13 = cells.first { it.dayOfMonth == 13 }
+        assertTrue(dec13.isBeforeTracking)
+        assertFalse(dec13.isActive)
+        assertEquals(0, dec13.reps)
+
+        val dec15 = cells.first { it.dayOfMonth == 15 }
+        assertTrue(dec15.isStartDate)
+        assertTrue(dec15.isActive)
+        assertEquals(14, dec15.reps)
+        assertFalse(dec15.isToday)
+
+        val dec16 = cells.first { it.dayOfMonth == 16 }
+        assertTrue(dec16.isActive)
+        assertEquals(24, dec16.reps)
+
+        val dec17 = cells.first { it.dayOfMonth == 17 }
+        assertFalse(dec17.isStartDate)
+        assertFalse(dec17.isActive)
+        assertEquals(0, dec17.reps)
+
+        val dec18 = cells.first { it.dayOfMonth == 18 }
+        assertTrue(dec18.isToday)
+        assertTrue(dec18.isActive)
+        assertEquals(28, dec18.reps)
+
+        val dec20 = cells.first { it.dayOfMonth == 20 }
+        assertTrue(dec20.isFuture)
+        assertFalse(dec20.isActive)
+        assertEquals(0, dec20.reps)
+
+        // Totals only include visible active days within the tracking window.
+        assertEquals(66, cal.totalReps)
+        assertEquals(3, cal.activeDays)
+        // Dec 15-16 form a two-day run; Dec 17 is a gap, so Dec 18 is a single day.
+        assertEquals(2, cal.bestStreak)
+        assertEquals(since, cal.trackingSince)
+        assertEquals(today, cal.today)
+        assertFalse(cal.canGoOlder)
+        assertFalse(cal.canGoNewer)
+    }
+
+    @Test
+    fun monthCalendarClampsToTrackingWindowAndSupportsOlderMonths() {
+        val since = LocalDate.of(2026, 10, 12)
+        val workouts = listOf(
+            workout("oct", LocalDate.of(2026, 10, 12), 10),
+            workout("nov", LocalDate.of(2026, 11, 30), 20),
+            workout("dec", today, 5),
+        )
+
+        val nov = DashboardCalculator.computeMonthCalendar(workouts, today, YearMonth.of(2026, 11), since, WeekStart.SUNDAY, Locale.US)
+        assertEquals(YearMonth.of(2026, 11), nov.month)
+        assertTrue(nov.canGoOlder)
+        assertTrue(nov.canGoNewer)
+        assertEquals(20, nov.totalReps)
+        assertEquals(1, nov.activeDays)
+        assertEquals(1, nov.bestStreak)
+
+        // A requested month before tracking clamps to the tracking month.
+        val before = DashboardCalculator.computeMonthCalendar(workouts, today, YearMonth.of(2026, 9), since, WeekStart.SUNDAY, Locale.US)
+        assertEquals(YearMonth.of(2026, 10), before.month)
+        assertFalse(before.canGoOlder)
+        assertTrue(before.canGoNewer)
+        assertEquals(10, before.totalReps)
+        val octCells = before.weeks.flatMap { it.days }.filterNotNull()
+        assertTrue(octCells.first { it.dayOfMonth == 11 }.isBeforeTracking)
+        val oct12 = octCells.first { it.dayOfMonth == 12 }
+        assertTrue(oct12.isStartDate)
+        assertFalse(oct12.isBeforeTracking)
+        assertTrue(oct12.isActive)
+        assertTrue(octCells.first { it.dayOfMonth == 13 }.isBeforeTracking == false)
+        assertEquals(31, octCells.size)
+
+        // A requested future month clamps to the current month.
+        val future = DashboardCalculator.computeMonthCalendar(workouts, today, YearMonth.of(2027, 3), since, WeekStart.SUNDAY, Locale.US)
+        assertEquals(YearMonth.of(2026, 12), future.month)
+        assertTrue(future.canGoOlder)
+        assertFalse(future.canGoNewer)
+    }
+
+    @Test
+    fun monthCalendarRespectsMondayFirstWeekdayOrder() {
+        val since = LocalDate.of(2026, 12, 1)
+        val cal = DashboardCalculator.computeMonthCalendar(
+            workouts = emptyList(),
+            today = today,
+            month = YearMonth.of(2026, 12),
+            trackingSince = since,
+            weekStart = WeekStart.MONDAY,
+            locale = Locale.US,
+        )
+        assertEquals(listOf("M", "T", "W", "T", "F", "S", "S"), cal.weekdayLetters)
+        // December 1 2026 is a Tuesday: one leading blank under a Monday-first grid.
+        assertNull(cal.weeks[0].days[0])
+        assertEquals(1, cal.weeks[0].days[1]!!.dayOfMonth)
+        val dec1 = cal.weeks.flatMap { it.days }.filterNotNull().first { it.dayOfMonth == 1 }
+        assertTrue(dec1.isStartDate)
+        assertFalse(dec1.isActive)
+        assertFalse(dec1.isBeforeTracking)
+        assertEquals(0, cal.totalReps)
+        assertEquals(0, cal.activeDays)
+        assertEquals(0, cal.bestStreak)
+    }
+
+    @Test
+    fun monthCalendarBestStreakCountsConsecutiveDaysWithinTheDisplayedMonth() {
+        val since = LocalDate.of(2026, 11, 1)
+        val workouts = listOf(
+            workout("nov30", LocalDate.of(2026, 11, 30), 5),
+            workout("dec1", LocalDate.of(2026, 12, 1), 6),
+            workout("dec2", LocalDate.of(2026, 12, 2), 7),
+            workout("dec4", LocalDate.of(2026, 12, 4), 8),
+            workout("dec5", LocalDate.of(2026, 12, 5), 9),
+            workout("dec6", LocalDate.of(2026, 12, 6), 10),
+        )
+        val dec = DashboardCalculator.computeMonthCalendar(workouts, today, YearMonth.of(2026, 12), since, WeekStart.SUNDAY, Locale.US)
+        assertEquals(40, dec.totalReps)
+        assertEquals(5, dec.activeDays)
+        // Dec 1-2 is a two-day run, Dec 4-6 is a three-day run; Nov 30 does not extend December.
+        assertEquals(3, dec.bestStreak)
+
+        val nov = DashboardCalculator.computeMonthCalendar(workouts, today, YearMonth.of(2026, 11), since, WeekStart.SUNDAY, Locale.US)
+        assertEquals(5, nov.totalReps)
+        assertEquals(1, nov.activeDays)
+        assertEquals(1, nov.bestStreak)
+    }
+
+    @Test
+    fun monthCalendarClampsFutureTrackingStartToToday() {
+        val futureSince = today.plusDays(3)
+        val cal = DashboardCalculator.computeMonthCalendar(emptyList(), today, YearMonth.from(today), futureSince, WeekStart.SUNDAY, Locale.US)
+        assertEquals(today, cal.trackingSince)
+        assertEquals(YearMonth.from(today), cal.month)
+        assertFalse(cal.canGoOlder)
+        assertFalse(cal.canGoNewer)
+        val todayCell = cal.weeks.flatMap { it.days }.filterNotNull().first { it.date == today }
+        assertTrue(todayCell.isStartDate)
+        assertTrue(todayCell.isToday)
     }
 }

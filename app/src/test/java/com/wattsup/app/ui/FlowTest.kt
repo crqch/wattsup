@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
@@ -28,6 +29,7 @@ import com.wattsup.app.domain.Settings
 import com.wattsup.app.domain.ThemeMode
 import com.wattsup.app.domain.TrackingPhase
 import com.wattsup.app.domain.TrackingState
+import com.wattsup.app.domain.WeekStart
 import com.wattsup.app.domain.Workout
 import com.wattsup.app.domain.WorkoutSummary
 import com.wattsup.app.ui.screens.HistoryDetailScreen
@@ -81,6 +83,16 @@ class FlowTest {
         composeRule.waitForIdle()
     }
 
+    /** Presses a node, keeps it held past its hold threshold, then lifts the finger. */
+    private fun holdText(text: String, holdMs: Long = 3_400L) {
+        composeRule.onNodeWithText(text).performTouchInput {
+            down(center)
+            advanceEventTime(holdMs)
+            up()
+        }
+        composeRule.waitForIdle()
+    }
+
     private fun epoch(date: LocalDate, hour: Int): Long =
         LocalDateTime.of(date.year, date.monthValue, date.dayOfMonth, hour, 0)
             .atZone(ZoneId.systemDefault())
@@ -130,6 +142,7 @@ class FlowTest {
         deviceId = "11111111-1111-4111-8111-111111111111",
         serverUrl = "http://10.0.2.2:8787",
         sharedReps = 42,
+        trackingSince = LocalDate.now().toString(),
     )
 
     // ---------------------------------------------------------------------------------------------
@@ -198,7 +211,7 @@ class FlowTest {
         }
 
         composeRule.onNodeWithText("global push-ups").assertIsDisplayed()
-        composeRule.onNodeWithText("9,727,929").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("9,727,929").assertIsDisplayed()
         composeRule.onNodeWithText("today", substring = false).assertIsDisplayed()
         composeRule.onNodeWithText("TODAY +12,480").assertIsDisplayed()
 
@@ -255,18 +268,32 @@ class FlowTest {
 
         composeRule.onNodeWithText("camera off · counting manually").assertIsDisplayed()
         composeRule.onNodeWithText("allow camera").assertIsDisplayed()
-        // Zero reps in the current set: finish set is disabled, manual +1 and controls work.
+        // Zero reps in the current set: hold-to-finish is disabled, manual +1 and controls work.
         composeRule.onNodeWithText("finish set").assertIsNotEnabled().performClick()
         composeRule.onNodeWithContentDescription("add a rep").performClick()
         composeRule.onNodeWithContentDescription("pause workout").performClick()
         composeRule.onNodeWithContentDescription("turn camera on").performClick()
-        composeRule.onNodeWithContentDescription("end workout").performClick()
         settle()
-
         assertEquals(1, added)
         assertEquals(0, finishedSet)
         assertEquals(1, pausedToggles)
         assertEquals(1, cameraToggles)
+        assertEquals(0, ended)
+
+        // The close button opens a confirmation modal instead of ending immediately.
+        composeRule.onNodeWithContentDescription("end workout").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("leave without a workout?").assertIsDisplayed()
+        assertEquals(0, ended)
+        composeRule.onNodeWithText("keep going").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("leave without a workout?").assertDoesNotExist()
+
+        // Finishing from the modal requires a 3 second hold.
+        composeRule.onNodeWithContentDescription("end workout").performClick()
+        composeRule.waitForIdle()
+        holdText("finish")
+        settle()
         assertEquals(1, ended)
     }
 
@@ -326,9 +353,53 @@ class FlowTest {
             )
         }
         composeRule.onNodeWithText("counting").assertIsDisplayed()
-        composeRule.onNodeWithText("finish set").assertIsEnabled().performClick()
+        composeRule.onNodeWithText("finish set").assertIsEnabled()
+        // A quick tap is not enough to finish a set.
+        composeRule.onNodeWithText("finish set").performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, finishedSet)
+        // Holding for 3 seconds completes the hold action exactly once.
+        holdText("finish set")
         settle()
         assertEquals(1, finishedSet)
+    }
+
+    @Test
+    fun preparingStateShowsCountdownAndSkipStartsTheSet() {
+        var skipped = 0
+        setContent {
+            WorkoutScreen(
+                active = ActiveWorkout(
+                    id = "prep",
+                    startedAt = 0L,
+                    setNumber = 1,
+                    preparing = true,
+                    prepareRemainingMs = 2_100L,
+                ),
+                tracking = TrackingState(enabled = true, phase = TrackingPhase.CALIBRATING, faceFound = false),
+                cameraActive = true,
+                showCameraNudge = false,
+                nudgeText = "",
+                nudgeActionLabel = null,
+                onNudgeAction = {},
+                onToggleCamera = {},
+                onTogglePause = {},
+                onAddRep = {},
+                onFinishSet = {},
+                onAddRest = {},
+                onSkipRest = {},
+                onFinishWorkout = {},
+                onSkipPrepare = { skipped += 1 },
+            )
+        }
+        composeRule.onNodeWithText("get into plank position.").assertIsDisplayed()
+        composeRule.onNodeWithText("phone on the floor, facing you. counting starts in a moment.").assertIsDisplayed()
+        // During the countdown only the countdown controls are available.
+        composeRule.onNodeWithText("finish set").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("add a rep").assertDoesNotExist()
+        composeRule.onNodeWithText("start now").performClick()
+        settle()
+        assertEquals(1, skipped)
     }
 
     @Test
@@ -366,11 +437,25 @@ class FlowTest {
         composeRule.onNodeWithText("0:29").assertIsDisplayed()
         composeRule.onNodeWithText("+30s").performClick()
         composeRule.onNodeWithText("skip rest").performClick()
-        composeRule.onNodeWithText("finish workout").performClick()
         settle()
-
         assertEquals(1, addedRest)
         assertEquals(1, skipped)
+        assertEquals(0, finished)
+
+        // Finishing from the rest sheet opens the confirmation modal; keep going leaves it open.
+        composeRule.onNodeWithText("finish workout").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("finish this session?").assertIsDisplayed()
+        assertEquals(0, finished)
+        composeRule.onNodeWithText("keep going").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("finish this session?").assertDoesNotExist()
+
+        // Finishing requires the hold action in the modal.
+        composeRule.onNodeWithText("finish workout").performClick()
+        composeRule.waitForIdle()
+        holdText("finish")
+        settle()
         assertEquals(1, finished)
     }
 
@@ -393,7 +478,7 @@ class FlowTest {
 
         composeRule.onNodeWithText("WORKOUT COMPLETE").assertIsDisplayed()
         composeRule.onNodeWithText("PERSONAL BEST").assertIsDisplayed()
-        composeRule.onNodeWithText("28").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("28").assertIsDisplayed()
         composeRule.onNodeWithText("ACTIVE TIME").assertIsDisplayed()
         composeRule.onNodeWithText("share result").performScrollTo().performClick()
         composeRule.onNodeWithText("done").performScrollTo().performClick()
@@ -494,6 +579,7 @@ class FlowTest {
         var remindersEnabled: Boolean? = null
         var globalOptIn: Boolean? = null
         var clearCount = 0
+        val weekStarts = mutableListOf<WeekStart>()
         setContent {
             SettingsScreen(
                 // Reminders start on so tapping turns them off without requesting the runtime
@@ -509,6 +595,7 @@ class FlowTest {
                 onSetGlobalOptIn = { globalOptIn = it },
                 onSetServerUrl = {},
                 onClearHistory = { clearCount += 1 },
+                onSetWeekStart = { weekStarts += it },
             )
         }
 
@@ -519,6 +606,11 @@ class FlowTest {
         settle()
         assertEquals(listOf(ThemeMode.DARK), themes)
         assertEquals(listOf(Sensitivity.STRICT), sensitivities)
+
+        // Week start option lives in Settings and reports the selected day.
+        composeRule.onNodeWithText("monday").performScrollTo().performClick()
+        settle()
+        assertEquals(listOf(WeekStart.MONDAY), weekStarts)
 
         // Labeled switches: reminders turns off, sharing turns on, each via a physical tap.
         composeRule.onNodeWithContentDescription("daily nudge").performScrollTo().performClick()
@@ -596,11 +688,37 @@ class FlowTest {
     }
 
     @Test
+    fun settingsShowsBackupResultDialogAndDismissesIt() {
+        var dismissed = 0
+        setContent {
+            SettingsScreen(
+                settings = sampleSettings(),
+                global = liveGlobal,
+                dashboard = sampleDashboard(),
+                onBack = {},
+                onSetTheme = {},
+                onSetSensitivity = {},
+                onSetRemindersEnabled = {},
+                onSetReminderMinutes = {},
+                onSetGlobalOptIn = {},
+                onSetServerUrl = {},
+                onClearHistory = {},
+                backupMessage = "backup saved with 2 workouts. calendar starts 2026-12-18.",
+                onDismissBackupMessage = { dismissed += 1 },
+            )
+        }
+        composeRule.onNodeWithText("backup saved with 2 workouts. calendar starts 2026-12-18.").assertIsDisplayed()
+        composeRule.onNodeWithText("ok").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, dismissed)
+    }
+
+    @Test
     fun settingsWithoutHistoryDisablesClearRow() {
         var cleared = 0
         setContent {
             SettingsScreen(
-                settings = sampleSettings(),
+                settings = sampleSettings().copy(sharedReps = 0, trackingSince = LocalDate.now().toString()),
                 global = liveGlobal,
                 dashboard = sampleDashboard(empty = true),
                 onBack = {},

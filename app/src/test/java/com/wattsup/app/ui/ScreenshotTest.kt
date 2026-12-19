@@ -2,9 +2,17 @@ package com.wattsup.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.Text
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -22,7 +30,9 @@ import com.wattsup.app.domain.ThemeMode
 import com.wattsup.app.domain.TrackingPhase
 import com.wattsup.app.domain.TrackingState
 import com.wattsup.app.domain.Workout
+import com.wattsup.app.domain.WeekStart
 import com.wattsup.app.domain.WorkoutSummary
+import com.wattsup.app.ui.components.FaceDistanceArt
 import com.wattsup.app.ui.components.FakeCameraPreview
 import com.wattsup.app.ui.screens.HistoryDetailScreen
 import com.wattsup.app.ui.screens.HistoryScreen
@@ -31,12 +41,15 @@ import com.wattsup.app.ui.screens.OnboardingScreen
 import com.wattsup.app.ui.screens.SettingsScreen
 import com.wattsup.app.ui.screens.SummaryScreen
 import com.wattsup.app.ui.screens.WorkoutScreen
+import com.wattsup.app.ui.theme.InterTight
 import com.wattsup.app.ui.theme.WattsTheme
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.util.Locale
 import java.util.TimeZone
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -144,6 +157,8 @@ class ScreenshotTest {
         deviceId = "11111111-1111-4111-8111-111111111111",
         serverUrl = "http://10.0.2.2:8787",
         sharedReps = 84,
+        weekStart = WeekStart.SUNDAY,
+        trackingSince = "2026-12-13",
     )
 
     // ---------------------------------------------------------------------------------------------
@@ -269,6 +284,37 @@ class ScreenshotTest {
     )
 
     @Test
+    fun workoutPrepare() {
+        setScreen(dark = false) {
+            WorkoutScreen(
+                active = ActiveWorkout(
+                    id = "prepare",
+                    startedAt = 0L,
+                    setNumber = 1,
+                    preparing = true,
+                    prepareRemainingMs = 2_100L,
+                ),
+                tracking = TrackingState(enabled = true, phase = TrackingPhase.CALIBRATING, faceFound = false),
+                cameraActive = true,
+                showCameraNudge = false,
+                nudgeText = "",
+                nudgeActionLabel = null,
+                onNudgeAction = {},
+                onToggleCamera = {},
+                onTogglePause = {},
+                onAddRep = {},
+                onFinishSet = {},
+                onAddRest = {},
+                onSkipRest = {},
+                onFinishWorkout = {},
+                onSkipPrepare = {},
+                preview = { FakeCameraPreview(modifier = Modifier.fillMaxSize()) },
+            )
+        }
+        capture("17-workout-prepare")
+    }
+
+    @Test
     fun workoutCounting() {
         setScreen(dark = false) {
             WorkoutScreen(
@@ -381,7 +427,7 @@ class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h1500dp-xhdpi")
+    @Config(qualifiers = "w412dp-h1600dp-xhdpi")
     fun historyPopulatedTall() {
         setScreen(dark = false) {
             HistoryScreen(
@@ -392,6 +438,25 @@ class ScreenshotTest {
             )
         }
         capture("11-history")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1050dp-xhdpi")
+    fun historyCalendar() {
+        setScreen(dark = false) {
+            HistoryScreen(
+                dashboard = dashboard(),
+                onBack = {},
+                onStartWorkout = {},
+                onOpenWorkout = {},
+                trackingSince = LocalDate.of(2026, 12, 13),
+                weekStart = WeekStart.SUNDAY,
+                today = today,
+            )
+        }
+        composeRule.onNodeWithText("calendar").performClick()
+        settle()
+        capture("18-history-calendar")
     }
 
     @Test
@@ -422,12 +487,42 @@ class ScreenshotTest {
         capture("13-history-detail")
     }
 
+    @Test
+    @Config(qualifiers = "w412dp-h280dp-xhdpi")
+    fun faceDistanceGuideDark() {
+        setScreen(dark = true) {
+            Column(modifier = Modifier.padding(24.dp)) {
+                Text(
+                    text = "counting guide",
+                    color = WattsTheme.colors.ink,
+                    style = androidx.compose.ui.text.TextStyle(
+                        fontFamily = InterTight,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        fontSize = 24.sp,
+                    ),
+                )
+                Spacer(Modifier.height(12.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(170.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(WattsTheme.colors.surfaceAlt)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    FaceDistanceArt(modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
+        capture("19-face-distance-guide-dark")
+    }
+
     // ---------------------------------------------------------------------------------------------
     // Settings
     // ---------------------------------------------------------------------------------------------
 
     @Test
-    @Config(qualifiers = "w412dp-h1500dp-xhdpi")
+    @Config(qualifiers = "w412dp-h1860dp-xhdpi")
     fun settingsLightTall() {
         setScreen(dark = false) {
             SettingsScreen(
@@ -448,7 +543,7 @@ class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h1500dp-xhdpi")
+    @Config(qualifiers = "w412dp-h1860dp-xhdpi")
     fun settingsDarkTall() {
         setScreen(dark = true) {
             SettingsScreen(

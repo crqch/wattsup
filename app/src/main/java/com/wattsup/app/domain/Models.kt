@@ -1,6 +1,10 @@
 package com.wattsup.app.domain
 
+import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.YearMonth
+import java.time.temporal.WeekFields
+import java.util.Locale
 
 enum class ThemeMode(val storageValue: String) {
     SYSTEM("system"),
@@ -33,16 +37,34 @@ enum class Sensitivity(
     }
 }
 
+/** User-selected first day of the week for the Home strip, History bars and calendar. */
+enum class WeekStart(val storageValue: String, val label: String, val dayOfWeek: DayOfWeek) {
+    SUNDAY("sunday", "sunday", DayOfWeek.SUNDAY),
+    MONDAY("monday", "monday", DayOfWeek.MONDAY);
+
+    companion object {
+        fun from(value: String?): WeekStart =
+            entries.firstOrNull { it.storageValue == value } ?: SUNDAY
+
+        /** First-run default that matches the device locale (Sunday in en-US, Monday in en-GB). */
+        fun forLocale(locale: Locale = Locale.getDefault()): WeekStart =
+            if (WeekFields.of(locale).firstDayOfWeek == DayOfWeek.MONDAY) MONDAY else SUNDAY
+    }
+}
+
 data class Settings(
     val onboarded: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val sensitivity: Sensitivity = Sensitivity.BALANCED,
+    val weekStart: WeekStart = WeekStart.SUNDAY,
     val remindersEnabled: Boolean = false,
     val reminderMinutes: Int = 7 * 60,
     val globalOptIn: Boolean = false,
     val deviceId: String = "",
     val serverUrl: String = "",
     val sharedReps: Int = 0,
+    /** ISO local date when tracking began. Calendar months/days before this are hidden. */
+    val trackingSince: String = "",
     val cachedGlobalTotal: Long? = null,
     val cachedGlobalToday: Long? = null,
     val cachedGlobalWorkoutsToday: Long? = null,
@@ -121,6 +143,9 @@ data class ActiveWorkout(
     val completedSets: List<Int> = emptyList(),
     val paused: Boolean = false,
     val resting: Boolean = false,
+    /** True during the get-ready countdown before the first rep can be counted. */
+    val preparing: Boolean = false,
+    val prepareRemainingMs: Long = 0L,
     val elapsedMs: Long = 0L,
     val restRemainingMs: Long = 0L,
     val restMs: Long = 0L,
@@ -128,8 +153,35 @@ data class ActiveWorkout(
 ) {
     val totalReps: Int get() = completedSets.sum() + currentReps
     val bestSet: Int get() = (completedSets + currentReps).maxOrNull() ?: 0
-    val canFinishSet: Boolean get() = currentReps > 0 && !paused && !resting
+    val canFinishSet: Boolean get() = currentReps > 0 && !paused && !resting && !preparing
 }
+
+data class CalendarDay(
+    val date: LocalDate,
+    val dayOfMonth: Int,
+    val reps: Int,
+    val isToday: Boolean,
+    val isFuture: Boolean,
+    val isBeforeTracking: Boolean,
+    val isStartDate: Boolean,
+    val isActive: Boolean,
+)
+
+/** Seven cells per row. Null cells pad the first Monday/Sunday and the end of the month. */
+data class CalendarWeek(val days: List<CalendarDay?>)
+
+data class MonthCalendar(
+    val month: YearMonth,
+    val weeks: List<CalendarWeek>,
+    val weekdayLetters: List<String>,
+    val totalReps: Int,
+    val activeDays: Int,
+    val bestStreak: Int,
+    val trackingSince: LocalDate,
+    val today: LocalDate,
+    val canGoOlder: Boolean,
+    val canGoNewer: Boolean,
+)
 
 data class WorkoutSummary(
     val workout: Workout,

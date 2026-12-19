@@ -40,6 +40,7 @@ import com.wattsup.app.ui.screens.SummaryScreen
 import com.wattsup.app.ui.screens.WorkoutRoute
 import com.wattsup.app.ui.theme.WattsTheme
 import com.wattsup.app.util.shareWorkoutText
+import java.time.LocalDate
 
 /**
  * Root composable: applies the persisted theme (or system), animates between screens in the
@@ -55,7 +56,10 @@ fun WattsApp(viewModel: MainViewModel) {
     val active by viewModel.activeWorkout.collectAsStateWithLifecycle()
     val summary by viewModel.summary.collectAsStateWithLifecycle()
     val tracking by viewModel.trackingState.collectAsStateWithLifecycle()
+    val backupMessage by viewModel.backupMessage.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val today = LocalDate.now()
+    val trackingSince = runCatching { LocalDate.parse(settings.trackingSince) }.getOrNull() ?: today
 
     val systemDark = isSystemInDarkTheme()
     val darkTheme = when (settings.themeMode) {
@@ -95,7 +99,9 @@ fun WattsApp(viewModel: MainViewModel) {
                 )
             } else {
                 BackHandler(
-                    enabled = navStack.size > 1 || (topScreen != null && topScreen != Screen.Onboarding),
+                    enabled = topScreen != Screen.Workout && (
+                        navStack.size > 1 || (topScreen != null && topScreen != Screen.Onboarding)
+                        ),
                 ) {
                     viewModel.onBack()
                 }
@@ -144,6 +150,7 @@ fun WattsApp(viewModel: MainViewModel) {
                                     onAddRest = viewModel::addRestTime,
                                     onSkipRest = viewModel::skipRest,
                                     onFinishWorkout = viewModel::finishWorkout,
+                                    onSkipPrepare = viewModel::skipPrepare,
                                 )
                             } else {
                                 // The session just ended; this exiting screen fades out while
@@ -171,6 +178,9 @@ fun WattsApp(viewModel: MainViewModel) {
                             onBack = viewModel::onBack,
                             onStartWorkout = viewModel::startWorkout,
                             onOpenWorkout = viewModel::openWorkoutDetail,
+                            trackingSince = trackingSince,
+                            weekStart = settings.weekStart,
+                            today = today,
                         )
 
                         is Screen.HistoryDetail -> {
@@ -199,6 +209,11 @@ fun WattsApp(viewModel: MainViewModel) {
                             onSetServerUrl = viewModel::setServerUrl,
                             onClearHistory = viewModel::clearHistory,
                             defaultServerUrl = BuildConfig.SERVER_URL,
+                            onSetWeekStart = viewModel::setWeekStart,
+                            onExportData = viewModel::exportData,
+                            onImportData = viewModel::importData,
+                            backupMessage = backupMessage,
+                            onDismissBackupMessage = viewModel::clearBackupMessage,
                         )
                     }
                 }

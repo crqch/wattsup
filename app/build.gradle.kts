@@ -23,13 +23,14 @@ val keystoreProperties = Properties().apply {
 }
 val hasReleaseKeystore = keystorePropertiesFile.exists() && keystoreProperties.getProperty("storeFile") != null
 
-// Default server URL: emulator loopback to a locally running watts up server. Override at build
-// time with `-PwattsupServerUrl=https://your.server` or the WATTSUP_SERVER_URL environment
-// variable; users can also change it at runtime in Settings → Global count → Connection.
+// Default server URL: the hosted watts up global counter. Override at build time with
+// `-PwattsupServerUrl=https://your.server` or the WATTSUP_SERVER_URL environment variable (for
+// local development use http://10.0.2.2:8787); users can also change it at runtime in
+// Settings → Global count → Connection.
 val wattsupServerUrl: String = (
     (project.findProperty("wattsupServerUrl") as String?)
         ?: System.getenv("WATTSUP_SERVER_URL")
-        ?: "http://10.0.2.2:8787"
+        ?: "https://wattsup.crqch.dev"
     ).trim().trimEnd('/')
 
 android {
@@ -40,8 +41,8 @@ android {
         applicationId = "com.wattsup.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
 
         buildConfigField("String", "SERVER_URL", "\"${wattsupServerUrl.replace("\"", "\\\"")}\"")
         vectorDrawables {

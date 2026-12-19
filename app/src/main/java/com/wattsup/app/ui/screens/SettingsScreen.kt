@@ -72,6 +72,7 @@ import com.wattsup.app.domain.GlobalUiState
 import com.wattsup.app.domain.Sensitivity
 import com.wattsup.app.domain.Settings
 import com.wattsup.app.domain.ThemeMode
+import com.wattsup.app.domain.WeekStart
 import com.wattsup.app.ui.components.CircleIconButton
 import com.wattsup.app.ui.components.FaceDistanceArt
 import com.wattsup.app.ui.components.GhostTextButton
@@ -93,6 +94,7 @@ import com.wattsup.app.ui.theme.WattsTheme
 import com.wattsup.app.ui.theme.WattsType
 import com.wattsup.app.util.formatClockTime
 import com.wattsup.app.util.formatCount
+import java.time.LocalDate
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 private sealed interface SettingsDialog {
@@ -124,12 +126,29 @@ fun SettingsScreen(
     onClearHistory: () -> Unit,
     modifier: Modifier = Modifier,
     defaultServerUrl: String = DEFAULT_SERVER_URL_HINT,
+    onSetWeekStart: (WeekStart) -> Unit = {},
+    onExportData: (Uri) -> Unit = {},
+    onImportData: (Uri) -> Unit = {},
+    backupMessage: String? = null,
+    onDismissBackupMessage: () -> Unit = {},
 ) {
     val colors = WattsTheme.colors
     val context = LocalContext.current
     val is24Hour = DateFormat.is24HourFormat(context)
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
     var notificationsBlocked by remember { mutableStateOf(false) }
+    var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) onExportData(uri)
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) pendingImportUri = uri
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -231,12 +250,29 @@ fun SettingsScreen(
             // ---- APPEARANCE --------------------------------------------------------------------
             SectionLabel("APPEARANCE")
             SettingsCard {
-                SegmentedControl(
-                    options = listOf("auto", "light", "dark"),
-                    selectedIndex = settings.themeMode.ordinal,
-                    onSelect = { onSetTheme(ThemeMode.entries[it]) },
-                    modifier = Modifier.padding(12.dp),
-                )
+                Column(modifier = Modifier.padding(12.dp)) {
+                    SegmentedControl(
+                        options = listOf("auto", "light", "dark"),
+                        selectedIndex = settings.themeMode.ordinal,
+                        onSelect = { onSetTheme(ThemeMode.entries[it]) },
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Column(modifier = Modifier.padding(horizontal = 6.dp)) {
+                        Text("week starts on", color = colors.ink, style = WattsType.settingTitle)
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            "sets the first day for home, history and the calendar.",
+                            color = colors.inkMuted,
+                            style = WattsType.settingSubtitle,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        SegmentedControl(
+                            options = WeekStart.entries.map { it.label },
+                            selectedIndex = settings.weekStart.ordinal,
+                            onSelect = { onSetWeekStart(WeekStart.entries[it]) },
+                        )
+                    }
+                }
             }
             Spacer(Modifier.height(20.dp))
 
@@ -387,23 +423,40 @@ fun SettingsScreen(
 
             // ---- DATA --------------------------------------------------------------------------
             SectionLabel("DATA")
+            val todayIso = LocalDate.now().toString()
             val hasWorkouts = dashboard.workouts.isNotEmpty()
+            val startDateIsOlder = settings.trackingSince.isNotBlank() && settings.trackingSince != todayIso
+            val hasLocalData = hasWorkouts || settings.sharedReps > 0 || startDateIsOlder
             SettingsCard {
                 SettingRow(
+                    title = "export data",
+                    subtitle = "save a JSON backup of your workouts and calendar start date.",
+                    onClick = { exportLauncher.launch("wattsup-backup-$todayIso.json") },
+                    trailing = { Chevron() },
+                )
+                SettingsDivider()
+                SettingRow(
+                    title = "import data",
+                    subtitle = "restore a backup and replace local history.",
+                    onClick = { importLauncher.launch(arrayOf("*/*")) },
+                    trailing = { Chevron() },
+                )
+                SettingsDivider()
+                SettingRow(
                     title = "clear local history",
-                    subtitle = if (hasWorkouts) {
-                        "delete ${dashboard.workouts.size} saved ${if (dashboard.workouts.size == 1) "workout" else "workouts"} and reset your stats."
-                    } else {
-                        "no saved workouts on this phone."
+                    subtitle = when {
+                        hasWorkouts -> "delete ${dashboard.workouts.size} saved ${if (dashboard.workouts.size == 1) "workout" else "workouts"}, reset stats and restart the calendar today."
+                        hasLocalData -> "reset your local shared count and restart the calendar today."
+                        else -> "no saved workouts on this phone."
                     },
-                    titleColor = if (hasWorkouts) colors.danger else colors.inkMuted,
-                    onClick = if (hasWorkouts) {
+                    titleColor = if (hasLocalData) colors.danger else colors.inkMuted,
+                    onClick = if (hasLocalData) {
                         { dialog = SettingsDialog.ClearHistory }
                     } else {
                         null
                     },
                     trailing = {
-                        Chevron(tint = if (hasWorkouts) colors.danger else colors.inkFaint)
+                        Chevron(tint = if (hasLocalData) colors.danger else colors.inkFaint)
                     },
                 )
             }
@@ -416,7 +469,7 @@ fun SettingsScreen(
                     title = "version",
                     trailing = {
                         Text(
-                            text = "0.1.0 (1)",
+                            text = "0.2.0 (2)",
                             color = colors.inkMuted,
                             style = WattsType.caption.copy(
                                 fontSize = 11.sp,
@@ -486,7 +539,7 @@ fun SettingsScreen(
             title = "clear local history?",
         ) {
             Text(
-                text = "this deletes every workout on this phone and resets your stats. reps already counted globally stay counted.",
+                text = "this deletes every workout on this phone, resets your stats, returns your local shared-reps count to zero and restarts the calendar today. reps already counted globally stay counted.",
                 color = colors.inkMuted,
                 style = WattsType.body.copy(fontSize = 15.sp, lineHeight = 21.sp),
             )
@@ -525,6 +578,62 @@ fun SettingsScreen(
         )
 
         null -> Unit
+    }
+
+    pendingImportUri?.let { uri ->
+        WattsDialog(
+            onDismissRequest = { pendingImportUri = null },
+            title = "import backup?",
+        ) {
+            Text(
+                text = "this replaces your local history (${dashboard.workouts.size} saved) and sets the calendar start date from the backup. imported workouts are not sent to the global count, and any unsent contributions are cleared.",
+                color = colors.inkMuted,
+                style = WattsType.body.copy(fontSize = 15.sp, lineHeight = 21.sp),
+            )
+            Spacer(Modifier.height(20.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                PillButton(
+                    text = "keep it",
+                    onClick = { pendingImportUri = null },
+                    modifier = Modifier.weight(1f),
+                    style = PillStyle.Surface,
+                    height = 52.dp,
+                )
+                PillButton(
+                    text = "import",
+                    onClick = {
+                        val selected = uri
+                        pendingImportUri = null
+                        onImportData(selected)
+                    },
+                    modifier = Modifier.weight(1f),
+                    height = 52.dp,
+                )
+            }
+        }
+    }
+
+    if (backupMessage != null) {
+        WattsDialog(
+            onDismissRequest = onDismissBackupMessage,
+            title = "backup",
+        ) {
+            Text(
+                text = backupMessage,
+                color = colors.inkMuted,
+                style = WattsType.body.copy(fontSize = 15.sp, lineHeight = 21.sp),
+            )
+            Spacer(Modifier.height(20.dp))
+            PillButton(
+                text = "ok",
+                onClick = onDismissBackupMessage,
+                modifier = Modifier.fillMaxWidth(),
+                height = 52.dp,
+            )
+        }
     }
 }
 
@@ -888,7 +997,7 @@ private fun ServerDialog(
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = error ?: "default: $defaultUrl (emulator loopback to your computer's local server).",
+            text = error ?: "default: $defaultUrl. you can point it at your own watts up server instead.",
             color = if (error != null) colors.danger else colors.inkMuted,
             style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
         )
@@ -915,7 +1024,7 @@ private fun ServerDialog(
 }
 
 private const val REPOSITORY_URL = "https://github.com/crqch/wattsup"
-private const val DEFAULT_SERVER_URL_HINT = "http://10.0.2.2:8787"
+private const val DEFAULT_SERVER_URL_HINT = "https://wattsup.crqch.dev"
 
 private fun serverHost(url: String): String {
     val parsed = url.trim().trimEnd('/').toHttpUrlOrNull() ?: return url

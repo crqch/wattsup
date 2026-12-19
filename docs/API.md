@@ -1,7 +1,7 @@
 # WATTS up server API (v1)
 
-Base URL: your server origin, e.g. `https://counter.example.com`. All endpoints live under
-`/api/v1`. JSON responses use `Content-Type: application/json; charset=utf-8` and
+Hosted community instance: **https://wattsup.crqch.dev**. Base URL: any watts up server origin,
+e.g. `https://counter.example.com`. All endpoints live under `/api/v1`. JSON responses use `Content-Type: application/json; charset=utf-8` and
 `Cache-Control: no-store`. CORS is open by default (`Access-Control-Allow-Origin: *`, configurable
 with `CORS_ORIGIN`) so the Android client and browser dashboards can call the API directly.
 

@@ -12,16 +12,26 @@ that server's operator is responsible for its logs and hosting environment.
 - **Face measurements.** Only a derived `faceScale` number (relative bounding-box size) is passed
   to the rep counter in memory. It disappears when the set ends.
 - **Workouts, streaks and stats.** Saved workouts, set breakdowns, today/week/month/all-time totals,
-  streak days and the 7-day chart live in a private Room database on your phone.
-- **Settings and reminders.** Theme, sensitivity, reminder time and your opt-in choice live in
-  Android DataStore. Reminders are scheduled locally with AlarmManager and shown by the app itself.
+  streak days, the 7-day chart and the History calendar live in a private Room database on your
+  phone. The calendar uses a local tracking start date (today on a fresh install, or your earliest
+  saved workout when upgrading from a build without a calendar), so days and months before tracking
+  began are never shown as active.
+- **Settings and reminders.** Theme, sensitivity, week start (Sunday or Monday), reminder time, the
+  tracking start date, your local shared-reps count, the cached global snapshot and your opt-in
+  choice live in Android DataStore. Reminders are scheduled locally with AlarmManager and shown by
+  the app itself.
 - **Your queued contributions.** If you opt in, a finished workout's contribution waits in a local
   queue until the server acknowledges it. Turning opt-in off deletes that queue immediately.
+- **Backups you export.** Export data writes a plain-text JSON file containing your workouts and
+  the tracking start date to a document you choose with Android's file picker. The file does not
+  contain your install ID, opt-in choice, theme, reminders, server URL or shared-reps counter. It is
+  not encrypted, so store or share it like any other personal fitness record. Nothing is uploaded by
+  the app as part of export.
 
 There are no accounts, names, email addresses, phone numbers, contacts, location access, advertising
 IDs, analytics SDKs, crash reporters or third-party trackers in the app. The only network code talks
-to the one global counter server you configure (the built-in default is a local development
-address for the Android emulator).
+to the one global counter server you configure. New installs default to the community instance at
+`https://wattsup.crqch.dev`; you can point the app at your own server at any time in Settings.
 
 ## What leaves your phone, only if you opt in
 
@@ -76,12 +86,23 @@ addresses and request metadata; that is outside the app's database and under the
 - **Settings → Global count → Share my reps:** turning this off deletes any queued unsent
   contributions and stops all future contribution requests. Reps the server already accepted cannot
   be un-counted, because the server keeps only anonymous totals.
+- **Settings → Data → Export data:** saves a JSON backup of every workout plus the tracking start
+  date to a location you choose. Using the Android share sheet after export is your choice; the app
+  itself does not send the file anywhere.
+- **Settings → Data → Import data:** after you pick a backup file and confirm, the app validates it,
+  replaces local workouts with the backup, clears unsent queue rows and restores the backup's
+  tracking start date so the calendar stays consistent with the backup. Imported workouts are never
+  sent to the global counter, and your theme, reminders, server URL, install ID, opt-in choice and
+  current local shared-reps counter stay as they are on this device.
 - **Settings → Data → Clear local history:** deletes every saved workout on the phone, resets your
-  stats and removes any unsent queue rows. Accepted contributions stay in the global total.
+  stats, clears unsent queue rows, returns the local shared-reps counter to zero and restarts the
+  tracking calendar today. A backup exported after this reset carries today as its start date.
+  Contributions already accepted by the server stay in the global total.
 - **History → workout detail → Delete:** removes that workout and any unsent queue row for it.
-- **Settings → Global count → Connection:** point the app at your own watts up server. Changing the
-  server clears the cached global count and reconnects the stream. Saving a server URL is validated
-  as `http://` or `https://`; use HTTPS in production.
+- **Settings → Global count → Connection:** point the app at your own watts up server (for example a
+  local development server). Changing the server clears the cached global count and reconnects the
+  stream. Saving a server URL is validated as `http://` or `https://`; use HTTPS in production.
+  Requests go to the configured host, whose operator is responsible for its own access logs.
 
 ## Permissions
 

@@ -9,9 +9,9 @@ import java.time.temporal.WeekFields
 import java.util.Locale
 
 /**
- * Pure statistics for Home, History and Summary. All time bucketing uses the `localDate` stored on
- * each workout (derived in the device's zone at save time), so results are stable regardless of
- * when or where they are recomputed. See PLAN.md §6.4 for the rules.
+ * Pure statistics for Home, History, the month calendar and Summary. All time bucketing uses the
+ * `localDate` stored on each workout (derived in the device's zone at save time), so results are
+ * stable regardless of when or where they are recomputed.
  */
 object DashboardCalculator {
 
@@ -19,6 +19,7 @@ object DashboardCalculator {
         workouts: List<Workout>,
         today: LocalDate,
         locale: Locale = Locale.US,
+        weekStart: WeekStart? = null,
     ): DashboardData {
         val sorted = workouts.sortedByDescending { it.completedAt }
         val byDate: Map<LocalDate, List<Workout>> = sorted.groupBy { LocalDate.parse(it.localDate) }
@@ -26,18 +27,20 @@ object DashboardCalculator {
 
         val todayReps = repsByDate[today] ?: 0
 
-        val weekFields = WeekFields.of(locale)
-        val weekStart = today.with(TemporalAdjusters.previousOrSame(weekFields.firstDayOfWeek))
-        val weekDates = (0L..6L).map { weekStart.plusDays(it) }
-        val weekEnd = weekStart.plusDays(6)
-        val weekReps = repsByDate.filterKeys { !it.isBefore(weekStart) && !it.isAfter(weekEnd) }.values.sum()
+        // An explicit user setting wins; null falls back to the locale's first day (Sunday in
+        // en-US, Monday in en-GB) for callers that have no setting.
+        val startDay = weekStart?.dayOfWeek ?: WeekFields.of(locale).firstDayOfWeek
+        val weekStartDate = today.with(TemporalAdjusters.previousOrSame(startDay))
+        val weekDates = (0L..7L).map { weekStartDate.plusDays(it) }
+        val weekEnd = weekStartDate.plusDays(6)
+        val weekReps = repsByDate.filterKeys { !it.isBefore(weekStartDate) && !it.isAfter(weekEnd) }.values.sum()
 
         val currentMonth = YearMonth.from(today)
         val monthReps = repsByDate.filterKeys { YearMonth.from(it) == currentMonth }.values.sum()
 
         val allTimeReps = sorted.sumOf { it.reps }
 
-        val weekDays = weekDates.map { date ->
+        val weekDays = weekDates.take(7).map { date ->
             val reps = repsByDate[date] ?: 0
             val isToday = date == today
             val isFuture = date.isAfter(today)
@@ -104,6 +107,100 @@ object DashboardCalculator {
             cursor = cursor.minusDays(1)
         }
         return streak
+    }
+
+    /**
+     * Month grid limited to the tracking window: days before [trackingSince] are blank and never
+     * active, months before it are unreachable, and [trackingSince] is marked as the start date.
+     * Requested months outside the window are clamped to the tracking-onset month or current month.
+     */
+    fun computeMonthCalendar(
+        workouts: List<Workout>,
+        today: LocalDate,
+        month: YearMonth,
+        trackingSince: LocalDate,
+        weekStart: WeekStart? = null,
+        locale: Locale = Locale.US,
+    ): MonthCalendar {
+        val effectiveTracking = if (trackingSince.isAfter(today)) today else trackingSince
+        val todayMonth = YearMonth.from(today)
+        val minMonth = YearMonth.from(effectiveTracking).coerceAtMost(todayMonth)
+        val displayedMonth = month.coerceIn(minMonth, todayMonth)
+        val startDay = weekStart?.dayOfWeek ?: WeekFields.of(locale).firstDayOfWeek
+
+        val repsByDate: Map<LocalDate, Int> = workouts
+            .groupBy { LocalDate.parse(it.localDate) }
+            .mapValues { (_, list) -> list.sumOf { it.reps } }
+
+        val firstOfMonth = displayedMonth.atDay(1)
+        val leadingBlanks = (firstOfMonth.dayOfWeek.value - startDay.value + 7) % 7
+        val daysInMonth = displayedMonth.lengthOfMonth()
+
+        val cells = ArrayList<CalendarDay?>()
+        repeat(leadingBlanks) { cells.add(null) }
+
+        var totalReps = 0
+        var activeDays = 0
+        val activeDates = ArrayList<LocalDate>()
+
+        for (day in 1..daysInMonth) {
+            val date = displayedMonth.atDay(day)
+            val beforeTracking = date.isBefore(effectiveTracking)
+            val future = date.isAfter(today)
+            val rawReps = repsByDate[date] ?: 0
+            val visibleReps = if (beforeTracking || future) 0 else rawReps
+            val active = visibleReps > 0
+            if (active) {
+                totalReps += visibleReps
+                activeDays += 1
+                activeDates.add(date)
+            }
+            cells.add(
+                CalendarDay(
+                    date = date,
+                    dayOfMonth = day,
+                    reps = visibleReps,
+                    isToday = date == today,
+                    isFuture = future,
+                    isBeforeTracking = beforeTracking,
+                    isStartDate = date == effectiveTracking,
+                    isActive = active,
+                ),
+            )
+        }
+        while (cells.size % 7 != 0) cells.add(null)
+        val weeks = cells.chunked(7).map { CalendarWeek(it) }
+
+        val firstWeekStart = firstOfMonth.minusDays(leadingBlanks.toLong())
+        val weekdayLetters = (0L..6L).map { weekdayLetter(firstWeekStart.plusDays(it), locale) }
+
+        return MonthCalendar(
+            month = displayedMonth,
+            weeks = weeks,
+            weekdayLetters = weekdayLetters,
+            totalReps = totalReps,
+            activeDays = activeDays,
+            bestStreak = longestStreak(activeDates),
+            trackingSince = effectiveTracking,
+            today = today,
+            canGoOlder = displayedMonth.isAfter(minMonth),
+            canGoNewer = displayedMonth.isBefore(todayMonth),
+        )
+    }
+
+    private fun longestStreak(sortedDates: List<LocalDate>): Int {
+        if (sortedDates.isEmpty()) return 0
+        var best = 1
+        var current = 1
+        for (index in 1 until sortedDates.size) {
+            if (sortedDates[index] == sortedDates[index - 1].plusDays(1)) {
+                current += 1
+                if (current > best) best = current
+            } else {
+                current = 1
+            }
+        }
+        return best
     }
 
     /** True for the user's first workout or when its total reps beat every earlier workout. */

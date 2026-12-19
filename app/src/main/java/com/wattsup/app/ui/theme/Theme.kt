@@ -1,6 +1,9 @@
 package com.wattsup.app.ui.theme
 
 import android.app.Activity
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -29,7 +32,6 @@ fun WattsTheme(
     darkTheme: Boolean,
     content: @Composable () -> Unit,
 ) {
-    val colors = if (darkTheme) DarkColors else LightColors
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -43,68 +45,56 @@ fun WattsTheme(
         }
     }
 
-    // Material slots are populated so framework-level components (Material 3 TimePicker) inherit
-    // the WATTS up palette even though most UI is built from custom primitives.
-    val materialColors = if (darkTheme) {
-        darkColorScheme(
-            primary = colors.ink,
-            onPrimary = colors.onInk,
-            primaryContainer = colors.ink,
-            onPrimaryContainer = colors.onInk,
-            secondary = colors.inkMuted,
-            onSecondary = colors.onInk,
-            secondaryContainer = colors.surfaceAlt,
-            onSecondaryContainer = colors.ink,
-            tertiary = colors.volt,
-            onTertiary = colors.inkOnVolt,
-            tertiaryContainer = colors.volt,
-            onTertiaryContainer = colors.inkOnVolt,
-            background = colors.paper,
-            onBackground = colors.ink,
-            surface = colors.surface,
-            onSurface = colors.ink,
-            surfaceVariant = colors.surfaceAlt,
-            onSurfaceVariant = colors.inkMuted,
-            outline = colors.inkFaint,
-            outlineVariant = colors.hairline,
-            error = colors.danger,
-            onError = colors.onInk,
-        )
-    } else {
-        lightColorScheme(
-            primary = colors.ink,
-            onPrimary = colors.onInk,
-            primaryContainer = colors.ink,
-            onPrimaryContainer = colors.onInk,
-            secondary = colors.inkMuted,
-            onSecondary = colors.onInk,
-            secondaryContainer = colors.surfaceAlt,
-            onSecondaryContainer = colors.ink,
-            tertiary = colors.volt,
-            onTertiary = colors.inkOnVolt,
-            tertiaryContainer = colors.volt,
-            onTertiaryContainer = colors.inkOnVolt,
-            background = colors.paper,
-            onBackground = colors.ink,
-            surface = colors.surface,
-            onSurface = colors.ink,
-            surfaceVariant = colors.surfaceAlt,
-            onSurfaceVariant = colors.inkMuted,
-            outline = colors.inkFaint,
-            outlineVariant = colors.hairline,
-            error = colors.danger,
-            onError = Color.White,
-        )
+    // The whole app crossfades between palettes when the theme setting changes. Each layer gets
+    // its own colors and content locals, so both the outgoing and incoming screens stay legible
+    // mid-transition; initial composition renders a single layer with no animation.
+    Crossfade(
+        targetState = darkTheme,
+        animationSpec = tween(durationMillis = 300),
+        label = "themeCrossfade",
+    ) { dark ->
+        val colors = if (dark) DarkColors else LightColors
+        CompositionLocalProvider(
+            LocalWattsColors provides colors,
+            LocalContentColor provides colors.ink,
+        ) {
+            MaterialTheme(
+                colorScheme = colors.toMaterialScheme(),
+                typography = WattsMaterialTypography,
+                content = content,
+            )
+        }
     }
+}
 
-    CompositionLocalProvider(
-        LocalWattsColors provides colors,
-        LocalContentColor provides colors.ink,
-    ) {
-        MaterialTheme(
-            colorScheme = materialColors,
-            typography = WattsMaterialTypography,
-            content = content,
-        )
-    }
+/**
+ * Material slots are populated so framework-level components (Material 3 TimePicker) inherit the
+ * WATTS up palette even though most UI is built from custom primitives.
+ */
+private fun WattsColors.toMaterialScheme(): ColorScheme {
+    val base = if (isDark) darkColorScheme() else lightColorScheme()
+    return base.copy(
+        primary = ink,
+        onPrimary = onInk,
+        primaryContainer = ink,
+        onPrimaryContainer = onInk,
+        secondary = inkMuted,
+        onSecondary = onInk,
+        secondaryContainer = surfaceAlt,
+        onSecondaryContainer = ink,
+        tertiary = volt,
+        onTertiary = inkOnVolt,
+        tertiaryContainer = volt,
+        onTertiaryContainer = inkOnVolt,
+        background = paper,
+        onBackground = ink,
+        surface = surface,
+        onSurface = ink,
+        surfaceVariant = surfaceAlt,
+        onSurfaceVariant = inkMuted,
+        outline = inkFaint,
+        outlineVariant = hairline,
+        error = danger,
+        onError = Color.White,
+    )
 }

@@ -24,7 +24,7 @@ class AppContainer(
     context: Context,
     defaultServerUrl: String,
 ) {
-    private val appContext: Context = context.applicationContext
+    val appContext: Context = context.applicationContext
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private val database: WattsDatabase by lazy {

@@ -33,8 +33,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wattsup.app.domain.Workout
-import com.wattsup.app.ui.components.AnimatedCount
 import com.wattsup.app.ui.components.MicroLabel
+import com.wattsup.app.ui.components.RollingNumber
 import com.wattsup.app.ui.components.WattsCard
 import com.wattsup.app.ui.theme.InterTight
 import com.wattsup.app.ui.theme.JetBrainsMono
@@ -106,7 +106,7 @@ fun HeroCount(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Bottom,
     ) {
-        AnimatedCount(
+        RollingNumber(
             value = reps,
             style = TextStyle(
                 fontFamily = InterTight,
@@ -117,6 +117,8 @@ fun HeroCount(
             ),
             color = colors.ink,
             modifier = Modifier.weight(1f, fill = false),
+            durationMs = 680,
+            formatter = { it.toString() },
         )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.padding(bottom = if (isPersonalBest || showLoggedBadge) 8.dp else 28.dp)) {

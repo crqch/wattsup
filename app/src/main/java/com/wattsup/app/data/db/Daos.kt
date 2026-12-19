@@ -4,24 +4,35 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
-interface WorkoutDao {
+abstract class WorkoutDao {
     @Query("SELECT * FROM workouts ORDER BY completedAt DESC")
-    fun observeAll(): Flow<List<WorkoutEntity>>
+    abstract fun observeAll(): Flow<List<WorkoutEntity>>
 
     @Query("SELECT * FROM workouts WHERE id = :id LIMIT 1")
-    suspend fun findById(id: String): WorkoutEntity?
+    abstract suspend fun findById(id: String): WorkoutEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(workout: WorkoutEntity)
+    abstract suspend fun upsert(workout: WorkoutEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun upsertAll(workouts: List<WorkoutEntity>)
 
     @Query("DELETE FROM workouts WHERE id = :id")
-    suspend fun deleteById(id: String)
+    abstract suspend fun deleteById(id: String)
 
     @Query("DELETE FROM workouts")
-    suspend fun clear()
+    abstract suspend fun clear()
+
+    /** Atomically replaces the entire local history (used by backup import). */
+    @Transaction
+    open suspend fun replaceAll(workouts: List<WorkoutEntity>) {
+        clear()
+        upsertAll(workouts)
+    }
 }
 
 @Dao

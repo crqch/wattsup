@@ -1,6 +1,7 @@
 package com.wattsup.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,26 +24,42 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.wattsup.app.domain.CalendarDay
+import com.wattsup.app.domain.DashboardCalculator
 import com.wattsup.app.domain.DashboardData
 import com.wattsup.app.domain.DayBar
+import com.wattsup.app.domain.MonthCalendar
+import com.wattsup.app.domain.WeekStart
 import com.wattsup.app.domain.Workout
 import com.wattsup.app.ui.components.CircleIconButton
 import com.wattsup.app.ui.components.MicroLabel
 import com.wattsup.app.ui.components.PillButton
 import com.wattsup.app.ui.components.RadialGlow
+import com.wattsup.app.ui.components.RollingNumber
+import com.wattsup.app.ui.components.SegmentedControl
 import com.wattsup.app.ui.components.SignalRings
 import com.wattsup.app.ui.components.WattsCard
 import com.wattsup.app.ui.theme.InterTight
@@ -50,13 +67,19 @@ import com.wattsup.app.ui.theme.JetBrainsMono
 import com.wattsup.app.ui.theme.WattsTheme
 import com.wattsup.app.ui.theme.WattsType
 import com.wattsup.app.util.formatCompactCount
-import com.wattsup.app.util.formatCount
 import com.wattsup.app.util.formatDuration
 import com.wattsup.app.util.formatShortDuration
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
 
 /**
- * History: empty state with a direct "start a set" action, or the 7-day bar card followed by
- * day-grouped workout rows. Tapping a row opens [HistoryDetailScreen].
+ * History: list and month-calendar views. The list shows the 7-day bar card and day-grouped
+ * workout rows; the calendar shows active-day streaks for past months, limited to the tracking
+ * window from the date tracking began (the start date is ringed). Both modes use the selected
+ * week start (Sunday or Monday). Tapping a row opens [HistoryDetailScreen].
  */
 @Composable
 fun HistoryScreen(
@@ -65,8 +88,35 @@ fun HistoryScreen(
     onStartWorkout: () -> Unit,
     onOpenWorkout: (String) -> Unit,
     modifier: Modifier = Modifier,
+    trackingSince: LocalDate = LocalDate.now(),
+    weekStart: WeekStart = WeekStart.SUNDAY,
+    today: LocalDate = LocalDate.now(),
 ) {
     val colors = WattsTheme.colors
+    val effectiveSince = if (trackingSince.isAfter(today)) today else trackingSince
+    val todayMonth = YearMonth.from(today)
+    val trackingMonth = YearMonth.from(effectiveSince)
+    val maxOffset = ChronoUnit.MONTHS.between(trackingMonth, todayMonth).toInt().coerceAtLeast(0)
+
+    var showCalendar by rememberSaveable { mutableStateOf(false) }
+    var monthOffset by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(effectiveSince, today) {
+        if (monthOffset > maxOffset) monthOffset = maxOffset
+        if (monthOffset < 0) monthOffset = 0
+    }
+    val safeOffset = monthOffset.coerceIn(0, maxOffset)
+    val shownMonth = todayMonth.minusMonths(safeOffset.toLong())
+    val calendar = remember(dashboard.workouts, today, shownMonth, effectiveSince, weekStart) {
+        DashboardCalculator.computeMonthCalendar(
+            workouts = dashboard.workouts,
+            today = today,
+            month = shownMonth,
+            trackingSince = effectiveSince,
+            weekStart = weekStart,
+            locale = Locale.getDefault(),
+        )
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -130,9 +180,23 @@ fun HistoryScreen(
                     letterSpacing = (-2.2).sp,
                 ),
             )
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(16.dp))
+            SegmentedControl(
+                options = listOf("list", "calendar"),
+                selectedIndex = if (showCalendar) 1 else 0,
+                onSelect = { showCalendar = it == 1 },
+            )
+            Spacer(Modifier.height(16.dp))
 
-            if (dashboard.workouts.isEmpty()) {
+            if (showCalendar) {
+                MonthCalendarCard(
+                    calendar = calendar,
+                    canGoOlder = safeOffset < maxOffset,
+                    canGoNewer = safeOffset > 0,
+                    onOlder = { monthOffset = (safeOffset + 1).coerceAtMost(maxOffset) },
+                    onNewer = { monthOffset = (safeOffset - 1).coerceAtLeast(0) },
+                )
+            } else if (dashboard.workouts.isEmpty()) {
                 HistoryEmpty(onStartWorkout = onStartWorkout)
             } else {
                 Last7DaysCard(dashboard)
@@ -151,6 +215,301 @@ fun HistoryScreen(
                 }
             }
             Spacer(Modifier.height(28.dp))
+        }
+    }
+}
+
+@Composable
+private fun MonthCalendarCard(
+    calendar: MonthCalendar,
+    canGoOlder: Boolean,
+    canGoNewer: Boolean,
+    onOlder: () -> Unit,
+    onNewer: () -> Unit,
+) {
+    val colors = WattsTheme.colors
+    val monthTitle = remember(calendar.month) {
+        DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
+            .format(calendar.month.atDay(1))
+            .lowercase(Locale.getDefault())
+    }
+    val startedLabel = remember(calendar.trackingSince) {
+        "started " + DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
+            .format(calendar.trackingSince)
+            .lowercase(Locale.getDefault())
+    }
+    WattsCard(modifier = Modifier.fillMaxWidth(), radius = 30.dp) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                CircleIconButton(
+                    icon = Icons.Rounded.ChevronLeft,
+                    contentDescription = "previous month",
+                    onClick = onOlder,
+                    enabled = canGoOlder,
+                    containerColor = colors.surfaceAlt,
+                    contentColor = colors.ink,
+                    borderColor = null,
+                    size = 40.dp,
+                    iconSize = 20.dp,
+                )
+                Text(
+                    text = monthTitle,
+                    color = colors.ink,
+                    style = TextStyle(
+                        fontFamily = InterTight,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 21.sp,
+                        lineHeight = 24.sp,
+                        letterSpacing = (-0.5).sp,
+                    ),
+                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center,
+                )
+                CircleIconButton(
+                    icon = Icons.Rounded.ChevronRight,
+                    contentDescription = "next month",
+                    onClick = onNewer,
+                    enabled = canGoNewer,
+                    containerColor = colors.surfaceAlt,
+                    contentColor = colors.ink,
+                    borderColor = null,
+                    size = 40.dp,
+                    iconSize = 20.dp,
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(modifier = Modifier.fillMaxWidth()) {
+                calendar.weekdayLetters.forEach { letter ->
+                    Text(
+                        text = letter,
+                        color = colors.inkMuted,
+                        style = TextStyle(
+                            fontFamily = JetBrainsMono,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
+                            letterSpacing = 0.6.sp,
+                        ),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            calendar.weeks.forEach { week ->
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    week.days.forEach { cell ->
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (cell != null) CalendarDayCell(cell)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(colors.hairline),
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(modifier = Modifier.fillMaxWidth()) {
+                CalendarStat(
+                    label = "reps",
+                    value = calendar.totalReps,
+                    modifier = Modifier.weight(1f),
+                    formatter = { formatCompactCount(it) },
+                )
+                CalendarStat(
+                    label = "active days",
+                    value = calendar.activeDays,
+                    modifier = Modifier.weight(1f),
+                )
+                CalendarStat(
+                    label = "best streak",
+                    value = calendar.bestStreak,
+                    modifier = Modifier.weight(1f),
+                    formatter = { "$it" },
+                    valueSuffix = if (calendar.bestStreak == 1) " day" else " days",
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(13.dp)
+                            .border(1.5.dp, colors.ink, CircleShape),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = startedLabel,
+                        color = colors.inkMuted,
+                        style = WattsType.settingSubtitle.copy(fontSize = 12.sp, lineHeight = 15.sp),
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .background(colors.volt, CircleShape)
+                            .border(1.5.dp, colors.ink, CircleShape),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "today",
+                        color = colors.inkMuted,
+                        style = WattsType.settingSubtitle.copy(fontSize = 12.sp, lineHeight = 15.sp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(7.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(11.dp)
+                        .background(colors.ink, CircleShape),
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = "a filled day has at least one rep",
+                    color = colors.inkMuted,
+                    style = WattsType.settingSubtitle.copy(fontSize = 12.sp, lineHeight = 15.sp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarStat(
+    label: String,
+    value: Int,
+    modifier: Modifier = Modifier,
+    formatter: (Int) -> String = { "$it" },
+    valueSuffix: String = "",
+) {
+    val colors = WattsTheme.colors
+    Column(modifier = modifier) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            RollingNumber(
+                value = value,
+                style = TextStyle(
+                    fontFamily = InterTight,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 23.sp,
+                    lineHeight = 25.sp,
+                    letterSpacing = (-0.6).sp,
+                ),
+                color = colors.ink,
+                durationMs = 520,
+                formatter = formatter,
+            )
+            if (valueSuffix.isNotEmpty()) {
+                Text(
+                    text = valueSuffix,
+                    color = colors.ink,
+                    style = TextStyle(
+                        fontFamily = InterTight,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        lineHeight = 22.sp,
+                        letterSpacing = (-0.1).sp,
+                    ),
+                    modifier = Modifier.padding(bottom = 1.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = label,
+            color = colors.inkMuted,
+            style = TextStyle(
+                fontFamily = InterTight,
+                fontWeight = FontWeight.Medium,
+                fontSize = 12.5.sp,
+                lineHeight = 16.sp,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun CalendarDayCell(cell: CalendarDay) {
+    val colors = WattsTheme.colors
+    if (cell.isBeforeTracking) {
+        // Before the tracking start date, numbers stay visible only as a faint grid hint. They are
+        // never active, ringed, counted in totals or clickable, and earlier months are unreachable.
+        Box(modifier = Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+            Text(
+                text = cell.dayOfMonth.toString(),
+                color = colors.inkFaint.copy(alpha = 0.42f),
+                style = TextStyle(
+                    fontFamily = InterTight,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 12.5.sp,
+                    lineHeight = 14.sp,
+                ),
+            )
+        }
+        return
+    }
+    Box(
+        modifier = Modifier.size(42.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (cell.isStartDate) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .border(2.dp, colors.ink, CircleShape),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .background(if (cell.isActive) colors.ink else Color.Transparent, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = cell.dayOfMonth.toString(),
+                color = when {
+                    cell.isActive -> colors.onInk
+                    cell.isFuture -> colors.inkFaint
+                    cell.isStartDate || cell.isToday -> colors.ink
+                    else -> colors.inkMuted
+                },
+                style = TextStyle(
+                    fontFamily = InterTight,
+                    fontWeight = if (cell.isActive || cell.isToday) FontWeight.Bold else FontWeight.SemiBold,
+                    fontSize = 13.5.sp,
+                    lineHeight = 15.sp,
+                    letterSpacing = (-0.1).sp,
+                ),
+            )
+            if (cell.isToday) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .offset(y = 3.dp)
+                        .size(9.dp)
+                        .background(colors.volt, CircleShape)
+                        .border(1.5.dp, colors.ink, CircleShape),
+                )
+            }
         }
     }
 }
@@ -238,11 +597,28 @@ private fun Last7DaysCard(dashboard: DashboardData) {
                     color = colors.ink,
                     style = WattsType.cardTitle.copy(fontSize = 21.sp, lineHeight = 24.sp),
                 )
-                Text(
-                    text = "${formatCompactCount(total).uppercase()} REPS",
-                    color = colors.inkMuted,
-                    style = WattsType.label.copy(fontSize = 10.sp, lineHeight = 12.sp, letterSpacing = 1.0.sp),
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RollingNumber(
+                        value = total,
+                        style = WattsType.label.copy(
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
+                            letterSpacing = 1.0.sp,
+                        ),
+                        color = colors.inkMuted,
+                        durationMs = 520,
+                        formatter = { formatCompactCount(it).uppercase() },
+                    )
+                    Text(
+                        text = " REPS",
+                        color = colors.inkMuted,
+                        style = WattsType.label.copy(
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
+                            letterSpacing = 1.0.sp,
+                        ),
+                    )
+                }
             }
             Spacer(Modifier.height(18.dp))
             Row(
@@ -326,9 +702,8 @@ private fun HistoryWorkoutCard(
             .padding(start = 18.dp, end = 14.dp, top = 15.dp, bottom = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = workout.reps.toString(),
-            color = colors.ink,
+        RollingNumber(
+            value = workout.reps,
             style = TextStyle(
                 fontFamily = InterTight,
                 fontWeight = FontWeight.Black,
@@ -336,6 +711,9 @@ private fun HistoryWorkoutCard(
                 lineHeight = 32.sp,
                 letterSpacing = (-1.1).sp,
             ),
+            color = colors.ink,
+            durationMs = 520,
+            formatter = { it.toString() },
         )
         Spacer(Modifier.width(9.dp))
         Column(modifier = Modifier.weight(1f)) {

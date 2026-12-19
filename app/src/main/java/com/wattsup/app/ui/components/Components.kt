@@ -1,9 +1,9 @@
 package com.wattsup.app.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -12,6 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,6 +20,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -37,9 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,7 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.wattsup.app.util.formatCount
+import com.wattsup.app.util.formatCompactCount
 import com.wattsup.app.ui.theme.InterTight
 import com.wattsup.app.ui.theme.WattsTheme
 import com.wattsup.app.ui.theme.WattsType
@@ -340,7 +341,7 @@ fun CircleIconButton(
     }
 }
 
-/** Inset pill with equal-width options; selected option is an ink pill. */
+/** Inset pill with equal-width options; the selected ink pill slides between choices. */
 @Composable
 fun SegmentedControl(
     options: List<String>,
@@ -351,65 +352,87 @@ fun SegmentedControl(
 ) {
     val colors = WattsTheme.colors
     val shape = RoundedCornerShape(percent = 50)
-    Row(
+    val count = options.size.coerceAtLeast(1)
+    val safeIndex = selectedIndex.coerceIn(0, count - 1)
+    Box(
         modifier = modifier
             .fillMaxWidth()
+            .height(height)
             .background(colors.surfaceAlt, shape)
-            .padding(3.dp)
             .selectableGroup(),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        options.forEachIndexed { index, label ->
-            val selected = index == selectedIndex
-            val interactionSource = remember { MutableInteractionSource() }
-            val pressed by interactionSource.collectIsPressedAsState()
-            val scale by animateFloatAsState(
-                targetValue = if (pressed) 0.96f else 1f,
-                animationSpec = tween(90),
-                label = "segmentPress",
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(3.dp),
+        ) {
+            val segmentWidth = maxWidth / count
+            val pillOffset by animateDpAsState(
+                targetValue = segmentWidth * safeIndex,
+                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                label = "segmentPill",
             )
             Box(
                 modifier = Modifier
-                    .weight(1f)
-                    .height(height - 6.dp)
-                    .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                    }
-                    .clip(shape)
-                    .background(if (selected) colors.ink else Color.Transparent, shape)
-                    .selectable(
-                        selected = selected,
-                        interactionSource = interactionSource,
-                        indication = null,
-                        role = Role.RadioButton,
-                        onClick = { onSelect(index) },
-                    )
-                    .padding(horizontal = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    color = if (selected) colors.onInk else colors.inkMuted,
-                    style = TextStyle(
-                        fontFamily = InterTight,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                        fontSize = 13.5.sp,
-                        lineHeight = 16.sp,
-                        letterSpacing = (-0.15).sp,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
+                    .offset { IntOffset(pillOffset.roundToPx(), 0) }
+                    .width(segmentWidth)
+                    .fillMaxHeight()
+                    .background(colors.ink, shape),
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            options.forEachIndexed { index, label ->
+                val selected = index == safeIndex
+                val textColor by animateColorAsState(
+                    targetValue = if (selected) colors.onInk else colors.inkMuted,
+                    animationSpec = tween(durationMillis = 220),
+                    label = "segmentText",
                 )
+                val interactionSource = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(shape)
+                        .selectable(
+                            selected = selected,
+                            interactionSource = interactionSource,
+                            indication = null,
+                            role = Role.RadioButton,
+                            onClick = { onSelect(index) },
+                        )
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        color = textColor,
+                        style = TextStyle(
+                            fontFamily = InterTight,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                            fontSize = 13.5.sp,
+                            lineHeight = 16.sp,
+                            letterSpacing = (-0.15).sp,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
         }
     }
 }
 
 /**
- * Custom switch: 52 × 32 dp track with animated thumb. On = ink track, onInk thumb with a volt
- * center dot; off = surfaceAlt track with inkFaint thumb. The 54 × 44 dp touch target wraps it.
+ * Custom switch: 52 × 32 dp track with animated thumb and animated colors. On = ink track, onInk
+ * thumb with a volt center dot; off = surfaceAlt track with inkFaint thumb. The 54 × 44 dp touch
+ * target wraps it.
  */
 @Composable
 fun WattsSwitch(
@@ -423,8 +446,28 @@ fun WattsSwitch(
     val interactionSource = remember { MutableInteractionSource() }
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) 25.dp else 4.dp,
-        animationSpec = tween(durationMillis = 180),
+        animationSpec = tween(durationMillis = 200),
         label = "switchThumb",
+    )
+    val trackColor by animateColorAsState(
+        targetValue = if (checked) colors.ink else colors.surfaceAlt,
+        animationSpec = tween(durationMillis = 200),
+        label = "switchTrack",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (checked) Color.Transparent else colors.hairline,
+        animationSpec = tween(durationMillis = 200),
+        label = "switchBorder",
+    )
+    val thumbColor by animateColorAsState(
+        targetValue = if (checked) colors.onInk else colors.inkFaint,
+        animationSpec = tween(durationMillis = 200),
+        label = "switchThumbColor",
+    )
+    val dotAlpha by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "switchDot",
     )
     val trackShape = RoundedCornerShape(percent = 50)
     val thumbShape = CircleShape
@@ -454,26 +497,23 @@ fun WattsSwitch(
             modifier = Modifier
                 .width(52.dp)
                 .height(32.dp)
-                .background(if (checked) colors.ink else colors.surfaceAlt, trackShape)
-                .then(
-                    if (!checked) Modifier.border(1.dp, colors.hairline, trackShape) else Modifier,
-                ),
+                .background(trackColor, trackShape)
+                .border(1.dp, borderColor, trackShape),
         ) {
             Box(
                 modifier = Modifier
                     .offset { IntOffset(thumbOffset.roundToPx(), 0) }
                     .align(Alignment.CenterStart)
                     .size(24.dp)
-                    .background(if (checked) colors.onInk else colors.inkFaint, thumbShape),
+                    .background(thumbColor, thumbShape),
                 contentAlignment = Alignment.Center,
             ) {
-                if (checked) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .background(colors.volt, thumbShape),
-                    )
-                }
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .alpha(dotAlpha)
+                        .background(colors.volt, thumbShape),
+                )
             }
         }
     }
@@ -606,65 +646,37 @@ fun WattsDialog(
     }
 }
 
-/**
- * Big number that counts up from zero on first composition and animates between later values.
- * Uses Int (32-bit) so it stays exact; global counters above 2.1 billion should switch to a
- * non-animated Long text, which is far beyond the expected range for this app.
- */
-@Composable
-fun AnimatedCount(
-    value: Int,
-    style: TextStyle,
-    color: Color,
-    modifier: Modifier = Modifier,
-    durationMs: Int = 650,
-    formatter: (Int) -> String = { formatCount(it) },
-) {
-    var target by remember { mutableIntStateOf(0) }
-    LaunchedEffect(value) { target = value }
-    val animated by animateIntAsState(
-        targetValue = target,
-        animationSpec = tween(durationMillis = durationMs, easing = FastOutSlowInEasing),
-        label = "animatedCount",
-    )
-    Text(
-        text = formatter(animated),
-        style = style,
-        color = color,
-        maxLines = 1,
-        softWrap = false,
-        modifier = modifier,
-    )
-}
-
-/** Shared stat cell: bold value over a lowercase label (or the inverse for inset strips). */
+/** Shared stat cell: mechanical rolling value over a lowercase label (or the inverse for strips). */
 @Composable
 fun StatCell(
     label: String,
-    value: String,
+    value: Int,
     modifier: Modifier = Modifier,
     valueColor: Color = WattsTheme.colors.ink,
     labelColor: Color = WattsTheme.colors.inkMuted,
     valueSize: TextUnit = 28.sp,
     labelSize: TextUnit = 13.sp,
     alignment: Alignment.Horizontal = Alignment.Start,
+    formatter: (Int) -> String = { formatCompactCount(it) },
+    durationMs: Int = 560,
 ) {
     Column(
         modifier = modifier,
         horizontalAlignment = alignment,
     ) {
-        Text(
-            text = value,
-            color = valueColor,
+        RollingNumber(
+            value = value,
             style = TextStyle(
                 fontFamily = InterTight,
                 fontWeight = FontWeight.Bold,
                 fontSize = valueSize,
-                lineHeight = valueSize * 1.02f,
+                lineHeight = valueSize,
                 letterSpacing = (-0.03f * valueSize.value).sp,
             ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            color = valueColor,
+            modifier = Modifier.fillMaxWidth(),
+            durationMs = durationMs,
+            formatter = formatter,
         )
         Spacer(Modifier.height(4.dp))
         Text(

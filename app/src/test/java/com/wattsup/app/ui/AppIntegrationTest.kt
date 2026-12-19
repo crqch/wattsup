@@ -1,6 +1,7 @@
 package com.wattsup.app.ui
 
 import android.content.Context
+import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
@@ -15,14 +16,20 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.wattsup.app.AppContainer
 import com.wattsup.app.MainViewModel
+import com.wattsup.app.domain.BackupCodec
+import com.wattsup.app.domain.Settings
+import java.io.File
+import java.time.LocalDate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -51,6 +58,16 @@ class AppIntegrationTest {
     private fun settle() {
         composeRule.waitForIdle()
         composeRule.mainClock.advanceTimeBy(900L)
+        composeRule.waitForIdle()
+    }
+
+    /** Presses a node, keeps it held past its hold threshold, then lifts the finger. */
+    private fun holdText(text: String, holdMs: Long = 3_400L) {
+        composeRule.onNodeWithText(text).performTouchInput {
+            down(center)
+            advanceEventTime(holdMs)
+            up()
+        }
         composeRule.waitForIdle()
     }
 
@@ -84,6 +101,10 @@ class AppIntegrationTest {
             Box(modifier = Modifier.fillMaxSize()) { WattsApp(viewModel) }
         }
 
+        // A fresh install anchors the calendar tracking start date to today.
+        val freshSettings = waitForSettings(container) { it.trackingSince == LocalDate.now().toString() }
+        assertEquals(LocalDate.now().toString(), freshSettings.trackingSince)
+
         // First launch → onboarding page 1.
         waitForText("let's go")
         composeRule.onNodeWithText("let's go").performClick()
@@ -104,10 +125,19 @@ class AppIntegrationTest {
         assertFalse("keep it local must never opt in", onboarded.globalOptIn)
         assertEquals(0, runBlocking { container.workoutRepository.pendingCount() })
 
-        // Start a workout without camera permission: manual +1 works.
+        // Start a workout: a get-ready countdown appears before any rep can be counted.
         composeRule.onNodeWithText("start workout").performScrollTo().performClick()
+        waitForText("get into plank position.")
+        val preparing = viewModel.activeWorkout.value
+        assertNotNull(preparing)
+        assertTrue("session should open in the get-ready countdown", preparing!!.preparing)
+        composeRule.onNodeWithContentDescription("add a rep").assertDoesNotExist()
+        // Skip the countdown to drive the manual flow deterministically. Without camera
+        // permission the workout still works with manual +1.
+        composeRule.onNodeWithText("start now").performClick()
         waitForContentDescription("add a rep")
         assertNotNull(viewModel.activeWorkout.value)
+        assertFalse(viewModel.activeWorkout.value!!.preparing)
         composeRule.onNodeWithText("finish set").assertIsNotEnabled()
         composeRule.onNodeWithContentDescription("add a rep").performClick()
         composeRule.waitForIdle()
@@ -121,8 +151,8 @@ class AppIntegrationTest {
         assertEquals(2, afterManual!!.currentReps)
         assertEquals(2, afterManual.totalReps)
 
-        // Finish the set → rest sheet with the logged set; then finish the workout from rest.
-        composeRule.onNodeWithText("finish set").performClick()
+        // Finishing a set is a 3 second hold; completion opens the rest sheet with the logged set.
+        holdText("finish set")
         waitForText("set 1 logged.")
         val resting = viewModel.activeWorkout.value
         assertNotNull(resting)
@@ -131,7 +161,11 @@ class AppIntegrationTest {
         assertEquals(2, resting.setNumber)
         assertEquals(0, resting.currentReps)
 
+        // Finishing from rest opens the confirmation modal; finishing is another hold action.
         composeRule.onNodeWithText("finish workout").performClick()
+        waitForText("finish this session?")
+        assertTrue(viewModel.activeWorkout.value?.resting == true)
+        holdText("finish")
 
         // Summary screen + persisted Room row; no pending contribution because opt-out.
         waitForText("WORKOUT COMPLETE")
@@ -185,6 +219,107 @@ class AppIntegrationTest {
         val optedOut = runBlocking { container.settingsRepository.settings.first() }
         assertFalse(optedOut.globalOptIn)
         assertEquals(0, container.workoutRepository.pendingCountBlocking())
+
+        // Backup export writes a valid JSON backup of the saved workout.
+        val exportFile = File(context.cacheDir, "wattsup-export-test.json")
+        composeRule.runOnIdle { viewModel.exportData(Uri.fromFile(exportFile)) }
+        val exportMessage = waitForBackupMessage(viewModel)
+        assertTrue("unexpected export message: $exportMessage", exportMessage?.startsWith("backup saved") == true)
+        assertTrue(exportFile.exists())
+        val exported = BackupCodec.decode(exportFile.readText())
+        assertEquals(1, exported.workouts.size)
+        assertEquals(2, exported.workouts.single().reps)
+
+        // Import a valid backup whose calendar start date is older than today. Import replaces
+        // history and restores the start date from the file, without queueing any contribution.
+        val olderStart = LocalDate.now().minusDays(4)
+        val importFile = File(context.cacheDir, "wattsup-import-test.json")
+        importFile.writeText(BackupCodec.encode(olderStart, exported.workouts))
+        composeRule.runOnIdle {
+            viewModel.clearBackupMessage()
+            viewModel.importData(Uri.fromFile(importFile))
+        }
+        val importMessage = waitForBackupMessage(viewModel)
+        assertTrue("unexpected import message: $importMessage", importMessage?.startsWith("imported") == true)
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            viewModel.dashboard.value.workouts.size == 1
+        }
+        val afterImport = runBlocking {
+            withTimeout(10_000L) {
+                container.settingsRepository.settings.first { it.trackingSince == olderStart.toString() }
+            }
+        }
+        assertEquals(olderStart.toString(), afterImport.trackingSince)
+        assertEquals(0, container.workoutRepository.pendingCountBlocking())
+
+        // Clearing local history resets the calendar start date to today and the local shared
+        // counter to zero. Importing the original backup restores the workout again.
+        composeRule.runOnIdle {
+            viewModel.clearBackupMessage()
+            viewModel.clearHistory()
+        }
+        settle()
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            viewModel.dashboard.value.workouts.isEmpty()
+        }
+        // resetTrackingState runs after clearHistory on the main coroutine, so keep pumping the
+        // Compose/Robolectric looper until the DataStore reset is observable.
+        val afterClear = waitForSettings(container) {
+            it.trackingSince == LocalDate.now().toString() && it.sharedReps == 0
+        }
+        assertEquals(LocalDate.now().toString(), afterClear.trackingSince)
+        assertEquals(0, afterClear.sharedReps)
+
+        composeRule.runOnIdle {
+            viewModel.clearBackupMessage()
+            viewModel.importData(Uri.fromFile(exportFile))
+        }
+        val secondImportMessage = waitForBackupMessage(viewModel)
+        assertTrue(
+            "unexpected second import message: $secondImportMessage",
+            secondImportMessage?.startsWith("imported") == true,
+        )
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            viewModel.dashboard.value.workouts.size == 1
+        }
+        assertEquals(0, container.workoutRepository.pendingCountBlocking())
+    }
+
+    /**
+     * File export/import hops onto Dispatchers.IO and back to the main coroutine dispatcher. Sleep
+     * briefly and pump Compose/Robolectric idling between checks so that continuation runs.
+     */
+    private fun waitForBackupMessage(viewModel: MainViewModel, timeoutMs: Long = 10_000L): String? {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            composeRule.waitForIdle()
+            composeRule.mainClock.advanceTimeBy(50L)
+            viewModel.backupMessage.value?.let { return it }
+            Thread.sleep(40L)
+        }
+        return viewModel.backupMessage.value
+    }
+
+    private fun waitForSettings(
+        container: AppContainer,
+        timeoutMs: Long = 10_000L,
+        predicate: (Settings) -> Boolean,
+    ): Settings {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        var last: Settings? = null
+        while (System.currentTimeMillis() < deadline) {
+            composeRule.waitForIdle()
+            composeRule.mainClock.advanceTimeBy(50L)
+            val current = runBlocking {
+                withTimeoutOrNull(250L) { container.settingsRepository.settings.first() }
+            }
+            if (current != null) {
+                last = current
+                if (predicate(current)) return current
+            }
+            Thread.sleep(40L)
+        }
+        throw AssertionError("settings condition not met; last=$last")
     }
 
     private fun waitForSwitch(description: String, on: Boolean) {

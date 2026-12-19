@@ -43,11 +43,11 @@ import com.wattsup.app.domain.ConnectionState
 import com.wattsup.app.domain.DashboardData
 import com.wattsup.app.domain.DayMark
 import com.wattsup.app.domain.GlobalUiState
-import com.wattsup.app.ui.components.AnimatedCount
 import com.wattsup.app.ui.components.CircleIconButton
 import com.wattsup.app.ui.components.GlobeGlyph
 import com.wattsup.app.ui.components.PillButton
 import com.wattsup.app.ui.components.RadialGlow
+import com.wattsup.app.ui.components.RollingNumber
 import com.wattsup.app.ui.components.SignalRings
 import com.wattsup.app.ui.components.StatCell
 import com.wattsup.app.ui.components.WattsCard
@@ -180,7 +180,7 @@ private fun TodayCard(dashboard: DashboardData) {
                 .padding(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AnimatedCount(
+            RollingNumber(
                 value = dashboard.todayReps,
                 style = TextStyle(
                     fontFamily = InterTight,
@@ -190,9 +190,8 @@ private fun TodayCard(dashboard: DashboardData) {
                     letterSpacing = (-0.04f * heroSize.value).sp,
                 ),
                 color = colors.ink,
-                modifier = Modifier.clearAndSetSemantics {
-                    contentDescription = "${dashboard.todayReps} push-ups today"
-                },
+                contentDescription = "${dashboard.todayReps} push-ups today",
+                durationMs = 680,
             )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.padding(top = 3.dp)) {
@@ -240,17 +239,17 @@ private fun TodayCard(dashboard: DashboardData) {
             Row(modifier = Modifier.fillMaxWidth()) {
                 StatCell(
                     label = "this week",
-                    value = formatCompactCount(dashboard.weekReps),
+                    value = dashboard.weekReps,
                     modifier = Modifier.weight(1f),
                 )
                 StatCell(
                     label = "this month",
-                    value = formatCompactCount(dashboard.monthReps),
+                    value = dashboard.monthReps,
                     modifier = Modifier.weight(1f),
                 )
                 StatCell(
                     label = "all time",
-                    value = formatCompactCount(dashboard.allTimeReps),
+                    value = dashboard.allTimeReps,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -286,9 +285,8 @@ private fun ThisWeekCard(dashboard: DashboardData) {
                         modifier = Modifier.size(22.dp),
                     )
                     Spacer(Modifier.width(5.dp))
-                    Text(
-                        text = dashboard.streak.toString(),
-                        color = colors.ink,
+                    RollingNumber(
+                        value = dashboard.streak,
                         style = TextStyle(
                             fontFamily = InterTight,
                             fontWeight = FontWeight.Bold,
@@ -296,6 +294,8 @@ private fun ThisWeekCard(dashboard: DashboardData) {
                             lineHeight = 22.sp,
                             letterSpacing = (-0.3).sp,
                         ),
+                        color = colors.ink,
+                        durationMs = 480,
                     )
                 }
             }
@@ -521,7 +521,7 @@ private fun GlobalCounterCard(global: GlobalUiState) {
                     totalText.length == 11 -> 44.sp
                     else -> 38.sp
                 }
-                AnimatedCount(
+                RollingNumber(
                     value = snapshot.total.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
                     style = TextStyle(
                         fontFamily = InterTight,
@@ -531,6 +531,7 @@ private fun GlobalCounterCard(global: GlobalUiState) {
                         letterSpacing = (-0.04f * heroSize.value).sp,
                     ),
                     color = onCard,
+                    durationMs = 680,
                 )
             }
             Spacer(Modifier.height(16.dp))
