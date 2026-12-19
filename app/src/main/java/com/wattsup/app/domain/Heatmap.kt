@@ -1,0 +1,158 @@
+package com.wattsup.app.domain
+
+import java.time.LocalDate
+
+/** One day in the push-up heatmap grid. */
+data class HeatmapDay(
+    val date: LocalDate,
+    val reps: Int,
+    /** 0 = none, 1..4 = increasing intensity. */
+    val level: Int,
+    val isToday: Boolean,
+    val isFuture: Boolean,
+    val isBeforeTracking: Boolean,
+    val isFirstDay: Boolean = false,
+)
+
+/** Seven days in one heatmap column, starting on the chosen week start day. */
+data class HeatmapWeek(val days: List<HeatmapDay>)
+
+/**
+ * An emoji achievement badge pinned near a heatmap day (for example the hatching chick on the
+ * tracking start day). Future milestones can add more badges without changing the grid renderers.
+ */
+data class HeatmapBadge(
+    val date: LocalDate,
+    val emoji: String,
+    val rotationDegrees: Float = -16f,
+)
+
+/** Rolling window of daily push-up activity for the in-app heatmap and home-screen widget. */
+data class PushupHeatmap(
+    val weeks: List<HeatmapWeek>,
+    val startDate: LocalDate,
+    val endDate: LocalDate,
+    val totalReps: Int,
+    val activeDays: Int,
+    val bestDayReps: Int,
+    val currentStreak: Int,
+    val firstDay: LocalDate? = null,
+    val badges: List<HeatmapBadge> = emptyList(),
+)
+
+/**
+ * Builds a compact contribution-style heatmap for push-ups. Weeks are columns (oldest to newest)
+ * and days run top to bottom in the configured week order. Days after today are marked future and
+ * days before the tracking start date stay empty, matching the History calendar rules.
+ */
+object HeatmapCalculator {
+    const val DEFAULT_WEEKS = 15
+
+    fun compute(
+        workouts: List<Workout>,
+        today: LocalDate,
+        weeks: Int = DEFAULT_WEEKS,
+        weekStart: WeekStart = WeekStart.SUNDAY,
+        trackingSince: LocalDate? = null,
+    ): PushupHeatmap {
+        val columnCount = weeks.coerceIn(4, 52)
+        val startOfCurrentWeek = startOfWeek(today, weekStart)
+        val startDate = startOfCurrentWeek.minusWeeks((columnCount - 1).toLong())
+        val endDate = startOfCurrentWeek.plusDays(6)
+        val effectiveTracking = trackingSince?.let { if (it.isAfter(today)) today else it }
+        val earliestWorkoutDate = workouts.mapNotNull { workout ->
+            runCatching { LocalDate.parse(workout.localDate) }.getOrNull()
+        }.filter { it <= today }.minOrNull()
+        val firstDay = effectiveTracking ?: earliestWorkoutDate
+        val repsByDate = HashMap<LocalDate, Int>()
+        for (workout in workouts) {
+            val date = runCatching { LocalDate.parse(workout.localDate) }.getOrNull() ?: continue
+            if (date.isBefore(startDate) || date.isAfter(endDate)) continue
+            if (effectiveTracking != null && date.isBefore(effectiveTracking)) continue
+            repsByDate[date] = (repsByDate[date] ?: 0) + workout.reps
+        }
+
+        var totalReps = 0
+        var activeDays = 0
+        var bestDayReps = 0
+        val columns = mutableListOf<HeatmapWeek>()
+        for (weekIndex in 0 until columnCount) {
+            val days = mutableListOf<HeatmapDay>()
+            for (dayIndex in 0 until 7) {
+                val date = startDate.plusDays((weekIndex * 7 + dayIndex).toLong())
+                val isFuture = date.isAfter(today)
+                val isBeforeTracking = effectiveTracking != null && date.isBefore(effectiveTracking)
+                val reps = if (isFuture || isBeforeTracking) 0 else repsByDate[date] ?: 0
+                if (!isFuture && !isBeforeTracking) {
+                    totalReps += reps
+                    if (reps > 0) activeDays += 1
+                    if (reps > bestDayReps) bestDayReps = reps
+                }
+                days += HeatmapDay(
+                    date = date,
+                    reps = reps,
+                    level = if (isFuture || isBeforeTracking) 0 else levelFor(reps),
+                    isToday = date == today,
+                    isFuture = isFuture,
+                    isBeforeTracking = isBeforeTracking,
+                    isFirstDay = date == firstDay,
+                )
+            }
+            columns += HeatmapWeek(days)
+        }
+        val badges = if (firstDay != null && !firstDay.isBefore(startDate) && !firstDay.isAfter(today)) {
+            listOf(HeatmapBadge(date = firstDay, emoji = "\uD83D\uDC23", rotationDegrees = -16f))
+        } else {
+            emptyList()
+        }
+        return PushupHeatmap(
+            weeks = columns,
+            startDate = startDate,
+            endDate = endDate,
+            totalReps = totalReps,
+            activeDays = activeDays,
+            bestDayReps = bestDayReps,
+            currentStreak = currentStreak(workouts, today, effectiveTracking),
+            firstDay = firstDay,
+            badges = badges,
+        )
+    }
+
+    /** Fixed thresholds keep intensity comparable across weeks and simple to draw in a widget. */
+    fun levelFor(reps: Int): Int = when {
+        reps <= 0 -> 0
+        reps <= 9 -> 1
+        reps <= 19 -> 2
+        reps <= 34 -> 3
+        else -> 4
+    }
+
+    private fun startOfWeek(date: LocalDate, weekStart: WeekStart): LocalDate {
+        val current = date.dayOfWeek.value % 7
+        val target = weekStart.dayOfWeek.value % 7
+        val delta = (current - target + 7) % 7
+        return date.minusDays(delta.toLong())
+    }
+
+    private fun currentStreak(
+        workouts: List<Workout>,
+        today: LocalDate,
+        trackingSince: LocalDate?,
+    ): Int {
+        val activeDates = workouts.mapNotNull { workout ->
+            runCatching { LocalDate.parse(workout.localDate) }.getOrNull()
+        }.filter { it <= today && (trackingSince == null || !it.isBefore(trackingSince)) }.toHashSet()
+        if (activeDates.isEmpty()) return 0
+        var cursor = when {
+            today in activeDates -> today
+            today.minusDays(1) in activeDates -> today.minusDays(1)
+            else -> return 0
+        }
+        var streak = 0
+        while (cursor in activeDates) {
+            streak += 1
+            cursor = cursor.minusDays(1)
+        }
+        return streak
+    }
+}

@@ -86,7 +86,7 @@ class FlowTest {
     }
 
     /** Presses a node, keeps it held past its hold threshold, then lifts the finger. */
-    private fun holdText(text: String, holdMs: Long = 3_400L) {
+    private fun holdText(text: String, holdMs: Long = 2_000L) {
         composeRule.onNodeWithText(text).performTouchInput {
             down(center)
             advanceEventTime(holdMs)
@@ -218,6 +218,8 @@ class FlowTest {
         composeRule.onNodeWithContentDescription("9,727,929").assertIsDisplayed()
         composeRule.onNodeWithText("today", substring = false).assertIsDisplayed()
         composeRule.onNodeWithText("TODAY +12,480").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("push-up heatmap", substring = true).assertExists()
+        composeRule.onNodeWithText("push-up heatmap").assertExists()
 
         composeRule.onNodeWithText("start workout").performScrollTo().performClick()
         composeRule.onNodeWithContentDescription("your history").performScrollTo().performClick()
@@ -293,7 +295,7 @@ class FlowTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("leave without a workout?").assertDoesNotExist()
 
-        // Finishing from the modal requires a 3 second hold.
+        // Finishing from the modal requires the short hold.
         composeRule.onNodeWithContentDescription("end workout").performClick()
         composeRule.waitForIdle()
         holdText("finish")
@@ -362,7 +364,7 @@ class FlowTest {
         composeRule.onNodeWithText("finish set").performClick()
         composeRule.waitForIdle()
         assertEquals(0, finishedSet)
-        // Holding for 3 seconds completes the hold action exactly once.
+        // Holding for the full short duration completes the hold action exactly once.
         holdText("finish set")
         settle()
         assertEquals(1, finishedSet)
@@ -532,6 +534,30 @@ class FlowTest {
         composeRule.onNodeWithText("1m 1s").performScrollTo().performClick()
         settle()
         assertEquals(listOf("wed"), opened)
+    }
+
+    @Test
+    fun historyHeatmapShowsGridAndFirstDayEmoji() {
+        setContent {
+            HistoryScreen(
+                dashboard = sampleDashboard(),
+                onBack = {},
+                onStartWorkout = {},
+                onOpenWorkout = {},
+                trackingSince = today.minusDays(4),
+                weekStart = WeekStart.SUNDAY,
+                today = today,
+            )
+        }
+        composeRule.onNodeWithText("heatmap").performClick()
+        settle()
+        composeRule.onNodeWithText("push-up heatmap").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("push-up heatmap", substring = true).assertExists()
+        composeRule.onNodeWithText("🐣").assertExists()
+        composeRule.onNodeWithText("reps").assertExists()
+        composeRule.onNodeWithText("active days").assertExists()
+        composeRule.onNodeWithText("best day").assertExists()
+        composeRule.onNodeWithText("calendar").assertDoesNotExist()
     }
 
     @Test

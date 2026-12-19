@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -21,9 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.Icon
@@ -41,27 +38,31 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wattsup.app.domain.ConnectionState
 import com.wattsup.app.domain.DashboardData
-import com.wattsup.app.domain.DayMark
 import com.wattsup.app.domain.GlobalUiState
+import com.wattsup.app.domain.HeatmapCalculator
+import com.wattsup.app.domain.PushupHeatmap
+import com.wattsup.app.domain.WeekStart
 import com.wattsup.app.ui.components.CircleIconButton
 import com.wattsup.app.ui.components.GlobeGlyph
 import com.wattsup.app.ui.components.PillButton
+import com.wattsup.app.ui.components.PillStyle
+import com.wattsup.app.ui.components.PushupHeatmapGrid
 import com.wattsup.app.ui.components.RadialGlow
 import com.wattsup.app.ui.components.RollingNumber
-import com.wattsup.app.ui.components.SignalRings
 import com.wattsup.app.ui.components.StatCell
 import com.wattsup.app.ui.components.WattsCard
 import com.wattsup.app.ui.components.WattsWordmark
 import com.wattsup.app.ui.theme.InterTight
 import com.wattsup.app.ui.theme.WattsTheme
 import com.wattsup.app.ui.theme.WattsType
+import java.time.LocalDate
 import com.wattsup.app.util.formatCompactCount
 import com.wattsup.app.util.formatCount
 import com.wattsup.app.util.formatRelativeUpdate
 
 /**
- * Home: wordmark + settings, today's hero card with week/month/all-time strip, this-week streak
- * strip, the live/inverted global counter card, and the floating start/history action row.
+ * Minimal Home: wordmark + settings, today's hero count with compact lifetime strip, the push-up
+ * heatmap with streak, the live global counter card and a neon start action beside history.
  */
 @Composable
 fun HomeScreen(
@@ -71,6 +72,11 @@ fun HomeScreen(
     onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    heatmap: PushupHeatmap = HeatmapCalculator.compute(
+        workouts = dashboard.workouts,
+        today = LocalDate.now(),
+        weekStart = WeekStart.SUNDAY,
+    ),
 ) {
     val colors = WattsTheme.colors
     Box(
@@ -81,19 +87,10 @@ fun HomeScreen(
         RadialGlow(
             modifier = Modifier.matchParentSize(),
             color = colors.volt,
-            alpha = if (colors.isDark) 0.11f else 0.22f,
+            alpha = if (colors.isDark) 0.10f else 0.18f,
             centerXFraction = 0.86f,
             centerYFraction = 0.02f,
             radiusFraction = 0.72f,
-        )
-        SignalRings(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = 150.dp, y = (-130).dp)
-                .size(360.dp),
-            color = if (colors.isDark) colors.volt else colors.ink,
-            baseAlpha = if (colors.isDark) 0.38f else 0.30f,
-            strokeWidth = 1.6.dp,
         )
 
         Column(
@@ -124,38 +121,32 @@ fun HomeScreen(
 
             TodayCard(dashboard)
             Spacer(Modifier.height(12.dp))
-            ThisWeekCard(dashboard)
+            HeatmapCard(heatmap)
             Spacer(Modifier.height(12.dp))
             GlobalCounterCard(global)
-            Spacer(Modifier.height(12.dp))
-            Box(
+            Spacer(Modifier.height(16.dp))
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp, bottom = 20.dp),
-                contentAlignment = Alignment.Center,
+                    .padding(top = 2.dp, bottom = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    PillButton(
-                        text = "start workout",
-                        onClick = onStartWorkout,
-                        modifier = Modifier.width(226.dp),
-                        leadingIcon = Icons.Rounded.PlayArrow,
-                        leadingIconInBadge = true,
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    CircleIconButton(
-                        icon = Icons.Rounded.History,
-                        contentDescription = "your history",
-                        onClick = onOpenHistory,
-                        size = 58.dp,
-                        iconSize = 23.dp,
-                        containerColor = colors.surface,
-                        borderColor = colors.hairline,
-                    )
-                }
+                PillButton(
+                    text = "start workout",
+                    onClick = onStartWorkout,
+                    modifier = Modifier.weight(1f),
+                    style = PillStyle.Volt,
+                )
+                CircleIconButton(
+                    icon = Icons.Rounded.History,
+                    contentDescription = "your history",
+                    onClick = onOpenHistory,
+                    size = 58.dp,
+                    iconSize = 23.dp,
+                    containerColor = colors.surface,
+                    borderColor = colors.hairline,
+                )
             }
         }
     }
@@ -258,7 +249,7 @@ private fun TodayCard(dashboard: DashboardData) {
 }
 
 @Composable
-private fun ThisWeekCard(dashboard: DashboardData) {
+private fun HeatmapCard(heatmap: PushupHeatmap) {
     val colors = WattsTheme.colors
     WattsCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp)) {
@@ -268,30 +259,30 @@ private fun ThisWeekCard(dashboard: DashboardData) {
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "this week",
+                    text = "push-up heatmap",
                     color = colors.ink,
                     style = WattsType.cardTitle,
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.clearAndSetSemantics {
-                        contentDescription = "${dashboard.streak} day streak"
+                        contentDescription = "${heatmap.currentStreak} day streak"
                     },
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Whatshot,
                         contentDescription = null,
                         tint = if (colors.isDark) colors.volt else colors.ink,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(19.dp),
                     )
-                    Spacer(Modifier.width(5.dp))
+                    Spacer(Modifier.width(4.dp))
                     RollingNumber(
-                        value = dashboard.streak,
+                        value = heatmap.currentStreak,
                         style = TextStyle(
                             fontFamily = InterTight,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 19.sp,
-                            lineHeight = 22.sp,
+                            fontSize = 18.sp,
+                            lineHeight = 21.sp,
                             letterSpacing = (-0.3).sp,
                         ),
                         color = colors.ink,
@@ -300,126 +291,28 @@ private fun ThisWeekCard(dashboard: DashboardData) {
                 }
             }
             Spacer(Modifier.height(16.dp))
+            PushupHeatmapGrid(
+                heatmap = heatmap,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(108.dp),
+            )
+            Spacer(Modifier.height(12.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                dashboard.weekDays.forEach { mark ->
-                    DayMarkCell(mark = mark, modifier = Modifier.weight(1f))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DayMarkCell(mark: DayMark, modifier: Modifier = Modifier) {
-    val colors = WattsTheme.colors
-    val description = buildString {
-        append(mark.letter)
-        append(", ")
-        if (mark.isToday) append("today, ")
-        append(if (mark.isDone) "${mark.reps} push-ups" else "no push-ups yet")
-    }
-    Box(
-        modifier = modifier.clearAndSetSemantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
-    ) {
-        when {
-            mark.isDone -> {
-                Box(
-                    modifier = Modifier
-                        .width(36.dp)
-                        .height(54.dp)
-                        .background(colors.ink, RoundedCornerShape(percent = 50)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(22.dp)
-                                .background(colors.volt, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = null,
-                                tint = colors.inkOnVolt,
-                                modifier = Modifier.size(14.dp),
-                            )
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = mark.letter,
-                            color = colors.onInk,
-                            style = TextStyle(
-                                fontFamily = InterTight,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.sp,
-                                lineHeight = 15.sp,
-                            ),
-                        )
-                    }
-                }
-            }
-
-            mark.isToday -> {
-                Box(
-                    modifier = Modifier
-                        .width(36.dp)
-                        .height(54.dp)
-                        .border(1.5.dp, colors.hairline, RoundedCornerShape(percent = 50)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .background(colors.inkFaint, CircleShape),
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = mark.letter,
-                            color = colors.ink,
-                            style = TextStyle(
-                                fontFamily = InterTight,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                lineHeight = 15.sp,
-                            ),
-                        )
-                    }
-                }
-            }
-
-            else -> {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .background(colors.inkFaint.copy(alpha = 0.18f), CircleShape),
-                    )
-                    Spacer(Modifier.height(5.dp))
-                    Text(
-                        text = mark.letter,
-                        color = colors.inkFaint,
-                        style = TextStyle(
-                            fontFamily = InterTight,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp,
-                            lineHeight = 15.sp,
-                        ),
-                    )
-                }
+                Text(
+                    text = "${heatmap.weeks.size} weeks",
+                    color = colors.inkMuted,
+                    style = WattsType.caption.copy(fontSize = 10.sp, lineHeight = 12.sp),
+                )
+                Text(
+                    text = "${heatmap.activeDays} active days · ${formatCompactCount(heatmap.totalReps)} reps",
+                    color = colors.inkMuted,
+                    style = WattsType.caption.copy(fontSize = 10.sp, lineHeight = 12.sp),
+                )
             }
         }
     }
@@ -447,22 +340,19 @@ private fun GlobalCounterCard(global: GlobalUiState) {
         global.connection == ConnectionState.OFFLINE -> "LAST SEEN ${formatRelativeUpdate(global.lastUpdatedAt, System.currentTimeMillis())}"
         else -> "TODAY +${formatCount(snapshot.today)}"
     }
-    val ringsColor = if (colors.isDark) colors.ink else colors.volt
-
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(30.dp))
             .background(colors.globalCard),
     ) {
-        SignalRings(
+        RadialGlow(
             modifier = Modifier.matchParentSize(),
-            color = ringsColor,
-            baseAlpha = if (colors.isDark) 0.60f else 1f,
-            strokeWidth = 1.6.dp,
-            ringCount = 6,
+            color = if (colors.isDark) colors.ink else colors.volt,
+            alpha = if (colors.isDark) 0.12f else 0.16f,
             centerXFraction = 0.90f,
-            centerYFraction = 0.22f,
+            centerYFraction = 0.20f,
+            radiusFraction = 0.58f,
         )
         Column(modifier = Modifier.padding(24.dp)) {
             Row(

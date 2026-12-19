@@ -14,6 +14,7 @@ import com.wattsup.app.data.GoogleDriveRestore
 import com.wattsup.app.data.ReminderScheduler
 import com.wattsup.app.data.SettingsRepository
 import com.wattsup.app.data.WorkoutRepository
+import com.wattsup.app.widget.PushupHeatmapWidgetProvider
 import com.wattsup.app.domain.ActiveWorkout
 import com.wattsup.app.domain.BackupCodec
 import com.wattsup.app.domain.BackupException
@@ -251,7 +252,12 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             // shared-reps stats return to zero. Already accepted global reps stay counted.
             settingsRepository.resetTrackingState(LocalDate.now().toString())
             _summary.value = null
+            refreshHeatmapWidget()
         }
+    }
+
+    private fun refreshHeatmapWidget() {
+        runCatching { PushupHeatmapWidgetProvider.requestRefresh(container.appContext) }
     }
 
     fun clearBackupMessage() {
@@ -304,6 +310,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 workoutRepository.replaceAll(payload.workouts)
                 settingsRepository.setTrackingSince(effective.toString())
                 _summary.value = null
+                refreshHeatmapWidget()
                 val noun = if (payload.workouts.size == 1) "workout" else "workouts"
                 "imported ${payload.workouts.size} $noun. history was replaced and the calendar starts $effective."
             } catch (error: Exception) {
@@ -470,6 +477,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 workoutRepository.replaceAll(payload.workouts)
                 settingsRepository.setTrackingSince(effective.toString())
                 _summary.value = null
+                refreshHeatmapWidget()
                 val noun = if (payload.workouts.size == 1) "workout" else "workouts"
                 "restored ${payload.workouts.size} $noun from google drive. history was replaced and the calendar starts $effective."
             } catch (error: Exception) {
@@ -489,6 +497,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     fun deleteWorkout(workoutId: String) {
         viewModelScope.launch {
             workoutRepository.deleteWorkout(workoutId)
+            refreshHeatmapWidget()
             val top = _navStack.value.lastOrNull()
             if (top is Screen.HistoryDetail && top.workoutId == workoutId) {
                 _navStack.update { it.dropLast(1) }
@@ -697,6 +706,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             val optIn = settings.value.globalOptIn
             workoutRepository.saveWorkout(workout, queueContribution = optIn)
+            refreshHeatmapWidget()
             if (optIn) globalRepository.requestDrain()
         }
     }

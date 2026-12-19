@@ -24,6 +24,7 @@ import com.wattsup.app.domain.ConnectionState
 import com.wattsup.app.domain.DashboardCalculator
 import com.wattsup.app.domain.GlobalSnapshot
 import com.wattsup.app.domain.GlobalUiState
+import com.wattsup.app.domain.HeatmapCalculator
 import com.wattsup.app.domain.Sensitivity
 import com.wattsup.app.domain.Settings
 import com.wattsup.app.domain.ThemeMode
@@ -127,6 +128,13 @@ class ScreenshotTest {
         locale = Locale.US,
     )
 
+    private fun sampleHeatmap() = HeatmapCalculator.compute(
+        workouts = sampleWorkouts(),
+        today = today,
+        weekStart = WeekStart.SUNDAY,
+        trackingSince = LocalDate.of(2026, 11, 1),
+    )
+
     private fun liveGlobal(): GlobalUiState = GlobalUiState(
         connection = ConnectionState.LIVE,
         snapshot = GlobalSnapshot(
@@ -158,7 +166,7 @@ class ScreenshotTest {
         serverUrl = "http://10.0.2.2:8787",
         sharedReps = 84,
         weekStart = WeekStart.SUNDAY,
-        trackingSince = "2026-12-13",
+        trackingSince = "2026-11-01",
     )
 
     // ---------------------------------------------------------------------------------------------
@@ -233,6 +241,7 @@ class ScreenshotTest {
                 onStartWorkout = {},
                 onOpenHistory = {},
                 onOpenSettings = {},
+                heatmap = sampleHeatmap(),
             )
         }
         capture("04-home-light")
@@ -247,6 +256,7 @@ class ScreenshotTest {
                 onStartWorkout = {},
                 onOpenHistory = {},
                 onOpenSettings = {},
+                heatmap = sampleHeatmap(),
             )
         }
         capture("05-home-dark-live")
@@ -261,6 +271,7 @@ class ScreenshotTest {
                 onStartWorkout = {},
                 onOpenHistory = {},
                 onOpenSettings = {},
+                heatmap = sampleHeatmap(),
             )
         }
         capture("06-home-offline")
@@ -442,21 +453,21 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = "w412dp-h1050dp-xhdpi")
-    fun historyCalendar() {
+    fun historyHeatmap() {
         setScreen(dark = false) {
             HistoryScreen(
                 dashboard = dashboard(),
                 onBack = {},
                 onStartWorkout = {},
                 onOpenWorkout = {},
-                trackingSince = LocalDate.of(2026, 12, 13),
+                trackingSince = LocalDate.of(2026, 11, 1),
                 weekStart = WeekStart.SUNDAY,
                 today = today,
             )
         }
-        composeRule.onNodeWithText("calendar").performClick()
+        composeRule.onNodeWithText("heatmap").performClick()
         settle()
-        capture("18-history-calendar")
+        capture("18-history-heatmap")
     }
 
     @Test

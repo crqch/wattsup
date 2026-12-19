@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -32,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wattsup.app.BuildConfig
 import com.wattsup.app.MainViewModel
 import com.wattsup.app.domain.DashboardCalculator
+import com.wattsup.app.domain.HeatmapCalculator
 import com.wattsup.app.domain.Screen
 import com.wattsup.app.domain.ThemeMode
 import com.wattsup.app.domain.Workout
@@ -83,6 +85,15 @@ fun WattsApp(viewModel: MainViewModel) {
     }
     val today = LocalDate.now()
     val trackingSince = runCatching { LocalDate.parse(settings.trackingSince) }.getOrNull() ?: today
+    val heatmap = remember(dashboard.workouts, today, settings.weekStart, trackingSince) {
+        HeatmapCalculator.compute(
+            workouts = dashboard.workouts,
+            today = today,
+            weeks = HeatmapCalculator.DEFAULT_WEEKS,
+            weekStart = settings.weekStart,
+            trackingSince = trackingSince,
+        )
+    }
 
     val systemDark = isSystemInDarkTheme()
     val darkTheme = when (settings.themeMode) {
@@ -157,6 +168,7 @@ fun WattsApp(viewModel: MainViewModel) {
                             onStartWorkout = viewModel::startWorkout,
                             onOpenHistory = viewModel::openHistory,
                             onOpenSettings = viewModel::openSettings,
+                            heatmap = heatmap,
                         )
 
                         Screen.Workout -> {
