@@ -9,14 +9,17 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.sp
 import com.wattsup.app.R
 
-val InterTight = FontFamily(
-    Font(R.font.inter_tight_400, FontWeight.Normal),
-    Font(R.font.inter_tight_500, FontWeight.Medium),
-    Font(R.font.inter_tight_600, FontWeight.SemiBold),
-    Font(R.font.inter_tight_700, FontWeight.Bold),
-    Font(R.font.inter_tight_800, FontWeight.ExtraBold),
-    Font(R.font.inter_tight_900, FontWeight.Black),
+val Inter = FontFamily(
+    Font(R.font.inter_400, FontWeight.Normal),
+    Font(R.font.inter_500, FontWeight.Medium),
+    Font(R.font.inter_600, FontWeight.SemiBold),
+    Font(R.font.inter_700, FontWeight.Bold),
+    Font(R.font.inter_800, FontWeight.ExtraBold),
+    Font(R.font.inter_900, FontWeight.Black),
 )
+
+/** Source-compatible alias for screen call sites while the UI moves to the wider Inter cut. */
+val InterTight = Inter
 
 val JetBrainsMono = FontFamily(
     Font(R.font.jetbrains_mono_500, FontWeight.Medium),
@@ -44,7 +47,7 @@ object WattsType {
     )
 
     val body = TextStyle(
-        fontFamily = InterTight,
+        fontFamily = Inter,
         fontWeight = FontWeight.Medium,
         fontSize = 16.sp,
         lineHeight = 23.sp,
@@ -52,14 +55,14 @@ object WattsType {
     )
 
     val bodyStrong = TextStyle(
-        fontFamily = InterTight,
+        fontFamily = Inter,
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
         lineHeight = 23.sp,
     )
 
     val cardTitle = TextStyle(
-        fontFamily = InterTight,
+        fontFamily = Inter,
         fontWeight = FontWeight.Bold,
         fontSize = 23.sp,
         lineHeight = 25.sp,
@@ -68,7 +71,7 @@ object WattsType {
     )
 
     val button = TextStyle(
-        fontFamily = InterTight,
+        fontFamily = Inter,
         fontWeight = FontWeight.Bold,
         fontSize = 17.sp,
         lineHeight = 20.sp,
@@ -76,7 +79,7 @@ object WattsType {
     )
 
     val settingTitle = TextStyle(
-        fontFamily = InterTight,
+        fontFamily = Inter,
         fontWeight = FontWeight.SemiBold,
         fontSize = 17.sp,
         lineHeight = 21.sp,
@@ -84,7 +87,7 @@ object WattsType {
     )
 
     val settingSubtitle = TextStyle(
-        fontFamily = InterTight,
+        fontFamily = Inter,
         fontWeight = FontWeight.Medium,
         fontSize = 13.5.sp,
         lineHeight = 18.sp,
@@ -92,7 +95,7 @@ object WattsType {
     )
 
     val dialogTitle = TextStyle(
-        fontFamily = InterTight,
+        fontFamily = Inter,
         fontWeight = FontWeight.Bold,
         fontSize = 24.sp,
         lineHeight = 27.sp,
