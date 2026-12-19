@@ -15,8 +15,8 @@ transparent counting-guide illustrations) and all typefaces are open source.
 > effects with a Settings toggle, a first-launch camera throughput probe chooses the analysis
 > resolution, heatmap days open a day detail dialog, and the widget has responsive square-cell
 > layouts. Throughout this document, **"last 15 weeks"** means the 15-column heatmap window
-> (105 days including the remaining days of the current week). See README's 0.3.1 highlights for
-> the change list.
+> (105 days including the remaining days of the current week). See
+> [`CHANGELOG.md`](CHANGELOG.md) for the change list.
 
 ---
 
