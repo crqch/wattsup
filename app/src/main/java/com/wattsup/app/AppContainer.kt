@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
+import com.wattsup.app.data.CameraPerformanceProbe
 import com.wattsup.app.data.GlobalApi
 import com.wattsup.app.data.GlobalRepository
 import com.wattsup.app.data.GoogleDriveApi
@@ -32,6 +33,11 @@ class AppContainer(
 ) {
     val appContext: Context = context.applicationContext
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    init {
+        // One-shot first-launch detector throughput probe; persisted for the camera pipeline.
+        CameraPerformanceProbe.ensureMeasured(appContext, applicationScope)
+    }
 
     private val database: WattsDatabase by lazy {
         Room.databaseBuilder(appContext, WattsDatabase::class.java, "wattsup.db").build()
