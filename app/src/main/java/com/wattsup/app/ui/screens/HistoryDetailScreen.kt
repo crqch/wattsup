@@ -114,7 +114,6 @@ fun HistoryDetailScreen(
             HeroCount(
                 reps = workout.reps,
                 isPersonalBest = isPersonalBest,
-                showLoggedBadge = false,
             )
             Spacer(Modifier.height(8.dp))
             Text(

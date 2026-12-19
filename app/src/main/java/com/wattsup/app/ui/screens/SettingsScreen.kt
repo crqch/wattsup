@@ -10,6 +10,7 @@ import android.provider.Settings as SystemSettings
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +37,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -51,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -84,6 +87,7 @@ import com.wattsup.app.ui.components.RadialGlow
 import com.wattsup.app.ui.components.SegmentedControl
 import com.wattsup.app.ui.components.SettingRow
 import com.wattsup.app.ui.components.WattsCard
+import com.wattsup.app.ui.components.WattsBottomSheet
 import com.wattsup.app.ui.components.WattsDialog
 import com.wattsup.app.ui.components.WattsSwitch
 import com.wattsup.app.ui.components.WattsWordmark
@@ -92,8 +96,13 @@ import com.wattsup.app.ui.theme.JetBrainsMono
 import com.wattsup.app.ui.theme.WattsTheme
 import com.wattsup.app.ui.theme.WattsType
 import com.wattsup.app.ui.theme.WorkoutBg
+import com.wattsup.app.ui.theme.WorkoutDanger
+import com.wattsup.app.ui.theme.WorkoutDock
+import com.wattsup.app.ui.theme.WorkoutFaint
+import com.wattsup.app.ui.theme.WorkoutGlassBorder
 import com.wattsup.app.ui.theme.WorkoutMuted
 import com.wattsup.app.ui.theme.WorkoutText
+import com.wattsup.app.util.AppHaptics
 import com.wattsup.app.util.formatClockTime
 import com.wattsup.app.util.formatCount
 import com.wattsup.app.util.formatLongDateTime
@@ -144,9 +153,11 @@ fun SettingsScreen(
 ) {
     val colors = WattsTheme.colors
     val context = LocalContext.current
+    val haptics = remember(context) { AppHaptics(context) }
     val is24Hour = DateFormat.is24HourFormat(context)
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
     var notificationsBlocked by remember { mutableStateOf(false) }
+    var advancedExpanded by remember { mutableStateOf(false) }
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
 
     val exportLauncher = rememberLauncherForActivityResult(
@@ -270,7 +281,7 @@ fun SettingsScreen(
                                 Text("week starts on", color = colors.ink, style = WattsType.settingTitle)
                                 Spacer(Modifier.height(3.dp))
                                 Text(
-                                    "the first day of your week on home, history and the heatmap.",
+                                    "the first day of your week on home, history and your progress.",
                                     color = colors.inkMuted,
                                     style = WattsType.settingSubtitle,
                                 )
@@ -329,7 +340,10 @@ fun SettingsScreen(
                             trailing = {
                                 WattsSwitch(
                                     checked = settings.hapticsEnabled,
-                                    onCheckedChange = onSetHapticsEnabled,
+                                    onCheckedChange = { enabled ->
+                                        if (enabled && !settings.hapticsEnabled) haptics.preview()
+                                        onSetHapticsEnabled(enabled)
+                                    },
                                     contentDescription = "haptic feedback",
                                 )
                             },
@@ -443,47 +457,6 @@ fun SettingsScreen(
                     }
                     Spacer(Modifier.height(20.dp))
 
-                    // ---- your data ---------------------------------------------------------------------
-                    SectionLabel("your data")
-                    val todayIso = LocalDate.now().toString()
-                    val hasWorkouts = dashboard.workouts.isNotEmpty()
-                    val startDateIsOlder = settings.trackingSince.isNotBlank() && settings.trackingSince != todayIso
-                    val hasLocalData = hasWorkouts || settings.sharedReps > 0 || startDateIsOlder
-                    SettingsCard {
-                        SettingRow(
-                            title = "export data",
-                            subtitle = "save a JSON backup of your workouts and start date.",
-                            onClick = { exportLauncher.launch("wattsup-backup-$todayIso.json") },
-                            trailing = { Chevron() },
-                        )
-                        SettingsDivider()
-                        SettingRow(
-                            title = "import data",
-                            subtitle = "restore a backup and replace local history.",
-                            onClick = { importLauncher.launch(arrayOf("*/*")) },
-                            trailing = { Chevron() },
-                        )
-                        SettingsDivider()
-                        SettingRow(
-                            title = "clear local history",
-                            subtitle = when {
-                                hasWorkouts -> "delete ${dashboard.workouts.size} saved ${if (dashboard.workouts.size == 1) "workout" else "workouts"}, reset stats and start fresh today."
-                                hasLocalData -> "reset your local shared count and start fresh today."
-                                else -> "no saved workouts on this phone."
-                            },
-                            titleColor = if (hasLocalData) colors.danger else colors.inkMuted,
-                            onClick = if (hasLocalData) {
-                                { dialog = SettingsDialog.ClearHistory }
-                            } else {
-                                null
-                            },
-                            trailing = {
-                                Chevron(tint = if (hasLocalData) colors.danger else colors.inkFaint)
-                            },
-                        )
-                    }
-                    Spacer(Modifier.height(20.dp))
-
                     // ---- cloud backup ------------------------------------------------------------------
                     SectionLabel("cloud backup")
                     val driveBusy = googleDriveState.busy
@@ -541,72 +514,148 @@ fun SettingsScreen(
                     }
                     Spacer(Modifier.height(20.dp))
 
-                    // ---- about -------------------------------------------------------------------------
-                    SectionLabel("about")
-                    SettingsCard {
-                        SettingRow(
-                            title = "version",
-                            trailing = {
-                                Text(
-                                    text = BuildConfig.APP_VERSION_LABEL,
-                                    color = colors.inkMuted,
-                                    style = WattsType.caption.copy(
-                                        fontSize = 11.sp,
-                                        lineHeight = 14.sp,
-                                        letterSpacing = 0.4.sp,
-                                        fontFamily = JetBrainsMono,
-                                    ),
-                                )
-                            },
-                        )
-                        SettingsDivider()
-                        SettingRow(
-                            title = "open source",
-                            subtitle = "GPL-3.0 · view the code on GitHub",
-                            onClick = { openUrl(context, REPOSITORY_URL) },
-                            trailing = { Chevron() },
-                        )
-                        SettingsDivider()
-                        SettingRow(
-                            title = "privacy",
-                            subtitle = "what leaves your phone, in plain words",
-                            onClick = { dialog = SettingsDialog.Privacy },
-                            trailing = { Chevron() },
-                        )
-                        SettingsDivider()
-                        SettingRow(
-                            title = "licences",
-                            subtitle = "open-source software and fonts",
-                            onClick = { dialog = SettingsDialog.Licences },
-                            trailing = { Chevron() },
-                        )
-                    }
-
                     Spacer(Modifier.height(24.dp))
                 }
             }
 
-            // Credits sit on the black lower field revealed below the rounded paper panel.
+            // Black lower field revealed below the rounded paper panel: dark About card,
+            // credits, then a collapsible Advanced section with your data tools at the bottom.
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .padding(horizontal = 20.dp)
-                    .padding(top = 26.dp, bottom = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .padding(top = 24.dp, bottom = 28.dp),
             ) {
-                WattsWordmark(
-                    fontSize = 21.sp,
-                    color = WorkoutText,
-                    badgeColor = colors.volt,
-                    badgeContentColor = colors.inkOnVolt,
-                )
-                Spacer(Modifier.height(7.dp))
-                Text(
-                    text = "free & open source · made to move.",
-                    color = WorkoutMuted,
-                    style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 16.sp),
-                )
+                SectionLabel("about", color = WorkoutMuted)
+                DarkSettingsCard {
+                    SettingRow(
+                        title = "version",
+                        titleColor = WorkoutText,
+                        trailing = {
+                            Text(
+                                text = BuildConfig.APP_VERSION_LABEL,
+                                color = WorkoutMuted,
+                                style = WattsType.caption.copy(
+                                    fontSize = 11.sp,
+                                    lineHeight = 14.sp,
+                                    letterSpacing = 0.4.sp,
+                                    fontFamily = JetBrainsMono,
+                                ),
+                            )
+                        },
+                    )
+                    DarkSettingsDivider()
+                    SettingRow(
+                        title = "open source",
+                        subtitle = "GPL-3.0 · view the code on GitHub",
+                        titleColor = WorkoutText,
+                        subtitleColor = WorkoutMuted,
+                        onClick = { openUrl(context, REPOSITORY_URL) },
+                        trailing = { Chevron(tint = WorkoutMuted) },
+                    )
+                    DarkSettingsDivider()
+                    SettingRow(
+                        title = "privacy",
+                        subtitle = "what leaves your phone, in plain words",
+                        titleColor = WorkoutText,
+                        subtitleColor = WorkoutMuted,
+                        onClick = { dialog = SettingsDialog.Privacy },
+                        trailing = { Chevron(tint = WorkoutMuted) },
+                    )
+                    DarkSettingsDivider()
+                    SettingRow(
+                        title = "licences",
+                        subtitle = "open-source software and fonts",
+                        titleColor = WorkoutText,
+                        subtitleColor = WorkoutMuted,
+                        onClick = { dialog = SettingsDialog.Licences },
+                        trailing = { Chevron(tint = WorkoutMuted) },
+                    )
+                }
+
+                Spacer(Modifier.height(26.dp))
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    WattsWordmark(
+                        fontSize = 21.sp,
+                        color = WorkoutText,
+                        badgeColor = colors.volt,
+                        badgeContentColor = colors.inkOnVolt,
+                    )
+                    Spacer(Modifier.height(7.dp))
+                    Text(
+                        text = "free & open source · made to move.",
+                        color = WorkoutMuted,
+                        style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 16.sp),
+                    )
+                }
+
+                Spacer(Modifier.height(28.dp))
+                val todayIso = LocalDate.now().toString()
+                val hasWorkouts = dashboard.workouts.isNotEmpty()
+                val startDateIsOlder = settings.trackingSince.isNotBlank() && settings.trackingSince != todayIso
+                val hasLocalData = hasWorkouts || settings.sharedReps > 0 || startDateIsOlder
+                DarkSettingsCard {
+                    SettingRow(
+                        title = "advanced",
+                        subtitle = "your data, exports and local reset",
+                        titleColor = WorkoutText,
+                        subtitleColor = WorkoutMuted,
+                        onClick = { advancedExpanded = !advancedExpanded },
+                        trailing = {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = WorkoutMuted,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .rotate(if (advancedExpanded) 180f else 0f),
+                            )
+                        },
+                    )
+                    if (advancedExpanded) {
+                        DarkSettingsDivider()
+                        SettingRow(
+                            title = "export data",
+                            subtitle = "save a JSON backup of your workouts and start date.",
+                            titleColor = WorkoutText,
+                            subtitleColor = WorkoutMuted,
+                            onClick = { exportLauncher.launch("wattsup-backup-$todayIso.json") },
+                            trailing = { Chevron(tint = WorkoutMuted) },
+                        )
+                        DarkSettingsDivider()
+                        SettingRow(
+                            title = "import data",
+                            subtitle = "restore a backup and replace local history.",
+                            titleColor = WorkoutText,
+                            subtitleColor = WorkoutMuted,
+                            onClick = { importLauncher.launch(arrayOf("*/*")) },
+                            trailing = { Chevron(tint = WorkoutMuted) },
+                        )
+                        DarkSettingsDivider()
+                        SettingRow(
+                            title = "clear local history",
+                            subtitle = when {
+                                hasWorkouts -> "delete ${dashboard.workouts.size} saved ${if (dashboard.workouts.size == 1) "workout" else "workouts"}, reset stats and start fresh today."
+                                hasLocalData -> "reset your local shared count and start fresh today."
+                                else -> "no saved workouts on this phone."
+                            },
+                            titleColor = if (hasLocalData) WorkoutDanger else WorkoutFaint,
+                            subtitleColor = WorkoutMuted,
+                            onClick = if (hasLocalData) {
+                                { dialog = SettingsDialog.ClearHistory }
+                            } else {
+                                null
+                            },
+                            trailing = {
+                                Chevron(tint = if (hasLocalData) WorkoutDanger else WorkoutFaint)
+                            },
+                        )
+                    }
+                }
             }
         }
     }
@@ -765,10 +814,10 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+private fun SectionLabel(text: String, color: Color = WattsTheme.colors.inkMuted) {
     Text(
         text = text,
-        color = WattsTheme.colors.inkMuted,
+        color = color,
         style = TextStyle(
             fontFamily = InterTight,
             fontWeight = FontWeight.Bold,
@@ -791,6 +840,27 @@ private fun SettingsCard(content: @Composable () -> Unit) {
 private fun SettingsDivider() {
     HorizontalDivider(
         color = WattsTheme.colors.hairline,
+        modifier = Modifier.padding(horizontal = 20.dp),
+    )
+}
+
+@Composable
+private fun DarkSettingsCard(content: @Composable () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        color = WorkoutDock,
+        contentColor = WorkoutText,
+        border = BorderStroke(1.dp, WorkoutGlassBorder),
+    ) {
+        Column(content = { content() })
+    }
+}
+
+@Composable
+private fun DarkSettingsDivider() {
+    HorizontalDivider(
+        color = WorkoutGlassBorder,
         modifier = Modifier.padding(horizontal = 20.dp),
     )
 }
@@ -877,7 +947,13 @@ private fun ReminderTimeDialog(
 @Composable
 private fun CountingGuideDialog(onDismiss: () -> Unit) {
     val colors = WattsTheme.colors
-    WattsDialog(onDismissRequest = onDismiss, title = "counting guide") {
+    WattsBottomSheet(onDismissRequest = onDismiss) {
+        Text(
+            text = "counting guide",
+            style = WattsType.dialogTitle,
+            color = colors.ink,
+        )
+        Spacer(Modifier.height(12.dp))
         Column(
             modifier = Modifier
                 .heightIn(max = 560.dp)

@@ -52,6 +52,24 @@ class AppHaptics(context: Context) {
         vibrateOneShot(durationMs = durationMs, amplitude = amplitude)
     }
 
+    /**
+     * Happy rising three-pulse pattern played when haptic feedback is switched on in Settings.
+     * A varied rhythm confirms the setting immediately instead of one flat buzz.
+     */
+    fun preview(enabled: Boolean = true) {
+        if (!enabled) return
+        runCatching {
+            val activeVibrator = vibrator ?: return
+            activeVibrator.cancel()
+            val effect = VibrationEffect.createWaveform(
+                longArrayOf(0L, 22L, 30L, 26L, 28L, 44L),
+                intArrayOf(0, 90, 0, 170, 0, 255),
+                -1,
+            )
+            activeVibrator.vibrate(effect)
+        }
+    }
+
     /** Firm double pulse confirming a completed hold action. */
     fun holdComplete(enabled: Boolean = true) {
         if (!enabled) return

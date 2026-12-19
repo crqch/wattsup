@@ -465,7 +465,7 @@ class ScreenshotTest {
                 today = today,
             )
         }
-        composeRule.onNodeWithText("heatmap").performClick()
+        composeRule.onNodeWithText("progress").performClick()
         settle()
         capture("18-history-heatmap")
     }

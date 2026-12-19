@@ -169,7 +169,7 @@ class AppIntegrationTest {
         holdText("finish")
 
         // Summary screen + persisted Room row; no pending contribution because opt-out.
-        waitForText("WORKOUT COMPLETE")
+        waitForText("share result")
         val stored = runBlocking {
             withTimeout(10_000L) { container.workoutRepository.workouts.first { it.isNotEmpty() } }
         }

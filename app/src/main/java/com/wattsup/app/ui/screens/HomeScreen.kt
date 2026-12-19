@@ -66,7 +66,7 @@ import java.time.LocalDate
 
 /**
  * Minimal Home: a paper content panel with bottom-rounded corners over the black lower field,
- * fixed neon start/history actions, today's hero count, the interactive push-up heatmap and the
+ * fixed neon start/history actions, today's hero count, the interactive progress heatmap and the
  * global counter outside any card on the black background.
  */
 @Composable
@@ -81,6 +81,7 @@ fun HomeScreen(
         workouts = dashboard.workouts,
         today = LocalDate.now(),
         weekStart = WeekStart.SUNDAY,
+        scrollableHistory = true,
     ),
 ) {
     val colors = WattsTheme.colors
@@ -129,6 +130,7 @@ fun HomeScreen(
                     Spacer(Modifier.height(20.dp))
                 }
 
+                Spacer(Modifier.height(24.dp))
                 GlobalCounterSection(global)
                 Spacer(Modifier.height(18.dp))
             }
@@ -274,7 +276,7 @@ private fun HeatmapCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "push-up heatmap",
+                    text = "your progress",
                     color = colors.ink,
                     style = WattsType.cardTitle,
                 )
@@ -310,26 +312,17 @@ private fun HeatmapCard(
                 heatmap = heatmap,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(108.dp),
+                    .height(132.dp),
                 onDayClick = onDayClick,
             )
             Spacer(Modifier.height(12.dp))
-            Row(
+            Text(
+                text = "$activeLabel · ${formatCompactCount(heatmap.totalReps)} reps",
+                color = colors.inkMuted,
+                style = WattsType.caption.copy(fontSize = 10.sp, lineHeight = 12.sp),
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = "last ${heatmap.weeks.size} weeks",
-                    color = colors.inkMuted,
-                    style = WattsType.caption.copy(fontSize = 10.sp, lineHeight = 12.sp),
-                )
-                Text(
-                    text = "$activeLabel · ${formatCompactCount(heatmap.totalReps)} reps",
-                    color = colors.inkMuted,
-                    style = WattsType.caption.copy(fontSize = 10.sp, lineHeight = 12.sp),
-                )
-            }
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            )
         }
     }
 }

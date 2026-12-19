@@ -1,8 +1,10 @@
 package com.wattsup.app.domain
 
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import kotlin.math.max
 
-/** One day in the push-up heatmap grid. */
+/** One day in the progress heatmap grid. */
 data class HeatmapDay(
     val date: LocalDate,
     val reps: Int,
@@ -49,23 +51,41 @@ data class PushupHeatmap(
  */
 object HeatmapCalculator {
     const val DEFAULT_WEEKS = 15
+    const val MAX_HISTORY_WEEKS = 520
 
+    /**
+     * @param scrollableHistory when true, the grid grows older than [weeks] as far back as the
+     * earliest tracked day or workout (capped at [MAX_HISTORY_WEEKS]), so the in-app heatmap can
+     * scroll to every entry. When false (widgets), the grid stays a fixed [weeks] window.
+     */
     fun compute(
         workouts: List<Workout>,
         today: LocalDate,
         weeks: Int = DEFAULT_WEEKS,
         weekStart: WeekStart = WeekStart.SUNDAY,
         trackingSince: LocalDate? = null,
+        scrollableHistory: Boolean = false,
     ): PushupHeatmap {
-        val columnCount = weeks.coerceIn(4, 52)
+        val requestedWeeks = weeks.coerceIn(4, MAX_HISTORY_WEEKS)
         val startOfCurrentWeek = startOfWeek(today, weekStart)
-        val startDate = startOfCurrentWeek.minusWeeks((columnCount - 1).toLong())
         val endDate = startOfCurrentWeek.plusDays(6)
         val effectiveTracking = trackingSince?.let { if (it.isAfter(today)) today else it }
         val earliestWorkoutDate = workouts.mapNotNull { workout ->
             runCatching { LocalDate.parse(workout.localDate) }.getOrNull()
         }.filter { it <= today }.minOrNull()
         val firstDay = effectiveTracking ?: earliestWorkoutDate
+        val earliestRelevant = if (scrollableHistory) {
+            listOfNotNull(effectiveTracking, earliestWorkoutDate).minOrNull()
+        } else {
+            null
+        }
+        val neededWeeks = earliestRelevant?.let { earliest ->
+            val earliestWeekStart = startOfWeek(earliest, weekStart)
+            val daysBetween = ChronoUnit.DAYS.between(earliestWeekStart, startOfCurrentWeek)
+            (max(0L, daysBetween) / 7L).toInt() + 1
+        } ?: requestedWeeks
+        val columnCount = max(requestedWeeks, neededWeeks).coerceAtMost(MAX_HISTORY_WEEKS)
+        val startDate = startOfCurrentWeek.minusWeeks((columnCount - 1).toLong())
         val repsByDate = HashMap<LocalDate, Int>()
         for (workout in workouts) {
             val date = runCatching { LocalDate.parse(workout.localDate) }.getOrNull() ?: continue

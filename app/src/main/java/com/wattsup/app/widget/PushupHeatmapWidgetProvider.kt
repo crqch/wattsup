@@ -115,7 +115,7 @@ class PushupHeatmapWidgetProvider : AppWidgetProvider() {
                     runCatching { appWidgetManager.updateAppWidget(widgetId, views) }
                 }
             } catch (error: Throwable) {
-                Log.w(TAG, "Unable to refresh push-up heatmap widget", error)
+                Log.w(TAG, "Unable to refresh progress widget", error)
             } finally {
                 pendingResult.finish()
             }
@@ -151,8 +151,6 @@ class PushupHeatmapWidgetProvider : AppWidgetProvider() {
         context.getString(
             R.string.widget_pushup_heatmap_content_description_format,
             heatmap.todayReps(),
-            heatmap.currentStreak,
-            heatmap.activeDays,
         )
 
     /**
@@ -286,7 +284,7 @@ class PushupHeatmapWidgetProvider : AppWidgetProvider() {
         const val ACTION_REFRESH = "com.wattsup.app.widget.action.REFRESH"
 
         /**
-         * Requests a redraw of every placed push-up heatmap widget. Safe to call from any thread
+         * Requests a redraw of every placed progress widget. Safe to call from any thread
          * and from app code after workouts are added, changed or removed.
          */
         @JvmStatic

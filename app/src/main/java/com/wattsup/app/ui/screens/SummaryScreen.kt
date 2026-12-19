@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.sp
 import com.wattsup.app.domain.Workout
 import com.wattsup.app.domain.WorkoutSummary
 import com.wattsup.app.ui.components.CircleIconButton
-import com.wattsup.app.ui.components.MicroLabel
 import com.wattsup.app.ui.components.PillButton
 import com.wattsup.app.ui.components.PillStyle
 import com.wattsup.app.ui.components.RadialGlow
@@ -87,9 +86,7 @@ fun SummaryScreen(
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column(modifier = Modifier.weight(1f).padding(top = 6.dp, end = 12.dp)) {
-                    MicroLabel(text = "WORKOUT COMPLETE")
-                    Spacer(Modifier.height(6.dp))
+                Column(modifier = Modifier.weight(1f).padding(top = 10.dp, end = 12.dp)) {
                     Text(
                         text = formatCompactDateTime(
                             epochMs = workout.completedAt,
@@ -119,7 +116,6 @@ fun SummaryScreen(
             HeroCount(
                 reps = workout.reps,
                 isPersonalBest = summary.isPersonalBest,
-                showLoggedBadge = true,
             )
             Spacer(Modifier.height(20.dp))
             WorkoutStatsCard(workout = workout)

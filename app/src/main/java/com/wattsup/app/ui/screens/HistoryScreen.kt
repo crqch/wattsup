@@ -71,7 +71,8 @@ import java.util.Locale
 
 /**
  * History: list and heatmap views. The list shows the 7-day bar card and day-grouped workout
- * rows; the heatmap shows the last 15 weeks of push-up activity limited to the tracking window,
+ * rows; the progress view shows a scrollable push-up heatmap (latest 15 weeks minimum) limited
+ * to the tracking window with short month labels,
  * with a rotated hatching-chick milestone on day one. Both modes use the selected week start
  * (Sunday or Monday). Tapping a row opens [HistoryDetailScreen].
  */
@@ -97,6 +98,7 @@ fun HistoryScreen(
             weeks = HeatmapCalculator.DEFAULT_WEEKS,
             weekStart = weekStart,
             trackingSince = effectiveSince,
+            scrollableHistory = true,
         )
     }
     val startedLabel = remember(effectiveSince) {
@@ -161,7 +163,7 @@ fun HistoryScreen(
             )
             Spacer(Modifier.height(16.dp))
             SegmentedControl(
-                options = listOf("list", "heatmap"),
+                options = listOf("list", "progress"),
                 selectedIndex = if (showHeatmap) 1 else 0,
                 onSelect = { showHeatmap = it == 1 },
             )
@@ -220,7 +222,7 @@ private fun HistoryHeatmapCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "push-up heatmap",
+                    text = "your progress",
                     color = colors.ink,
                     style = WattsType.cardTitle.copy(fontSize = 21.sp, lineHeight = 24.sp),
                 )
@@ -256,7 +258,7 @@ private fun HistoryHeatmapCard(
                 heatmap = heatmap,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(150.dp),
+                    .height(172.dp),
                 onDayClick = onDayClick,
             )
             Spacer(Modifier.height(16.dp))
@@ -283,7 +285,6 @@ private fun HistoryHeatmapCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -297,11 +298,6 @@ private fun HistoryHeatmapCard(
                         style = WattsType.settingSubtitle.copy(fontSize = 12.sp, lineHeight = 15.sp),
                     )
                 }
-                Text(
-                    text = "last ${heatmap.weeks.size} weeks",
-                    color = colors.inkMuted,
-                    style = WattsType.settingSubtitle.copy(fontSize = 12.sp, lineHeight = 15.sp),
-                )
             }
         }
     }

@@ -20,14 +20,14 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
- * Draws the push-up heatmap widget onto a Canvas-backed Bitmap using the app's ink / paper /
+ * Draws the minimal watts up progress widget onto a Canvas-backed Bitmap using the app's ink / paper /
  * volt palette and bundled fonts. Everything is drawn in dp coordinates so the same code scales
  * cleanly across densities and widget sizes.
  *
  * The bitmap is rendered at the widget's current dp bounds (from the launcher options) and the
  * layout ImageView uses `fitCenter`, so the launcher never has to stretch the bitmap into a
- * different aspect ratio. Each layout mode picks a responsive window of recent weeks with square
- * cells sized to fill the available area instead of squeezing all 15 weeks into tiny pills.
+ * different aspect ratio. Each layout shows only the brand wordmark, the big push-up count and a
+ * square-cell heatmap grid in a responsive recent-week window, with no stats captions or dots.
  */
 object PushupHeatmapRenderer {
     private const val MAX_BITMAP_PIXELS = 1_200_000f
@@ -35,8 +35,6 @@ object PushupHeatmapRenderer {
     private val ink = 0xFF0C0D0B.toInt()
     private val paper = 0xFFF4F3EE.toInt()
     private val textPrimary = 0xFFF9F9F5.toInt()
-    private val muted = 0xFF9DA096.toInt()
-    private val faint = 0xFF62665C.toInt()
     private val volt = 0xFFC9F23C.toInt()
     private val futureCell = 0xFF181A15.toInt()
 
@@ -144,146 +142,32 @@ object PushupHeatmapRenderer {
         fonts: WidgetFonts,
     ) {
         val padH = (width * 0.055f).coerceIn(14f, 22f)
-        val padV = (height * 0.13f).coerceIn(11f, 18f)
+        val padV = (height * 0.115f).coerceIn(10f, 16f)
         val contentLeft = padH
         val contentTop = padV
         val contentRight = width - padH
         val contentBottom = height - padV
         val contentWidth = contentRight - contentLeft
         val contentHeight = contentBottom - contentTop
-        val columnGap = (contentWidth * 0.06f).coerceIn(10f, 18f)
-        val heroWidth = (contentWidth * 0.38f).coerceIn(64f, contentWidth * 0.44f)
+        val columnGap = (contentWidth * 0.055f).coerceIn(10f, 18f)
+        val heroWidth = (contentWidth * 0.40f).coerceIn(78f, contentWidth * 0.46f)
         val gridLeft = contentLeft + heroWidth + columnGap
-        val gridWidthAvailable = contentRight - gridLeft
-        if (gridWidthAvailable <= 4f) {
-            drawWideHero(canvas, contentLeft, contentTop, heroWidth, contentHeight, heatmap, fonts)
+        if (contentRight - gridLeft <= 4f) {
+            drawHero(canvas, contentLeft, contentTop, contentWidth, contentHeight, heatmap, fonts, WidgetLayoutMode.WIDE)
             return
         }
-
-        drawWideHero(canvas, contentLeft, contentTop, heroWidth, contentHeight, heatmap, fonts)
-
-        val captionSize = (width * 0.025f).coerceIn(6.4f, 8.2f)
-        val captionGap = (height * 0.045f).coerceIn(4f, 6f)
-        val captionSampleBounds = textPaint(fonts.monoMedium, captionSize, muted).textBounds("00 ACTIVE DAYS")
-        val captionHeight = (captionSampleBounds.bottom - captionSampleBounds.top).toFloat()
-        val gridBottom = contentBottom - captionHeight - captionGap
-        val gridHeightAvailable = gridBottom - contentTop
-        if (gridHeightAvailable < 8f) return
-
-        val weekCount = minOf(
-            WidgetGeometry.weekCountFor(gridWidthAvailable, gridHeightAvailable, WidgetLayoutMode.WIDE),
-            heatmap.weeks.size,
-        )
-        val visible = heatmap.recentWeeks(weekCount)
-        if (visible.weeks.isEmpty()) return
-        val grid = GridGeometry.fit(
+        drawHero(canvas, contentLeft, contentTop, heroWidth, contentHeight, heatmap, fonts, WidgetLayoutMode.WIDE)
+        drawFittedGrid(
+            canvas = canvas,
             left = gridLeft,
             top = contentTop,
             right = contentRight,
-            bottom = gridBottom,
-            columns = visible.weeks.size,
-            rows = visible.rowsCount(),
+            bottom = contentBottom,
+            heatmap = heatmap,
+            mode = WidgetLayoutMode.WIDE,
+            boundsWidth = width,
+            boundsHeight = height,
         )
-        drawHeatmapGrid(canvas, visible, grid, width, height)
-        if (grid.cellSize <= 0f) return
-
-        val captionText = captionFor(visible)
-        val callToAction = visible.activeDays == 0
-        val captionPaint = textPaint(
-            typeface = if (callToAction) fonts.monoBold else fonts.monoMedium,
-            size = captionSize,
-            color = if (callToAction) volt else muted,
-        )
-        var captionTracking = captionSize * 0.11f
-        fitTrackedCaption(captionText, captionPaint, captionTracking, gridWidthAvailable)
-        captionTracking = captionPaint.textSize * 0.11f
-        val captionBounds = captionPaint.textBounds(captionText)
-        val captionWidth = trackedTextWidth(captionText, captionPaint, captionTracking)
-        val captionTop = grid.originY + grid.gridHeight + captionGap
-        val captionX = grid.originX.coerceAtMost((contentRight - captionWidth).coerceAtLeast(contentLeft))
-        drawTrackedText(
-            canvas = canvas,
-            text = captionText,
-            x = captionX,
-            baseline = captionTop - captionBounds.top,
-            paint = captionPaint,
-            tracking = captionTracking,
-        )
-    }
-
-    private fun drawWideHero(
-        canvas: Canvas,
-        left: Float,
-        top: Float,
-        maxWidth: Float,
-        maxHeight: Float,
-        heatmap: PushupHeatmap,
-        fonts: WidgetFonts,
-    ) {
-        val labelSize = (maxHeight * 0.10f).coerceIn(8f, 10.5f)
-        val labelText = "TODAY"
-        val labelPaint = textPaint(fonts.monoMedium, labelSize, muted)
-        val labelTracking = labelSize * 0.16f
-        val labelBounds = labelPaint.textBounds(labelText)
-        val labelHeight = (labelBounds.bottom - labelBounds.top).toFloat()
-
-        val numberText = heatmap.todayReps().toString()
-        val suffixText = "reps"
-        val preferredNumberSize = (maxHeight * 0.58f).coerceIn(32f, 54f)
-        val suffixSize = (preferredNumberSize * 0.23f).coerceIn(8f, 12f)
-        val suffixPaint = textPaint(fonts.medium, suffixSize, muted)
-        val suffixWidth = suffixPaint.measureText(suffixText)
-        val suffixGap = preferredNumberSize * 0.07f
-        var showSuffix = true
-        var maxNumberWidth = maxWidth - suffixWidth - suffixGap
-        if (maxNumberWidth < maxWidth * 0.45f) {
-            showSuffix = false
-            maxNumberWidth = maxWidth
-        }
-        val numberPaint = textPaint(fonts.display, preferredNumberSize, textPrimary)
-        numberPaint.textSize = fitTextSize(
-            text = numberText,
-            paint = numberPaint,
-            maxWidth = maxNumberWidth.coerceAtLeast(12f),
-            preferredSize = preferredNumberSize,
-            minimumSize = 12f,
-        )
-        val numberWidth = numberPaint.measureText(numberText)
-        val numberBounds = numberPaint.textBounds(numberText)
-        val suffixBounds = suffixPaint.textBounds(suffixText)
-        val numberBlockHeight = (max(numberBounds.bottom, suffixBounds.bottom) - numberBounds.top).toFloat()
-
-        val streakActive = heatmap.currentStreak > 0
-        val pillTextSize = (labelSize * 0.88f).coerceIn(6.8f, 9f)
-        val pill = measurePill(
-            text = "STREAK ${heatmap.currentStreak}D",
-            fonts = fonts,
-            requestedSize = pillTextSize,
-            active = streakActive,
-            maxWidth = maxWidth,
-        )
-
-        val labelGap = (preferredNumberSize * 0.045f).coerceIn(1.5f, 3.5f)
-        val pillGap = (preferredNumberSize * 0.15f).coerceIn(4f, 8f)
-        val blockHeight = labelHeight + labelGap + numberBlockHeight + pillGap + pill.height
-        val blockTop = top + ((maxHeight - blockHeight) / 2f).coerceAtLeast(0f)
-
-        val labelBottom = drawLabel(
-            canvas = canvas,
-            left = left,
-            top = blockTop,
-            text = labelText,
-            paint = labelPaint,
-            tracking = labelTracking,
-        )
-        val numberTop = labelBottom + labelGap
-        val baseline = numberTop - numberBounds.top
-        canvas.drawText(numberText, left, baseline, numberPaint)
-        if (showSuffix) {
-            canvas.drawText(suffixText, left + numberWidth + suffixGap, baseline, suffixPaint)
-        }
-        val pillTop = numberTop + numberBlockHeight + pillGap
-        drawPill(canvas, left, pillTop, pill)
     }
 
     private fun drawStackedLayout(
@@ -300,128 +184,39 @@ object PushupHeatmapRenderer {
         val contentRight = width - padH
         val contentBottom = height - padV
         val contentWidth = contentRight - contentLeft
+        val contentHeight = contentBottom - contentTop
 
-        val labelSize = (width * 0.032f).coerceIn(8f, 10.5f)
-        val labelText = "TODAY"
-        val labelPaint = textPaint(fonts.monoMedium, labelSize, muted)
-        val labelTracking = labelSize * 0.16f
-        val labelBounds = labelPaint.textBounds(labelText)
-        val labelHeight = (labelBounds.bottom - labelBounds.top).toFloat()
-        val labelWidth = trackedTextWidth(labelText, labelPaint, labelTracking)
-
-        val streakActive = heatmap.currentStreak > 0
-        val pillTextSize = (labelSize * 0.86f).coerceIn(7f, 9.2f)
-        val maxPillWidth = (contentWidth - labelWidth - 10f).coerceAtLeast(0f)
-        val pill = if (maxPillWidth > 20f) {
-            measurePill(
-                text = "STREAK ${heatmap.currentStreak}D",
-                fonts = fonts,
-                requestedSize = pillTextSize,
-                active = streakActive,
-                maxWidth = maxPillWidth,
-            )
-        } else {
-            null
-        }
-        val heroMaxWidth = if (pill != null) {
-            (contentWidth - pill.width - 10f).coerceAtLeast(40f)
-        } else {
-            contentWidth
-        }
-
-        val labelBottom = drawLabel(
-            canvas = canvas,
-            left = contentLeft,
-            top = contentTop,
-            text = labelText,
-            paint = labelPaint,
-            tracking = labelTracking,
-        )
-        if (pill != null) {
-            drawPill(canvas, contentRight - pill.width, contentTop, pill)
-        }
-
+        val wordmarkSize = (width * 0.060f).coerceIn(11f, 16f)
+        val wordmarkHeight = drawWordmark(canvas, contentLeft, contentTop, wordmarkSize, fonts)
+        val numberGap = (height * 0.045f).coerceIn(4f, 8f)
+        val gridGap = (height * 0.065f).coerceIn(7f, 13f)
+        val maxNumberHeight = (contentHeight * 0.34f).coerceAtLeast(12f)
         val numberText = heatmap.todayReps().toString()
-        val suffixText = "reps"
-        val preferredNumberSize = minOf(width * 0.155f, height * 0.25f).coerceIn(30f, 54f)
-        val suffixSize = (preferredNumberSize * 0.23f).coerceIn(8f, 12f)
-        val suffixPaint = textPaint(fonts.medium, suffixSize, muted)
-        val suffixWidth = suffixPaint.measureText(suffixText)
-        val suffixGap = preferredNumberSize * 0.07f
-        var showSuffix = true
-        var maxNumberWidth = heroMaxWidth - suffixWidth - suffixGap
-        if (maxNumberWidth < heroMaxWidth * 0.45f) {
-            showSuffix = false
-            maxNumberWidth = heroMaxWidth
-        }
+        val preferredNumberSize = (maxNumberHeight / 0.78f).coerceIn(26f, 64f)
         val numberPaint = textPaint(fonts.display, preferredNumberSize, textPrimary)
         numberPaint.textSize = fitTextSize(
             text = numberText,
             paint = numberPaint,
-            maxWidth = maxNumberWidth.coerceAtLeast(12f),
+            maxWidth = contentWidth.coerceAtLeast(12f),
             preferredSize = preferredNumberSize,
-            minimumSize = 13f,
+            minimumSize = 14f,
         )
         val numberBounds = numberPaint.textBounds(numberText)
-        val numberWidth = numberPaint.measureText(numberText)
-        val suffixBounds = suffixPaint.textBounds(suffixText)
-        val numberBlockHeight = (max(numberBounds.bottom, suffixBounds.bottom) - numberBounds.top).toFloat()
-
-        val numberTop = labelBottom + (preferredNumberSize * 0.05f).coerceAtLeast(2f)
+        val numberHeight = (numberBounds.bottom - numberBounds.top).toFloat()
+        val numberTop = contentTop + wordmarkHeight + numberGap
         val numberBaseline = numberTop - numberBounds.top
         canvas.drawText(numberText, contentLeft, numberBaseline, numberPaint)
-        if (showSuffix) {
-            canvas.drawText(suffixText, contentLeft + numberWidth + suffixGap, numberBaseline, suffixPaint)
-        }
-        val numberBottom = numberTop + numberBlockHeight
-        val headerBottom = max(numberBottom, pill?.let { contentTop + it.height } ?: contentTop)
-
-        val captionSize = (width * 0.026f).coerceIn(6.8f, 8.4f)
-        val captionGap = (height * 0.04f).coerceIn(5f, 8f)
-        val captionSampleBounds = textPaint(fonts.monoMedium, captionSize, muted).textBounds("00 ACTIVE DAYS")
-        val captionHeight = (captionSampleBounds.bottom - captionSampleBounds.top).toFloat()
-        val gridTop = headerBottom + (height * 0.055f).coerceIn(8f, 14f)
-        val gridBottom = contentBottom - captionHeight - captionGap
-        if (gridBottom - gridTop < 8f) return
-
-        val weekCount = minOf(
-            WidgetGeometry.weekCountFor(contentWidth, gridBottom - gridTop, WidgetLayoutMode.STACKED),
-            heatmap.weeks.size,
-        )
-        val visible = heatmap.recentWeeks(weekCount)
-        if (visible.weeks.isEmpty()) return
-        val grid = GridGeometry.fit(
+        val gridTop = (numberTop + numberHeight + gridGap).coerceAtMost(contentBottom - 8f)
+        drawFittedGrid(
+            canvas = canvas,
             left = contentLeft,
             top = gridTop,
             right = contentRight,
-            bottom = gridBottom,
-            columns = visible.weeks.size,
-            rows = visible.rowsCount(),
-        )
-        drawHeatmapGrid(canvas, visible, grid, width, height)
-        if (grid.cellSize <= 0f) return
-
-        val captionText = captionFor(visible)
-        val callToAction = visible.activeDays == 0
-        val captionPaint = textPaint(
-            typeface = if (callToAction) fonts.monoBold else fonts.monoMedium,
-            size = captionSize,
-            color = if (callToAction) volt else muted,
-        )
-        var captionTracking = captionSize * 0.11f
-        fitTrackedCaption(captionText, captionPaint, captionTracking, contentWidth)
-        captionTracking = captionPaint.textSize * 0.11f
-        val captionBounds = captionPaint.textBounds(captionText)
-        val captionWidth = trackedTextWidth(captionText, captionPaint, captionTracking)
-        val captionTop = grid.originY + grid.gridHeight + captionGap
-        val captionX = grid.originX.coerceAtMost((contentRight - captionWidth).coerceAtLeast(contentLeft))
-        drawTrackedText(
-            canvas = canvas,
-            text = captionText,
-            x = captionX,
-            baseline = captionTop - captionBounds.top,
-            paint = captionPaint,
-            tracking = captionTracking,
+            bottom = contentBottom,
+            heatmap = heatmap,
+            mode = WidgetLayoutMode.STACKED,
+            boundsWidth = width,
+            boundsHeight = height,
         )
     }
 
@@ -438,119 +233,171 @@ object PushupHeatmapRenderer {
         val contentRight = width - pad
         val contentBottom = height - pad
         val contentWidth = contentRight - contentLeft
+        val contentHeight = contentBottom - contentTop
 
-        val labelSize = (width * 0.055f).coerceIn(6.8f, 9f)
-        val labelText = "TODAY"
-        val labelPaint = textPaint(fonts.monoMedium, labelSize, muted)
-        val labelTracking = labelSize * 0.14f
-        val labelBounds = labelPaint.textBounds(labelText)
-        val labelHeight = (labelBounds.bottom - labelBounds.top).toFloat()
-        val labelWidth = trackedTextWidth(labelText, labelPaint, labelTracking)
-
-        // Streak sits cleanly on the eyebrow row; no dot, no extra card chrome.
-        val streakActive = heatmap.currentStreak > 0
-        var streakText = "STREAK ${heatmap.currentStreak}D"
-        val streakPaint = textPaint(
-            typeface = if (streakActive) fonts.monoBold else fonts.monoMedium,
-            size = labelSize,
-            color = if (streakActive) volt else faint,
+        val wordmarkSize = (width * 0.085f).coerceIn(9.5f, 13f)
+        val wordmarkHeight = drawWordmark(canvas, contentLeft, contentTop, wordmarkSize, fonts)
+        val numberGap = (height * 0.035f).coerceIn(3f, 6f)
+        val gridGap = (height * 0.05f).coerceIn(4f, 8f)
+        val maxNumberHeight = (contentHeight * 0.30f).coerceAtLeast(10f)
+        val numberText = heatmap.todayReps().toString()
+        val preferredNumberSize = (maxNumberHeight / 0.78f).coerceIn(22f, 48f)
+        val numberPaint = textPaint(fonts.display, preferredNumberSize, textPrimary)
+        numberPaint.textSize = fitTextSize(
+            text = numberText,
+            paint = numberPaint,
+            maxWidth = contentWidth.coerceAtLeast(12f),
+            preferredSize = preferredNumberSize,
+            minimumSize = 12f,
         )
-        var streakTracking = labelSize * 0.10f
-        val availableStreak = (contentWidth - labelWidth - 8f).coerceAtLeast(0f)
-        var streakWidth = trackedTextWidth(streakText, streakPaint, streakTracking)
-        if (streakWidth > availableStreak && streakWidth > 0f && availableStreak > 0f) {
-            val factor = (availableStreak / streakWidth).coerceIn(0.45f, 1f)
-            streakPaint.textSize = labelSize * factor
-            streakTracking = streakPaint.textSize * 0.10f
-            streakWidth = trackedTextWidth(streakText, streakPaint, streakTracking)
-        }
-        if (streakWidth > availableStreak + 0.5f) {
-            streakText = "${heatmap.currentStreak}D"
-            streakPaint.textSize = labelSize
-            streakTracking = labelSize * 0.10f
-            streakWidth = trackedTextWidth(streakText, streakPaint, streakTracking)
-            if (streakWidth > availableStreak && streakWidth > 0f && availableStreak > 0f) {
-                val factor = (availableStreak / streakWidth).coerceIn(0.45f, 1f)
-                streakPaint.textSize = labelSize * factor
-                streakTracking = streakPaint.textSize * 0.10f
-                streakWidth = trackedTextWidth(streakText, streakPaint, streakTracking)
-            }
-        }
-        val streakBounds = streakPaint.textBounds(streakText)
-        val streakHeight = (streakBounds.bottom - streakBounds.top).toFloat()
-
-        drawLabel(
+        val numberBounds = numberPaint.textBounds(numberText)
+        val numberHeight = (numberBounds.bottom - numberBounds.top).toFloat()
+        val numberTop = contentTop + wordmarkHeight + numberGap
+        val numberBaseline = numberTop - numberBounds.top
+        canvas.drawText(numberText, contentLeft, numberBaseline, numberPaint)
+        val gridTop = (numberTop + numberHeight + gridGap).coerceAtMost(contentBottom - 8f)
+        drawFittedGrid(
             canvas = canvas,
             left = contentLeft,
-            top = contentTop,
-            text = labelText,
-            paint = labelPaint,
-            tracking = labelTracking,
+            top = gridTop,
+            right = contentRight,
+            bottom = contentBottom,
+            heatmap = heatmap,
+            mode = WidgetLayoutMode.COMPACT,
+            boundsWidth = width,
+            boundsHeight = height,
         )
-        if (streakWidth <= contentWidth - labelWidth - 2f) {
-            val streakTop = contentTop + (labelHeight - streakHeight) / 2f
-            drawTrackedText(
-                canvas = canvas,
-                text = streakText,
-                x = contentRight - streakWidth,
-                baseline = streakTop - streakBounds.top,
-                paint = streakPaint,
-                tracking = streakTracking,
-            )
-        }
-        val topRowBottom = contentTop + max(labelHeight, streakHeight)
+    }
 
+    /** Brand wordmark for the left column of the wide layout; vertically centers the block. */
+    private fun drawHero(
+        canvas: Canvas,
+        left: Float,
+        top: Float,
+        maxWidth: Float,
+        maxHeight: Float,
+        heatmap: PushupHeatmap,
+        fonts: WidgetFonts,
+        mode: WidgetLayoutMode,
+    ) {
+        val wordmarkSize = when (mode) {
+            WidgetLayoutMode.WIDE -> (maxHeight * 0.175f).coerceIn(10.5f, 16f)
+            WidgetLayoutMode.STACKED -> (maxWidth * 0.060f).coerceIn(11f, 16f)
+            WidgetLayoutMode.COMPACT -> (maxWidth * 0.085f).coerceIn(9.5f, 13f)
+        }
+        val probePaint = textPaint(fonts.display, wordmarkSize, textPrimary)
+        val wordmarkHeight = probePaint.textBounds("watts").let { (it.bottom - it.top).toFloat() }
+        val gap = (maxHeight * 0.05f).coerceIn(3f, 7f)
+        val availableNumberHeight = (maxHeight - wordmarkHeight - gap).coerceAtLeast(10f)
         val numberText = heatmap.todayReps().toString()
-        val suffixText = "reps"
-        val preferredNumberSize = (min(width, height) * 0.31f).coerceIn(30f, 46f)
-        val suffixSize = (preferredNumberSize * 0.22f).coerceIn(7.5f, 10f)
-        val suffixPaint = textPaint(fonts.medium, suffixSize, muted)
-        val suffixWidth = suffixPaint.measureText(suffixText)
-        val suffixGap = preferredNumberSize * 0.07f
-        var showSuffix = true
-        var maxNumberWidth = contentWidth - suffixWidth - suffixGap
-        if (maxNumberWidth < contentWidth * 0.42f) {
-            showSuffix = false
-            maxNumberWidth = contentWidth
+        val preferredNumberSize = when (mode) {
+            WidgetLayoutMode.WIDE -> (availableNumberHeight / 0.72f).coerceIn(28f, 60f)
+            else -> (availableNumberHeight / 0.78f).coerceIn(24f, 52f)
         }
         val numberPaint = textPaint(fonts.display, preferredNumberSize, textPrimary)
         numberPaint.textSize = fitTextSize(
             text = numberText,
             paint = numberPaint,
-            maxWidth = maxNumberWidth.coerceAtLeast(12f),
+            maxWidth = maxWidth.coerceAtLeast(12f),
             preferredSize = preferredNumberSize,
-            minimumSize = 12f,
+            minimumSize = 14f,
         )
         val numberBounds = numberPaint.textBounds(numberText)
-        val numberWidth = numberPaint.measureText(numberText)
-        val suffixBounds = suffixPaint.textBounds(suffixText)
-        val numberBlockHeight = (max(numberBounds.bottom, suffixBounds.bottom) - numberBounds.top).toFloat()
-
-        val numberTop = topRowBottom + (preferredNumberSize * 0.04f).coerceAtLeast(1f)
-        val numberBaseline = numberTop - numberBounds.top
-        canvas.drawText(numberText, contentLeft, numberBaseline, numberPaint)
-        if (showSuffix) {
-            canvas.drawText(suffixText, contentLeft + numberWidth + suffixGap, numberBaseline, suffixPaint)
+        val numberHeight = (numberBounds.bottom - numberBounds.top).toFloat()
+        val blockHeight = wordmarkHeight + gap + numberHeight
+        val blockTop = if (mode == WidgetLayoutMode.WIDE) {
+            top + ((maxHeight - blockHeight) / 2f).coerceAtLeast(0f)
+        } else {
+            top
         }
-        val numberBottom = numberTop + numberBlockHeight
+        val wordmarkDrawnHeight = drawWordmark(canvas, left, blockTop, wordmarkSize, fonts)
+        val numberTop = blockTop + wordmarkDrawnHeight + gap
+        canvas.drawText(numberText, left, numberTop - numberBounds.top, numberPaint)
+    }
 
-        val gridTop = numberBottom + (height * 0.035f).coerceIn(4f, 7f)
-        if (contentBottom - gridTop < 8f) return
+    /**
+     * Draws the lowercase "watts" wordmark with its compact volt up-arrow badge in the dark
+     * card palette and returns the rendered glyph height.
+     */
+    private fun drawWordmark(
+        canvas: Canvas,
+        left: Float,
+        top: Float,
+        size: Float,
+        fonts: WidgetFonts,
+    ): Float {
+        val text = "watts"
+        val paint = textPaint(fonts.display, size, textPrimary)
+        val tracking = -0.055f * size
+        val textWidth = trackedTextWidth(text, paint, tracking)
+        val bounds = paint.textBounds(text)
+        val textHeight = (bounds.bottom - bounds.top).toFloat().coerceAtLeast(size * 0.70f)
+        drawTrackedText(
+            canvas = canvas,
+            text = text,
+            x = left,
+            baseline = top - bounds.top,
+            paint = paint,
+            tracking = tracking,
+        )
+        val badgeSize = size * 0.78f
+        val badgeLeft = left + textWidth + size * 0.10f
+        val badgeTop = top + (textHeight - badgeSize) / 2f
+        val badgeRadius = badgeSize * 0.30f
+        canvas.drawRoundRect(
+            badgeLeft,
+            badgeTop,
+            badgeLeft + badgeSize,
+            badgeTop + badgeSize,
+            badgeRadius,
+            badgeRadius,
+            fillPaint(volt),
+        )
+        val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = ink
+            strokeWidth = badgeSize * 0.105f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        val centerX = badgeLeft + badgeSize / 2f
+        val centerY = badgeTop + badgeSize / 2f
+        val arrow = Path().apply {
+            moveTo(centerX - badgeSize * 0.20f, centerY + badgeSize * 0.10f)
+            lineTo(centerX, centerY - badgeSize * 0.15f)
+            lineTo(centerX + badgeSize * 0.20f, centerY + badgeSize * 0.10f)
+        }
+        canvas.drawPath(arrow, arrowPaint)
+        return textHeight
+    }
+
+    private fun drawFittedGrid(
+        canvas: Canvas,
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        heatmap: PushupHeatmap,
+        mode: WidgetLayoutMode,
+        boundsWidth: Float,
+        boundsHeight: Float,
+    ) {
+        if (right - left <= 1f || bottom - top <= 1f || heatmap.weeks.isEmpty()) return
         val weekCount = minOf(
-            WidgetGeometry.weekCountFor(contentWidth, contentBottom - gridTop, WidgetLayoutMode.COMPACT),
+            WidgetGeometry.weekCountFor(right - left, bottom - top, mode),
             heatmap.weeks.size,
         )
         val visible = heatmap.recentWeeks(weekCount)
         if (visible.weeks.isEmpty()) return
         val grid = GridGeometry.fit(
-            left = contentLeft,
-            top = gridTop,
-            right = contentRight,
-            bottom = contentBottom,
+            left = left,
+            top = top,
+            right = right,
+            bottom = bottom,
             columns = visible.weeks.size,
             rows = visible.rowsCount(),
         )
-        drawHeatmapGrid(canvas, visible, grid, width, height)
+        drawHeatmapGrid(canvas, visible, grid, boundsWidth, boundsHeight)
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -657,112 +504,6 @@ object PushupHeatmapRenderer {
     // ---------------------------------------------------------------------------------------------
     // Shared drawing helpers
     // ---------------------------------------------------------------------------------------------
-
-    private fun captionFor(heatmap: PushupHeatmap): String {
-        val activeDays = heatmap.activeDays
-        return when {
-            activeDays <= 0 -> "START TODAY"
-            activeDays == 1 -> "1 ACTIVE DAY"
-            else -> "$activeDays ACTIVE DAYS"
-        }
-    }
-
-    private fun drawLabel(
-        canvas: Canvas,
-        left: Float,
-        top: Float,
-        text: String,
-        paint: Paint,
-        tracking: Float,
-    ): Float {
-        val bounds = paint.textBounds(text)
-        val baseline = top - bounds.top
-        drawTrackedText(canvas, text, left, baseline, paint, tracking)
-        return top + (bounds.bottom - bounds.top)
-    }
-
-    private fun fitTrackedCaption(
-        text: String,
-        paint: Paint,
-        tracking: Float,
-        maxWidth: Float,
-    ) {
-        val rawWidth = trackedTextWidth(text, paint, tracking)
-        if (rawWidth > maxWidth && rawWidth > 0f && maxWidth > 0f) {
-            val factor = (maxWidth / rawWidth).coerceAtLeast(0.55f)
-            paint.textSize *= factor
-        }
-    }
-
-    private data class PillMetrics(
-        val paint: Paint,
-        val text: String,
-        val tracking: Float,
-        val textWidth: Float,
-        val bounds: Rect,
-        val padV: Float,
-        val width: Float,
-        val height: Float,
-        val active: Boolean,
-    )
-
-    private fun measurePill(
-        text: String,
-        fonts: WidgetFonts,
-        requestedSize: Float,
-        active: Boolean,
-        maxWidth: Float,
-    ): PillMetrics {
-        val paint = textPaint(
-            typeface = if (active) fonts.monoBold else fonts.monoMedium,
-            size = requestedSize,
-            color = if (active) volt else muted,
-        )
-        var size = requestedSize
-        var tracking = size * 0.10f
-        var textWidth = trackedTextWidth(text, paint, tracking)
-        val maxTextWidth = (maxWidth - size * 0.82f * 2f).coerceAtLeast(1f)
-        if (textWidth > maxTextWidth && textWidth > 0f) {
-            size *= (maxTextWidth / textWidth).coerceAtLeast(0.45f)
-            paint.textSize = size
-            tracking = size * 0.10f
-            textWidth = trackedTextWidth(text, paint, tracking)
-        }
-        val padH = size * 0.82f
-        val padV = size * 0.56f
-        val bounds = paint.textBounds(text)
-        val textHeight = (bounds.bottom - bounds.top).toFloat()
-        return PillMetrics(
-            paint = paint,
-            text = text,
-            tracking = tracking,
-            textWidth = textWidth,
-            bounds = bounds,
-            padV = padV,
-            width = min(maxWidth, textWidth + padH * 2f),
-            height = textHeight + padV * 2f,
-            active = active,
-        )
-    }
-
-    private fun drawPill(canvas: Canvas, left: Float, top: Float, pill: PillMetrics) {
-        val backgroundPaint = fillPaint(
-            if (pill.active) withAlpha(volt, 0.15f) else withAlpha(paper, 0.07f),
-        )
-        val radius = pill.height / 2f
-        canvas.drawRoundRect(
-            left,
-            top,
-            left + pill.width,
-            top + pill.height,
-            radius,
-            radius,
-            backgroundPaint,
-        )
-        val baseline = top + pill.padV - pill.bounds.top
-        val textLeft = left + (pill.width - pill.textWidth) / 2f
-        drawTrackedText(canvas, pill.text, textLeft, baseline, pill.paint, pill.tracking)
-    }
 
     private fun PushupHeatmap.rowsCount(): Int = weeks.maxOfOrNull { it.days.size } ?: 7
 

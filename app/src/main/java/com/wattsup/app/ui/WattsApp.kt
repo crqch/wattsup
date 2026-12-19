@@ -92,6 +92,7 @@ fun WattsApp(viewModel: MainViewModel) {
             weeks = HeatmapCalculator.DEFAULT_WEEKS,
             weekStart = settings.weekStart,
             trackingSince = trackingSince,
+            scrollableHistory = true,
         )
     }
 

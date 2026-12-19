@@ -84,14 +84,13 @@ fun TagPill(
 
 /**
  * Shared hero block for Summary and History detail: oversized animated total, "push-ups" label
- * and an optional personal-best / set-logged tag.
+ * and an optional personal-best tag.
  */
 @Composable
 fun HeroCount(
     reps: Int,
     isPersonalBest: Boolean,
     modifier: Modifier = Modifier,
-    showLoggedBadge: Boolean = true,
 ) {
     val colors = WattsTheme.colors
     val length = reps.toString().length
@@ -121,7 +120,7 @@ fun HeroCount(
             formatter = { it.toString() },
         )
         Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.padding(bottom = if (isPersonalBest || showLoggedBadge) 8.dp else 28.dp)) {
+        Column(modifier = Modifier.padding(bottom = if (isPersonalBest) 8.dp else 28.dp)) {
             Text(
                 text = "push-ups",
                 color = colors.ink,
@@ -134,22 +133,14 @@ fun HeroCount(
                 ),
                 maxLines = 1,
             )
-            if (isPersonalBest || showLoggedBadge) {
+            if (isPersonalBest) {
                 Spacer(Modifier.height(9.dp))
-                if (isPersonalBest) {
-                    TagPill(
-                        text = "PERSONAL BEST",
-                        container = colors.volt,
-                        content = colors.inkOnVolt,
-                        leadingIcon = Icons.Rounded.Bolt,
-                    )
-                } else {
-                    TagPill(
-                        text = "SET LOGGED",
-                        container = colors.surfaceAlt,
-                        content = colors.ink,
-                    )
-                }
+                TagPill(
+                    text = "PERSONAL BEST",
+                    container = colors.volt,
+                    content = colors.inkOnVolt,
+                    leadingIcon = Icons.Rounded.Bolt,
+                )
             }
         }
     }

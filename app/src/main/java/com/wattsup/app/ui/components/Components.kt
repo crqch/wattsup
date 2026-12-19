@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,23 +38,23 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
@@ -367,18 +368,11 @@ fun SegmentedControl(
     val count = options.size.coerceAtLeast(1)
     val safeIndex = selectedIndex.coerceIn(0, count - 1)
     val pillPosition = remember { Animatable(safeIndex.toFloat()) }
-    val pillBlur = remember { mutableStateOf(0f) }
     LaunchedEffect(safeIndex) {
-        try {
-            pillPosition.animateTo(
-                targetValue = safeIndex.toFloat(),
-                animationSpec = spring(dampingRatio = 0.82f, stiffness = 380f),
-            ) {
-                pillBlur.value = (abs(velocity) * 0.5f).coerceIn(0f, 3.5f)
-            }
-        } finally {
-            pillBlur.value = 0f
-        }
+        pillPosition.animateTo(
+            targetValue = safeIndex.toFloat(),
+            animationSpec = spring(dampingRatio = 0.82f, stiffness = 380f),
+        )
     }
     Box(
         modifier = modifier
@@ -394,7 +388,10 @@ fun SegmentedControl(
         ) {
             val segmentWidth = maxWidth / count
             MotionBlurBox(
-                blurDp = pillBlur,
+                position = { pillPosition.value },
+                velocity = { pillPosition.velocity },
+                maxBlurDp = 7f,
+                velocityScale = 0.8f,
                 color = colors.ink,
                 shape = shape,
                 modifier = Modifier
@@ -473,18 +470,11 @@ fun WattsSwitch(
     val colors = WattsTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
     val thumbPosition = remember { Animatable(if (checked) 1f else 0f) }
-    val thumbBlur = remember { mutableStateOf(0f) }
     LaunchedEffect(checked) {
-        try {
-            thumbPosition.animateTo(
-                targetValue = if (checked) 1f else 0f,
-                animationSpec = spring(dampingRatio = 0.76f, stiffness = 440f),
-            ) {
-                thumbBlur.value = (abs(velocity) * 0.85f).coerceIn(0f, 2.4f)
-            }
-        } finally {
-            thumbBlur.value = 0f
-        }
+        thumbPosition.animateTo(
+            targetValue = if (checked) 1f else 0f,
+            animationSpec = spring(dampingRatio = 0.76f, stiffness = 440f),
+        )
     }
     val trackColor by animateColorAsState(
         targetValue = if (checked) colors.ink else colors.surfaceAlt,
@@ -503,8 +493,10 @@ fun WattsSwitch(
     )
     val trackShape = RoundedCornerShape(percent = 50)
     val thumbShape = CircleShape
+    val trackWidth = 52.dp
+    val thumbSize = 24.dp
     val thumbInset = 4.dp
-    val thumbTravel = 24.dp
+    val thumbTravel = trackWidth - thumbSize - thumbInset * 2
     Box(
         modifier = modifier
             .width(54.dp)
@@ -529,13 +521,16 @@ fun WattsSwitch(
     ) {
         Box(
             modifier = Modifier
-                .width(52.dp)
+                .width(trackWidth)
                 .height(32.dp)
                 .background(trackColor, trackShape)
                 .border(1.dp, borderColor, trackShape),
         ) {
             MotionBlurBox(
-                blurDp = thumbBlur,
+                position = { thumbPosition.value },
+                velocity = { thumbPosition.velocity },
+                maxBlurDp = 4.5f,
+                velocityScale = 0.75f,
                 color = thumbColor,
                 shape = thumbShape,
                 modifier = Modifier
@@ -544,37 +539,52 @@ fun WattsSwitch(
                         val x = thumbInset + thumbTravel * thumbPosition.value
                         IntOffset(x.roundToPx(), 0)
                     }
-                    .size(24.dp),
+                    .size(thumbSize),
             )
         }
     }
 }
 
 /**
- * Box whose horizontal blur follows [blurDp] while it moves. Zero blur skips the render effect
- * entirely so resting UI stays crisp.
+ * Box whose horizontal blur follows an animation velocity while it moves. The render effect is
+ * applied inside [graphicsLayer] so each frame reads the live velocity without recomposition and
+ * resting UI skips the effect entirely.
  */
 @Composable
 private fun MotionBlurBox(
-    blurDp: State<Float>,
+    position: () -> Float,
+    velocity: () -> Float,
+    maxBlurDp: Float,
+    velocityScale: Float,
     color: Color,
     shape: Shape,
     modifier: Modifier = Modifier,
 ) {
-    val radius = blurDp.value.coerceIn(0f, 6f).dp
-    val blurModifier = if (radius > 0.05.dp) {
-        Modifier.blur(
-            radiusX = radius,
-            radiusY = 0.dp,
-            edgeTreatment = BlurredEdgeTreatment.Unbounded,
-        )
-    } else {
-        Modifier
-    }
+    val useRenderEffect = remember { android.os.Build.VERSION.SDK_INT >= 31 }
     Box(
-        modifier = modifier
-            .then(blurModifier)
-            .background(color, shape),
+        modifier = modifier.graphicsLayer {
+            // Reading the animated position inside the layer subscribes the layer to every frame;
+            // Animatable.velocity is a plain field, so it must be sampled on those frames.
+            val frame = position()
+            if (frame.isFinite()) {
+                val radiusPx = (abs(velocity()) * velocityScale)
+                    .coerceIn(0f, maxBlurDp)
+                    .dp
+                    .toPx()
+                if (radiusPx >= 0.5f && useRenderEffect) {
+                    renderEffect = BlurEffect(
+                        radiusPx,
+                        (radiusPx * 0.45f).coerceAtLeast(0.5f),
+                        TileMode.Decal,
+                    )
+                } else {
+                    renderEffect = null
+                }
+                // Slight horizontal stretch accompanies the blur so motion reads below API 31 too.
+                val stretch = (radiusPx / maxBlurDp.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                scaleX = 1f + stretch * 0.045f
+            }
+        }.background(color, shape),
     )
 }
 
@@ -620,6 +630,7 @@ fun SettingRow(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     titleColor: Color = WattsTheme.colors.ink,
+    subtitleColor: Color = WattsTheme.colors.inkMuted,
     onClick: (() -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
@@ -657,7 +668,7 @@ fun SettingRow(
                 Text(
                     text = subtitle,
                     style = WattsType.settingSubtitle,
-                    color = colors.inkMuted,
+                    color = subtitleColor,
                 )
             }
         }
@@ -702,6 +713,50 @@ fun WattsDialog(
                 content()
             }
         }
+    }
+}
+
+/**
+ * Bottom drawer used for contextual details and confirmations. Slides up from the bottom edge with
+ * a drag handle and dismisses on scrim tap or system Back.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WattsBottomSheet(
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    containerColor: Color = WattsTheme.colors.surface,
+    contentColor: Color = WattsTheme.colors.ink,
+    handleColor: Color = WattsTheme.colors.inkFaint.copy(alpha = 0.55f),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        modifier = modifier,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        containerColor = containerColor,
+        contentColor = contentColor,
+        scrimColor = Color.Black.copy(alpha = 0.50f),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 12.dp, bottom = 10.dp)
+                    .width(40.dp)
+                    .height(4.dp)
+                    .background(handleColor, RoundedCornerShape(percent = 50)),
+            )
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 22.dp)
+                .padding(bottom = 24.dp),
+            content = content,
+        )
     }
 }
 

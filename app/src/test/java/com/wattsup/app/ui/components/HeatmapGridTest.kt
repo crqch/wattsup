@@ -5,6 +5,7 @@ import com.wattsup.app.domain.WeekStart
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HeatmapGridTest {
@@ -40,6 +41,24 @@ class HeatmapGridTest {
             heightPx = height,
         )
         assertEquals(heatmap.weeks[1].days[2].date, columnTwoRowThree?.date)
+    }
+
+    @Test
+    fun monthLabelsAreShortAndPlacedAtMonthBoundaries() {
+        val calendar = HeatmapCalculator.compute(
+            workouts = emptyList(),
+            today = today,
+            weeks = 15,
+            weekStart = WeekStart.SUNDAY,
+        )
+        val labels = heatmapMonthLabels(calendar, java.util.Locale.US)
+        assertEquals("SEP", labels.first().label)
+        assertEquals(0, labels.first().column)
+        assertTrue(labels.any { it.label == "OCT" })
+        assertTrue(labels.any { it.label == "NOV" })
+        assertEquals("DEC", labels.last().label)
+        assertTrue(labels.all { it.label.length == 3 })
+        assertTrue(labels.zipWithNext().all { (a, b) -> b.column > a.column })
     }
 
     @Test

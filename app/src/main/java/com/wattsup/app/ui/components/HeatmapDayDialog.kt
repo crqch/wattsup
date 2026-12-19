@@ -80,11 +80,16 @@ fun HeatmapDayDetailDialog(
         "${formatCount(day.reps)} push-ups"
     }
 
-    WattsDialog(
+    WattsBottomSheet(
         onDismissRequest = onDismiss,
-        title = dateTitle,
         modifier = modifier,
     ) {
+        Text(
+            text = dateTitle,
+            style = WattsType.dialogTitle,
+            color = colors.ink,
+        )
+        Spacer(Modifier.height(12.dp))
         Column(
             modifier = Modifier
                 .fillMaxWidth()

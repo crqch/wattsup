@@ -220,8 +220,8 @@ class FlowTest {
         composeRule.onNodeWithContentDescription("9,727,929").assertIsDisplayed()
         composeRule.onNodeWithText("today", substring = false).assertIsDisplayed()
         composeRule.onNodeWithText("TODAY +12,480").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("push-up heatmap", substring = true).assertExists()
-        composeRule.onNodeWithText("push-up heatmap").assertExists()
+        composeRule.onNodeWithContentDescription("your progress", substring = true).assertExists()
+        composeRule.onNodeWithText("your progress").assertExists()
 
         composeRule.onNodeWithText("start workout").performClick()
         composeRule.onNodeWithContentDescription("your history").performClick()
@@ -484,7 +484,8 @@ class FlowTest {
             )
         }
 
-        composeRule.onNodeWithText("WORKOUT COMPLETE").assertIsDisplayed()
+        composeRule.onNodeWithText("WORKOUT COMPLETE").assertDoesNotExist()
+        composeRule.onNodeWithText("SET LOGGED").assertDoesNotExist()
         composeRule.onNodeWithText("PERSONAL BEST").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("28").assertIsDisplayed()
         composeRule.onNodeWithText("ACTIVE TIME").assertIsDisplayed()
@@ -551,10 +552,11 @@ class FlowTest {
                 today = today,
             )
         }
-        composeRule.onNodeWithText("heatmap").performClick()
+        composeRule.onNodeWithText("progress").performClick()
         settle()
-        composeRule.onNodeWithText("push-up heatmap").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("push-up heatmap", substring = true).assertExists()
+        composeRule.onNodeWithText("your progress").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("your progress", substring = true).assertExists()
+        composeRule.onNodeWithText("last 15 weeks").assertDoesNotExist()
         composeRule.onAllNodesWithText("🐣").onFirst().assertExists()
         composeRule.onNodeWithText("reps").assertExists()
         composeRule.onNodeWithText("active days").assertExists()
@@ -576,7 +578,7 @@ class FlowTest {
                 today = today,
             )
         }
-        composeRule.onNodeWithText("heatmap").performClick()
+        composeRule.onNodeWithText("progress").performClick()
         settle()
         val todayDescription = com.wattsup.app.ui.components.heatmapDayDescription(
             com.wattsup.app.domain.HeatmapDay(
@@ -753,6 +755,11 @@ class FlowTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("privacy, plainly.").assertDoesNotExist()
 
+        // Your data now lives inside the collapsible Advanced card at the bottom of Settings.
+        composeRule.onNodeWithText("advanced").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("advanced").assertIsDisplayed()
+
         // Clear history: cancel first, then confirm.
         composeRule.onNodeWithText("clear local history").performScrollTo().performClick()
         composeRule.waitForIdle()
@@ -849,6 +856,8 @@ class FlowTest {
                 onClearHistory = { cleared += 1 },
             )
         }
+        composeRule.onNodeWithText("advanced").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("no saved workouts on this phone.").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("clear local history").performScrollTo().performClick()
         composeRule.waitForIdle()

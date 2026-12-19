@@ -22,6 +22,7 @@ class AppHapticsTest {
         haptics.repTick(enabled = false)
         haptics.controlTick(enabled = false)
         haptics.holdPulse(intensity = 0.25f, enabled = false)
+        haptics.preview(enabled = false)
         haptics.holdComplete(enabled = false)
         haptics.cancel()
     }
@@ -35,6 +36,8 @@ class AppHapticsTest {
         haptics.holdPulse(intensity = 0.5f)
         haptics.holdPulse(intensity = 1f)
         haptics.holdPulse(intensity = 4f)
+        haptics.preview()
+        haptics.preview(enabled = true)
         haptics.holdComplete()
         haptics.cancel()
     }

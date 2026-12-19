@@ -168,6 +168,37 @@ class HeatmapCalculatorTest {
     }
 
     @Test
+    fun scrollableHistoryExtendsPastThe105DayWindowOnlyWhenRequested() {
+        val since = LocalDate.of(2026, 6, 1)
+        val oldWorkout = workout("2026-07-04", 16)
+        val recent = workout("2026-12-18", 20)
+        val fixed = HeatmapCalculator.compute(
+            workouts = listOf(oldWorkout, recent),
+            today = today,
+            weeks = 15,
+            trackingSince = since,
+        )
+        assertEquals(15, fixed.weeks.size)
+        assertEquals(20, fixed.totalReps)
+
+        val scrollable = HeatmapCalculator.compute(
+            workouts = listOf(oldWorkout, recent),
+            today = today,
+            weeks = 15,
+            trackingSince = since,
+            scrollableHistory = true,
+        )
+        assertTrue(scrollable.weeks.size > 15)
+        assertEquals(LocalDate.of(2026, 5, 31), scrollable.startDate)
+        assertEquals(since, scrollable.badges.single().date)
+        assertTrue(scrollable.weeks.first().days.any { it.date == since && it.isFirstDay })
+        assertEquals(36, scrollable.totalReps)
+        val oldCell = scrollable.weeks.flatMap { it.days }.single { it.date == LocalDate.of(2026, 7, 4) }
+        assertEquals(16, oldCell.reps)
+        assertEquals(2, oldCell.level)
+    }
+
+    @Test
     fun workoutsAndBadgesForDayFilterByDate() {
         val date = LocalDate.of(2026, 12, 18)
         val first = workout("2026-12-18", 12).copy(id = "first", startedAt = 100L)

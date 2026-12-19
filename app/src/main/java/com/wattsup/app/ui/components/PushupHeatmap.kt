@@ -2,13 +2,21 @@ package com.wattsup.app.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
@@ -28,20 +36,57 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wattsup.app.domain.HeatmapBadge
 import com.wattsup.app.domain.HeatmapDay
+import com.wattsup.app.domain.HeatmapCalculator
 import com.wattsup.app.domain.PushupHeatmap
+import com.wattsup.app.ui.theme.JetBrainsMono
 import com.wattsup.app.ui.theme.WattsTheme
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.flow.first
+
+internal data class HeatmapMonthLabel(val column: Int, val label: String)
 
 /**
- * Contribution-style push-up heatmap. Columns are weeks (oldest left, current week right) and rows
- * run from the configured first day of the week to the last. Empty days use a recessed surface
- * tone; activity climbs through four volt intensities. Today gets a thin ink ring so it stays easy
- * to find, and milestone emojis (such as the hatching chick on tracking day one) sit rotated on
- * the corner of their day.
+ * Short month labels at week columns where a new month begins, plus the oldest visible month at
+ * the first column so scrolled history always has a time anchor.
+ */
+internal fun heatmapMonthLabels(
+    heatmap: PushupHeatmap,
+    locale: Locale = Locale.getDefault(),
+): List<HeatmapMonthLabel> {
+    if (heatmap.weeks.isEmpty()) return emptyList()
+    val formatter = DateTimeFormatter.ofPattern("MMM", locale)
+    fun labelFor(date: java.time.LocalDate): String =
+        formatter.format(date).uppercase(locale)
+    val labels = mutableListOf<HeatmapMonthLabel>()
+    val firstDate = heatmap.weeks.first().days.firstOrNull()?.date ?: return emptyList()
+    var currentMonth: YearMonth = YearMonth.from(firstDate)
+    labels += HeatmapMonthLabel(0, labelFor(firstDate))
+    heatmap.weeks.forEachIndexed { column, week ->
+        week.days.forEach { day ->
+            if (day.date.dayOfMonth == 1) {
+                val month = YearMonth.from(day.date)
+                if (month != currentMonth) {
+                    labels += HeatmapMonthLabel(column, labelFor(day.date))
+                    currentMonth = month
+                }
+            }
+        }
+    }
+    return labels
+}
+
+/**
+ * Interactive contribution-style progress heatmap. Columns are weeks (oldest left, current week
+ * right) with short month labels along the top. The grid always shows at least the latest 15
+ * weeks (105 days) and extends as far back as the earliest tracked day or workout, scrolling
+ * horizontally with the newest days in view when there is more history. Empty days use a recessed
+ * surface tone, activity climbs through four volt intensities, today gets a thin ink ring and
+ * milestone emojis sit rotated on their day corner.
  *
- * Tapping a day (including empty past days) calls [onDayClick] with that day; future days ignore
- * taps. Each day also exposes a clickable accessibility node with its date and rep count.
+ * Tapping a non-future day (including empty days) calls [onDayClick]. Each day also exposes a
+ * clickable accessibility node with its date and rep count.
  */
 @Composable
 fun PushupHeatmapGrid(
@@ -53,111 +98,161 @@ fun PushupHeatmapGrid(
     val colors = WattsTheme.colors
     val currentOnDayClick = rememberUpdatedState(onDayClick)
     val description = buildString {
-        append("push-up heatmap, ${heatmap.activeDays} active days and ${heatmap.totalReps} reps in the last ${heatmap.weeks.size} weeks")
+        append("your progress, ${heatmap.activeDays} active days and ${heatmap.totalReps} reps")
         heatmap.firstDay?.let { append(", tracking started $it") }
     }
+    val columns = heatmap.weeks.size
+    if (columns <= 0) {
+        Box(modifier = modifier.semantics { contentDescription = description })
+        return
+    }
     BoxWithConstraints(
-        modifier = modifier
-            .pointerInput(heatmap) {
-                detectTapGestures { offset ->
-                    val day = heatmapDayAt(
-                        heatmap = heatmap,
-                        x = offset.x,
-                        y = offset.y,
-                        widthPx = size.width.toFloat(),
-                        heightPx = size.height.toFloat(),
-                    )
-                    if (day != null && !day.isFuture) {
-                        currentOnDayClick.value(day)
-                    }
-                }
-            }
-            .semantics { contentDescription = description },
+        modifier = modifier.semantics { contentDescription = description },
     ) {
-        val columns = heatmap.weeks.size
-        Canvas(modifier = Modifier.matchParentSize()) {
-            if (columns <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
-            val gap = 3.dp.toPx()
-            val stepX = size.width / columns
-            val stepY = size.height / 7f
-            val cell = minOf(stepX - gap, stepY - gap).coerceAtLeast(1f)
-            val corner = CornerRadius(cell * 0.28f, cell * 0.28f)
-            val todayStroke = Stroke(width = 1.3.dp.toPx())
-            for (column in 0 until columns) {
-                val days = heatmap.weeks[column].days
-                for (row in 0 until 7) {
-                    val day = days.getOrNull(row) ?: continue
-                    val left = column * stepX + (stepX - cell) / 2f
-                    val top = row * stepY + (stepY - cell) / 2f
-                    val color = heatmapColor(
-                        level = day.level,
-                        empty = colors.surfaceAlt.copy(alpha = if (day.isFuture || day.isBeforeTracking) 0.45f else 1f),
-                        volt = colors.volt,
-                    )
-                    val topLeft = Offset(left, top)
-                    val cellSize = Size(cell, cell)
-                    drawRoundRect(
-                        color = color,
-                        topLeft = topLeft,
-                        size = cellSize,
-                        cornerRadius = corner,
-                    )
-                    if (showTodayMarker && day.isToday) {
-                        drawRoundRect(
-                            color = colors.ink.copy(alpha = 0.72f),
-                            topLeft = topLeft,
-                            size = cellSize,
-                            cornerRadius = corner,
-                            style = todayStroke,
-                        )
-                    }
-                }
+        val totalWidth = maxWidth
+        val totalHeight = maxHeight
+        val labelHeight = 14.dp
+        val labelGap = 5.dp
+        val gridHeight = (totalHeight - labelHeight - labelGap).coerceAtLeast(1.dp)
+        val visibleColumns = minOf(columns, HeatmapCalculator.DEFAULT_WEEKS)
+        val slotWidth = totalWidth / visibleColumns
+        val contentWidth = slotWidth * columns
+        val scrollState = rememberScrollState()
+        val monthLabels = remember(heatmap) { heatmapMonthLabels(heatmap) }
+        LaunchedEffect(columns, totalWidth) {
+            if (columns > visibleColumns) {
+                snapshotFlow { scrollState.maxValue }.first { it > 0 }
+                scrollState.scrollTo(scrollState.maxValue)
             }
         }
-
-        if (columns > 0) {
-            val gap = 3.dp
-            val stepX = maxWidth / columns.toFloat()
-            val stepY = maxHeight / 7f
-            val cell = minOf(stepX - gap, stepY - gap)
-            val cellSize = cell.coerceAtLeast(1.dp)
-            val emojiSize = (cell.value * 1.28f).coerceIn(12f, 17f).sp
-            heatmap.badges.forEach { badge ->
-                val position = badgePosition(heatmap, badge) ?: return@forEach
-                val emojiLeft = stepX * position.first + (stepX - cell) / 2f + cell - 4.dp
-                val emojiTop = stepY * position.second + (stepY - cell) / 2f - 5.dp
-                Text(
-                    text = badge.emoji,
-                    color = colors.ink,
-                    style = TextStyle(
-                        fontSize = emojiSize,
-                        lineHeight = emojiSize * 1.05f,
-                        fontWeight = FontWeight.Normal,
-                    ),
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .horizontalScroll(scrollState),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(contentWidth)
+                    .height(totalHeight),
+            ) {
+                monthLabels.forEach { monthLabel ->
+                    Text(
+                        text = monthLabel.label,
+                        color = colors.inkMuted,
+                        style = TextStyle(
+                            fontFamily = JetBrainsMono,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 9.sp,
+                            lineHeight = 12.sp,
+                            letterSpacing = 0.2.sp,
+                        ),
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.offset(x = slotWidth * monthLabel.column + 1.dp),
+                    )
+                }
+                val gap = 3.dp
+                val stepY = gridHeight / 7f
+                val cellSize = minOf(slotWidth - gap, stepY - gap).coerceAtLeast(1.dp)
+                Box(
                     modifier = Modifier
-                        .offset(x = emojiLeft, y = emojiTop)
-                        .rotate(badge.rotationDegrees),
-                )
-            }
-            heatmap.weeks.forEachIndexed { column, week ->
-                week.days.forEachIndexed { row, day ->
-                    val left = stepX * column + (stepX - cell) / 2f
-                    val top = stepY * row + (stepY - cell) / 2f
-                    Box(
-                        modifier = Modifier
-                            .offset(x = left, y = top)
-                            .size(cellSize)
-                            .semantics {
-                                contentDescription = heatmapDayDescription(day)
-                                if (!day.isFuture) {
-                                    role = Role.Button
-                                    onClick(label = "view day details") {
-                                        currentOnDayClick.value(day)
-                                        true
-                                    }
+                        .offset(y = labelHeight + labelGap)
+                        .width(contentWidth)
+                        .height(gridHeight)
+                        .pointerInput(heatmap, contentWidth, gridHeight) {
+                            detectTapGestures { offset ->
+                                val day = heatmapDayAt(
+                                    heatmap = heatmap,
+                                    x = offset.x,
+                                    y = offset.y,
+                                    widthPx = size.width.toFloat(),
+                                    heightPx = size.height.toFloat(),
+                                )
+                                if (day != null && !day.isFuture) {
+                                    currentOnDayClick.value(day)
                                 }
-                            },
-                    ) {}
+                            }
+                        },
+                ) {
+                    Canvas(modifier = Modifier.matchParentSize()) {
+                        if (size.width <= 0f || size.height <= 0f) return@Canvas
+                        val gapPx = gap.toPx()
+                        val stepX = size.width / columns
+                        val stepYPx = size.height / 7f
+                        val cell = minOf(stepX - gapPx, stepYPx - gapPx).coerceAtLeast(1f)
+                        val corner = CornerRadius(cell * 0.28f, cell * 0.28f)
+                        val todayStroke = Stroke(width = 1.3.dp.toPx())
+                        for (column in 0 until columns) {
+                            val days = heatmap.weeks[column].days
+                            for (row in 0 until 7) {
+                                val day = days.getOrNull(row) ?: continue
+                                val left = column * stepX + (stepX - cell) / 2f
+                                val top = row * stepYPx + (stepYPx - cell) / 2f
+                                val color = heatmapColor(
+                                    level = day.level,
+                                    empty = colors.surfaceAlt.copy(alpha = if (day.isFuture || day.isBeforeTracking) 0.45f else 1f),
+                                    volt = colors.volt,
+                                )
+                                val topLeft = Offset(left, top)
+                                val cellArea = Size(cell, cell)
+                                drawRoundRect(
+                                    color = color,
+                                    topLeft = topLeft,
+                                    size = cellArea,
+                                    cornerRadius = corner,
+                                )
+                                if (showTodayMarker && day.isToday) {
+                                    drawRoundRect(
+                                        color = colors.ink.copy(alpha = 0.72f),
+                                        topLeft = topLeft,
+                                        size = cellArea,
+                                        cornerRadius = corner,
+                                        style = todayStroke,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    val emojiSize = (cellSize.value * 1.28f).coerceIn(12f, 17f).sp
+                    heatmap.badges.forEach { badge ->
+                        val position = badgePosition(heatmap, badge) ?: return@forEach
+                        val emojiLeft = slotWidth * position.first + (slotWidth - cellSize) / 2f + cellSize - 4.dp
+                        val emojiTop = stepY * position.second + (stepY - cellSize) / 2f - 5.dp
+                        Text(
+                            text = badge.emoji,
+                            color = colors.ink,
+                            style = TextStyle(
+                                fontSize = emojiSize,
+                                lineHeight = emojiSize * 1.05f,
+                                fontWeight = FontWeight.Normal,
+                            ),
+                            modifier = Modifier
+                                .offset(x = emojiLeft, y = emojiTop)
+                                .rotate(badge.rotationDegrees),
+                        )
+                    }
+                    heatmap.weeks.forEachIndexed { column, week ->
+                        week.days.forEachIndexed { row, day ->
+                            val left = slotWidth * column + (slotWidth - cellSize) / 2f
+                            val top = stepY * row + (stepY - cellSize) / 2f
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = left, y = top)
+                                    .size(cellSize)
+                                    .semantics {
+                                        contentDescription = heatmapDayDescription(day)
+                                        if (!day.isFuture) {
+                                            role = Role.Button
+                                            onClick(label = "view day details") {
+                                                currentOnDayClick.value(day)
+                                                true
+                                            }
+                                        }
+                                    },
+                            ) {}
+                        }
+                    }
                 }
             }
         }

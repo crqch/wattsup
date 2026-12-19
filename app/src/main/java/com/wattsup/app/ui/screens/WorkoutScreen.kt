@@ -2,6 +2,9 @@ package com.wattsup.app.ui.screens
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -76,6 +79,7 @@ import com.wattsup.app.ui.components.CircleIconButton
 import com.wattsup.app.ui.components.GhostTextButton
 import com.wattsup.app.ui.components.PillButton
 import com.wattsup.app.ui.components.PillStyle
+import com.wattsup.app.ui.components.WattsBottomSheet
 import com.wattsup.app.ui.components.RadialGlow
 import com.wattsup.app.ui.components.RollingNumber
 import com.wattsup.app.ui.theme.InterTight
@@ -664,7 +668,12 @@ private fun RestSheet(
     val loggedSetCount = (active.setNumber - 1).coerceAtLeast(0)
     val restSeconds = ceil(active.restRemainingMs.coerceAtLeast(0L) / 1000.0).toInt()
     val restDurationSeconds = (active.restMs.coerceAtLeast(0L) / 1000L).toInt()
-    val progress = (active.restRemainingMs / 30_000f).coerceIn(0f, 1f)
+    val rawProgress = (active.restRemainingMs / 30_000f).coerceIn(0f, 1f)
+    val progress by animateFloatAsState(
+        targetValue = rawProgress,
+        animationSpec = tween(durationMillis = 240, easing = LinearEasing),
+        label = "restProgress",
+    )
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -1148,78 +1157,55 @@ private fun FinishSessionDialog(
     } else {
         "nothing has been counted yet. hold finish to head home, or keep going."
     }
-    Dialog(
+    WattsBottomSheet(
         onDismissRequest = onKeepGoing,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            dismissOnBackPress = true,
-            dismissOnClickOutside = true,
-        ),
+        containerColor = WorkoutDock,
+        contentColor = WorkoutText,
+        handleColor = WorkoutMuted.copy(alpha = 0.55f),
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 22.dp),
-            shape = RoundedCornerShape(32.dp),
-            color = WorkoutDock,
-            contentColor = WorkoutText,
+        Text(
+            text = if (active.totalReps > 0) "finish this session?" else "leave without a workout?",
+            color = WorkoutText,
+            style = TextStyle(
+                fontFamily = InterTight,
+                fontWeight = FontWeight.Bold,
+                fontSize = 26.sp,
+                lineHeight = 29.sp,
+                letterSpacing = (-0.7).sp,
+            ),
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = body,
+            color = WorkoutMuted,
+            style = TextStyle(
+                fontFamily = InterTight,
+                fontWeight = FontWeight.Medium,
+                fontSize = 15.sp,
+                lineHeight = 21.sp,
+            ),
+        )
+        Spacer(Modifier.height(20.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .border(1.dp, WorkoutGlassBorder, RoundedCornerShape(32.dp))
-                    .padding(24.dp),
-            ) {
-                Text(
-                    text = "FINISH SESSION",
-                    color = WorkoutVolt,
-                    style = WattsType.label.copy(letterSpacing = 1.6.sp),
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = if (active.totalReps > 0) "finish this session?" else "leave without a workout?",
-                    color = WorkoutText,
-                    style = TextStyle(
-                        fontFamily = InterTight,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 26.sp,
-                        lineHeight = 29.sp,
-                        letterSpacing = (-0.7).sp,
-                    ),
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = body,
-                    color = WorkoutMuted,
-                    style = TextStyle(
-                        fontFamily = InterTight,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 15.sp,
-                        lineHeight = 21.sp,
-                    ),
-                )
-                Spacer(Modifier.height(20.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    PillButton(
-                        text = "keep going",
-                        onClick = onKeepGoing,
-                        style = PillStyle.Glass,
-                        height = 54.dp,
-                        modifier = Modifier.weight(1f),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                    )
-                    HoldPillButton(
-                        text = "finish",
-                        onComplete = onConfirmFinish,
-                        holdMillis = HOLD_TO_FINISH_MS,
-                        height = 54.dp,
-                        modifier = Modifier.weight(1f),
-                        hapticsEnabled = hapticsEnabled,
-                    )
-                }
-            }
+            PillButton(
+                text = "keep going",
+                onClick = onKeepGoing,
+                style = PillStyle.Glass,
+                height = 54.dp,
+                modifier = Modifier.weight(1f),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            )
+            HoldPillButton(
+                text = "finish",
+                onComplete = onConfirmFinish,
+                holdMillis = HOLD_TO_FINISH_MS,
+                height = 54.dp,
+                modifier = Modifier.weight(1f),
+                hapticsEnabled = hapticsEnabled,
+            )
         }
     }
 }
