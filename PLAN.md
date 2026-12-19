@@ -1370,8 +1370,14 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
    (`:app:recordRoborazziFullDebug --tests "com.wattsup.app.ui.ScreenshotTest"`), regenerate widget
    captures by running `:app:testFullDebugUnitTest --tests "com.wattsup.app.widget.WidgetRendererTest"`,
    copy the curated PNGs to `docs/screenshots/` and copy `widget-wide-4x2.png` over
-   `app/src/main/res/drawable-nodpi/widget_pushup_heatmap_preview.png`, then tag release and
-   attach the APKs (full unified, lite, and any review arm64 build) and the server image digest.
+   `app/src/main/res/drawable-nodpi/widget_pushup_heatmap_preview.png`, then tag the release and
+   attach APKs and the server image digest. Use unambiguous release asset names:
+   `wattsup-<version>-full-universal.apk` (full edition, all ABIs, recommended),
+   `wattsup-<version>-lite-universal.apk` (lite edition, all ABIs), and optional single-ABI full
+   builds named `wattsup-<version>-full-<abi>-only.apk` such as `full-arm64-v8a-only`. Publishing
+   the GitHub release triggers `.github/workflows/update-website-downloads.yml`, which verifies the
+   two universal asset names and updates the direct APK links in `website/index.html`; use its
+   `workflow_dispatch` trigger to rerun after replacing assets.
 7. Confirm `PLAN.md`, `README.md` and app copy contain no third-party trademarks, no em/en dashes
    and no stale Inter Tight references (server dashboard fonts are documented separately).
 
