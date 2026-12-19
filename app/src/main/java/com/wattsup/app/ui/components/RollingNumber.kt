@@ -1,56 +1,66 @@
 package com.wattsup.app.ui.components
 
+import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.LineHeightStyle
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.sp
 import com.wattsup.app.util.formatCount
-import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.sin
+import kotlin.math.sign
 
 /**
- * Mechanical odometer-style number. Each digit sits in a fixed-width clipped window; when the
- * value changes, only digits whose glyph changes roll vertically (up for increases, down for
- * decreases) while the moving digits are blurred proportionally to their velocity. Commas and
- * suffix letters from [formatter] stay static beside the rolling digits.
+ * Whole-number rolling counter.
  *
- * Every digit rolls one step, so a +1 rep increment rolls only the trailing digit(s) that changed,
- * including a 9 -> 0 carry, while a first-composition count-up rolls all digits from zero. Blur is
- * hardware accelerated on Android 12+ and silently skipped on older releases.
+ * On first appearance the number counts up from zero; on every subsequent change it rolls
+ * through the intermediate integer values between the current point and the new target. A single
+ * eased float drives the displayed value, and adjacent integers slide vertically past one another
+ * inside a clipped window (up when the value rises, down when it falls), with motion blur
+ * proportional to velocity. This makes 0 -> 24 visibly pass through 1, 2, 3 ... 24 rather than
+ * animating each digit reel independently.
  *
- * Semantics are replaced by one clean content description (the full formatted target value, or
- * [contentDescription]) so screen readers never spell out individual digit windows.
+ * The formatted string (including commas and suffix letters from [formatter]) is measured with
+ * tabular digits (`tnum`) and drawn centered in a width that covers the current roll's start and
+ * target values, so proportional fonts such as Inter Tight do not jitter horizontally while
+ * digits change. The final settled frame is the exact formatted target.
+ *
+ * Blur uses a hardware anisotropic [BlurEffect] (vertical radius scaled by pixel velocity) on
+ * Android 12+; older releases fall back to a small directional trail drawn on the canvas. A
+ * recomposition with an unchanged [value] never restarts the roll, and a value change mid-flight
+ * continues from the currently displayed point.
+ *
+ * Semantics are replaced by one node exposing [contentDescription] or the final formatted value,
+ * so screen readers never hear intermediate values or individual digit cells.
  */
 @Composable
 fun RollingNumber(
@@ -62,195 +72,282 @@ fun RollingNumber(
     formatter: (Int) -> String = { formatCount(it) },
     contentDescription: String? = null,
 ) {
-    var previous by remember { mutableIntStateOf(0) }
-    var target by remember { mutableIntStateOf(0) }
-    var initialized by remember { mutableStateOf(false) }
-    val progress = remember { Animatable(1f) }
+    // Continuous displayed count, in value units. It is only read in the draw/layer phases so
+    // animation frames invalidate drawing without recomposing this composable.
+    val animated = remember { Animatable(0f) }
+    // Start of the current roll, used only to keep layout width stable during the animation.
+    var rollStart by remember { mutableFloatStateOf(0f) }
+    val targetFloat = value.toFloat()
 
     LaunchedEffect(value) {
-        val startValue = if (!initialized) {
-            0
-        } else {
-            (previous + (target - previous) * progress.value).roundToInt()
-        }
-        initialized = true
-        previous = startValue
-        target = value
-        if (value == startValue) {
-            progress.snapTo(1f)
+        val from = animated.value
+        val target = value.toFloat()
+        rollStart = from
+        if (durationMs <= 0 || abs(target - from) <= 0.001f) {
+            animated.snapTo(target)
+            rollStart = target
             return@LaunchedEffect
         }
-        progress.snapTo(0f)
-        progress.animateTo(
-            targetValue = 1f,
+        animated.animateTo(
+            targetValue = target,
             animationSpec = tween(durationMillis = durationMs, easing = FastOutSlowInEasing),
         )
+        // Guarantee an exact, deterministic final frame even for large Int values converted to
+        // Float during the animation.
+        animated.snapTo(target)
+        rollStart = target
     }
 
-    val p = progress.value
-    val rolling = initialized && previous != target && p < 1f
-    val up = target >= previous
-    val newText = formatter(target)
-
-    // For every character in the target string, its digit place counted from the right (0 = ones).
-    // Commas, decimal points and suffix letters get -1 and are rendered statically.
-    val digitPlaces = remember(newText) {
-        var place = 0
-        IntArray(newText.length).also { places ->
-            for (index in newText.lastIndex downTo 0) {
-                if (newText[index].isDigit()) {
-                    places[index] = place
-                    place += 1
-                } else {
-                    places[index] = -1
-                }
-            }
-        }
-    }
-    val oldFormatted = remember(previous) { formatter(previous) }
-
-    val measurer = rememberTextMeasurer()
-    val cellStyle = remember(style) {
-        style.copy(
-            lineHeight = style.fontSize,
-            lineHeightStyle = LineHeightStyle(
-                LineHeightStyle.Alignment.Center,
-                LineHeightStyle.Trim.None,
-            ),
-            platformStyle = PlatformTextStyle(includeFontPadding = false),
-            textAlign = TextAlign.Center,
-        )
-    }
-    val metrics = remember(cellStyle) {
-        val widths = ('0'..'9').map { digit -> measurer.measure(digit.toString(), cellStyle).size.width }
-        val height = measurer.measure("0", cellStyle).size.height
-        Pair(widths.maxOrNull() ?: 0, height)
-    }
-    val digitWidthPx = metrics.first
-    val digitHeightPx = metrics.second
     val density = LocalDensity.current
-    val digitWidth = with(density) { digitWidthPx.toDp() }
-    val digitHeight = with(density) { digitHeightPx.toDp() }
-    val maxBlur: Dp = (style.fontSize.value * 0.038f).coerceIn(0.6f, 5f).dp
-    val blur = maxBlur * sin(p * PI).toFloat()
+    val measurer = rememberTextMeasurer(cacheSize = 64)
 
-    Row(
+    // Tabular figures keep each digit the same advance width in proportional fonts (Inter Tight
+    // ships the tnum feature). Unknown OpenType tags are ignored by fonts that lack it.
+    val tabularStyle = remember(style) {
+        val existing = style.fontFeatureSettings
+        val features = when {
+            existing.isNullOrBlank() -> "tnum"
+            existing.contains("tnum") -> existing
+            else -> "$existing, tnum"
+        }
+        style.copy(fontFeatureSettings = features)
+    }
+
+    val targetText = formatter(value)
+    val rollStartInt = rollStart.roundToInt()
+    val startText = formatter(rollStartInt)
+    val targetLayout = measurer.measure(targetText, tabularStyle, softWrap = false, maxLines = 1)
+    val startLayout = if (startText == targetText) {
+        targetLayout
+    } else {
+        measurer.measure(startText, tabularStyle, softWrap = false, maxLines = 1)
+    }
+
+    // Stable width for this roll: include both ends plus common formatter width peaks near
+    // powers of ten (e.g. compact "999.9K" is wider than both "0" and "1.2M").
+    var stableWidthPx = max(targetLayout.size.width, startLayout.size.width).toFloat()
+    val lo = min(rollStartInt, value).toLong()
+    val hi = max(rollStartInt, value).toLong()
+    var decade = 1L
+    while (decade <= hi && decade <= 1_000_000_000L) {
+        val below = decade - 1
+        if (below in lo..hi) {
+            val w = measurer.measure(
+                formatter(below.toInt()),
+                tabularStyle,
+                softWrap = false,
+                maxLines = 1,
+            ).size.width
+            if (w > stableWidthPx) stableWidthPx = w.toFloat()
+        }
+        if (decade in lo..hi) {
+            val w = measurer.measure(
+                formatter(decade.toInt()),
+                tabularStyle,
+                softWrap = false,
+                maxLines = 1,
+            ).size.width
+            if (w > stableWidthPx) stableWidthPx = w.toFloat()
+        }
+        decade *= 10
+    }
+    val stableWidth = stableWidthPx.coerceAtLeast(1f)
+    val boxHeightPx = max(targetLayout.size.height, startLayout.size.height)
+        .toFloat()
+        .coerceAtLeast(1f)
+    val widthDp = with(density) { stableWidth.toDp() }
+    val heightDp = with(density) { boxHeightPx.toDp() }
+
+    val fontSizePx = with(density) {
+        val size = if (style.fontSize == TextUnit.Unspecified) 14.sp else style.fontSize
+        size.toPx()
+    }
+    // Cap the smear so fast multi-value rolls read as a vertical streak instead of disappearing.
+    val maxBlurPx = min(boxHeightPx * 0.20f, fontSizePx * 0.14f).coerceAtLeast(1f)
+    val useRenderEffect = remember { Build.VERSION.SDK_INT >= 31 }
+
+    Box(
         modifier = modifier.clearAndSetSemantics {
             this.contentDescription = contentDescription ?: formatter(value)
         },
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        newText.forEachIndexed { index, char ->
-            if (char.isDigit()) {
-                val place = digitPlaces.getOrElse(index) { -1 }
-                val oldChar = digitAt(oldFormatted, place) ?: '0'
-                RollingDigit(
-                    oldDigit = oldChar,
-                    newDigit = char,
-                    rolling = rolling,
-                    up = up,
-                    progress = p,
-                    digitWidth = digitWidth,
-                    digitHeight = digitHeight,
-                    heightPx = digitHeightPx.toFloat(),
-                    style = cellStyle,
+        Canvas(
+            modifier = Modifier
+                .size(widthDp, heightDp)
+                .then(
+                    if (useRenderEffect) {
+                        Modifier.graphicsLayer {
+                            val displayed = animated.value
+                            val rolling = displayed != targetFloat
+                            val blur = if (rolling) {
+                                motionBlurRadiusPx(animated.velocity, boxHeightPx, maxBlurPx)
+                            } else {
+                                0f
+                            }
+                            renderEffect = if (blur >= MIN_BLUR_PX) {
+                                BlurEffect(
+                                    max(0.1f, blur * 0.06f),
+                                    blur,
+                                    TileMode.Decal,
+                                )
+                            } else {
+                                null
+                            }
+                            clip = rolling
+                        }
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) {
+            val displayed = animated.value
+            val settled = displayed == targetFloat
+            if (settled) {
+                // Exact target text: no fractional slide, no blur, fully deterministic frame.
+                val left = (size.width - targetLayout.size.width) * 0.5f
+                val top = (size.height - targetLayout.size.height) * 0.5f
+                drawText(
+                    textLayoutResult = targetLayout,
                     color = color,
-                    blur = if (rolling && oldChar != char) blur else 0.dp,
+                    topLeft = Offset(left, top),
                 )
-            } else {
-                Text(
-                    text = char.toString(),
-                    style = cellStyle,
+                return@Canvas
+            }
+
+            val velocity = animated.velocity
+            val blurPx = motionBlurRadiusPx(velocity, boxHeightPx, maxBlurPx)
+            val trailDirection = sign(velocity).let { if (it == 0f) 1f else it }
+
+            clipRect(left = 0f, top = 0f, right = size.width, bottom = size.height) {
+                if (!useRenderEffect && blurPx >= MIN_BLUR_PX) {
+                    // API < 31 fallback: a short directional ghost trail approximates the blur.
+                    val samples = 4
+                    for (index in samples downTo 1) {
+                        val t = index / samples.toFloat()
+                        val alpha = 0.22f * (1f - t * 0.65f)
+                        drawRollingFrame(
+                            displayed = displayed,
+                            pitchPx = boxHeightPx,
+                            extraY = trailDirection * t * blurPx,
+                            alpha = alpha,
+                            measurer = measurer,
+                            style = tabularStyle,
+                            color = color,
+                            formatter = formatter,
+                        )
+                    }
+                }
+                drawRollingFrame(
+                    displayed = displayed,
+                    pitchPx = boxHeightPx,
+                    extraY = 0f,
+                    alpha = 1f,
+                    measurer = measurer,
+                    style = tabularStyle,
                     color = color,
-                    maxLines = 1,
-                    softWrap = false,
+                    formatter = formatter,
                 )
             }
         }
     }
 }
 
-@Composable
-private fun RollingDigit(
-    oldDigit: Char,
-    newDigit: Char,
-    rolling: Boolean,
-    up: Boolean,
-    progress: Float,
-    digitWidth: Dp,
-    digitHeight: Dp,
-    heightPx: Float,
+private const val MIN_BLUR_PX = 0.5f
+private const val MOTION_BLUR_EXPOSURE_SECONDS = 0.022f
+private const val FRACTION_EPSILON = 0.0005f
+
+private fun motionBlurRadiusPx(
+    velocityUnitsPerSecond: Float,
+    pitchPx: Float,
+    maxBlurPx: Float,
+): Float {
+    if (velocityUnitsPerSecond == 0f) return 0f
+    val speedPxPerSecond = abs(velocityUnitsPerSecond) * pitchPx
+    return (speedPxPerSecond * MOTION_BLUR_EXPOSURE_SECONDS).coerceIn(0f, maxBlurPx)
+}
+
+private fun DrawScope.drawRollingFrame(
+    displayed: Float,
+    pitchPx: Float,
+    extraY: Float,
+    alpha: Float,
+    measurer: TextMeasurer,
     style: TextStyle,
     color: Color,
-    blur: Dp,
+    formatter: (Int) -> String,
 ) {
-    Box(
-        modifier = Modifier
-            .width(digitWidth)
-            .height(digitHeight)
-            .clipToBounds(),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (!rolling || oldDigit == newDigit) {
-            Text(
-                text = newDigit.toString(),
+    val floored = floor(displayed)
+    val low = floored.toInt()
+    val frac = displayed - floored
+    when {
+        frac < FRACTION_EPSILON -> drawRollingValue(
+            value = low,
+            yOffset = extraY,
+            alpha = alpha,
+            measurer = measurer,
+            style = style,
+            color = color,
+            formatter = formatter,
+        )
+        frac > 1f - FRACTION_EPSILON -> {
+            val high = ceil(displayed).toInt()
+            drawRollingValue(
+                value = if (high != low) high else low,
+                yOffset = extraY,
+                alpha = alpha,
+                measurer = measurer,
                 style = style,
                 color = color,
-                maxLines = 1,
-                softWrap = false,
+                formatter = formatter,
             )
-        } else {
-            val offsetY = if (up) -progress * heightPx else (progress - 1f) * heightPx
-            val topDigit = if (up) oldDigit else newDigit
-            val bottomDigit = if (up) newDigit else oldDigit
-            Column(
-                modifier = Modifier
-                    .offset { IntOffset(0, offsetY.roundToInt()) }
-                    .then(if (blur > 0.05.dp) Modifier.blur(blur, BlurredEdgeTreatment.Unbounded) else Modifier),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(digitWidth)
-                        .height(digitHeight),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = topDigit.toString(),
-                        style = style,
-                        color = color,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .width(digitWidth)
-                        .height(digitHeight),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = bottomDigit.toString(),
-                        style = style,
-                        color = color,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
+        }
+        else -> {
+            val high = ceil(displayed).toInt()
+            drawRollingValue(
+                value = low,
+                yOffset = extraY - frac * pitchPx,
+                alpha = alpha,
+                measurer = measurer,
+                style = style,
+                color = color,
+                formatter = formatter,
+            )
+            if (high != low) {
+                drawRollingValue(
+                    value = high,
+                    yOffset = extraY + (1f - frac) * pitchPx,
+                    alpha = alpha,
+                    measurer = measurer,
+                    style = style,
+                    color = color,
+                    formatter = formatter,
+                )
             }
         }
     }
 }
 
-private fun digitAt(text: String, placeFromRight: Int): Char? {
-    if (placeFromRight < 0) return null
-    var remaining = placeFromRight
-    for (index in text.lastIndex downTo 0) {
-        val char = text[index]
-        if (char.isDigit()) {
-            if (remaining == 0) return char
-            remaining -= 1
-        }
-    }
-    return null
+private fun DrawScope.drawRollingValue(
+    value: Int,
+    yOffset: Float,
+    alpha: Float,
+    measurer: TextMeasurer,
+    style: TextStyle,
+    color: Color,
+    formatter: (Int) -> String,
+) {
+    val layout = measurer.measure(
+        formatter(value),
+        style,
+        softWrap = false,
+        maxLines = 1,
+    )
+    val left = (size.width - layout.size.width) * 0.5f
+    val top = (size.height - layout.size.height) * 0.5f + yOffset
+    val drawColor = if (alpha >= 1f) color else color.copy(alpha = color.alpha * alpha)
+    drawText(
+        textLayoutResult = layout,
+        color = drawColor,
+        topLeft = Offset(left, top),
+    )
 }
