@@ -1,5 +1,9 @@
 package com.wattsup.app.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -19,8 +24,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,15 +38,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.wattsup.app.data.ProfilePhotoStore
+import com.wattsup.app.domain.AchievementSession
 import com.wattsup.app.domain.MissedDayGap
 import com.wattsup.app.domain.ProfileDefaults
 import com.wattsup.app.domain.StreakFreeze
+import com.wattsup.app.domain.Workout
 import com.wattsup.app.ui.components.GhostTextButton
 import com.wattsup.app.ui.components.MicroLabel
 import com.wattsup.app.ui.components.PillButton
@@ -44,22 +63,133 @@ import com.wattsup.app.ui.components.PillStyle
 import com.wattsup.app.ui.components.WattsBottomSheet
 import com.wattsup.app.ui.components.WattsDialog
 import com.wattsup.app.ui.theme.InterTight
+import com.wattsup.app.ui.theme.JetBrainsMono
 import com.wattsup.app.ui.theme.WattsTheme
 import com.wattsup.app.ui.theme.WattsType
+import com.wattsup.app.util.formatDuration
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Decodes a stored profile photo filename or just-picked URI without blocking composition. */
+@Composable
+internal fun rememberProfilePhotoBitmap(photo: String): ImageBitmap? {
+    val context = LocalContext.current
+    var bitmap by remember(photo, context) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(photo, context) {
+        bitmap = if (photo.isBlank()) {
+            null
+        } else {
+            withContext(Dispatchers.IO) {
+                ProfilePhotoStore.decode(context, photo)?.asImageBitmap()
+            }
+        }
+    }
+    return bitmap
+}
+
+/** Circular profile picture with a clean initial-letter fallback when none is set. */
+@Composable
+internal fun ProfilePhotoAvatar(
+    photo: String,
+    name: String,
+    size: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val colors = WattsTheme.colors
+    val bitmap = rememberProfilePhotoBitmap(photo)
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(colors.surfaceAlt, CircleShape)
+            .border(1.dp, colors.hairline, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = "profile photo",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape),
+            )
+        } else {
+            val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString().orEmpty()
+            if (initial.isNotEmpty()) {
+                Text(
+                    text = initial,
+                    color = colors.ink,
+                    style = TextStyle(
+                        fontFamily = InterTight,
+                        fontWeight = FontWeight.Black,
+                        fontSize = (size.value * 0.42f).sp,
+                        lineHeight = (size.value * 0.46f).sp,
+                    ),
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.Person,
+                    contentDescription = null,
+                    tint = colors.inkMuted,
+                    modifier = Modifier.size(size * 0.46f),
+                )
+            }
+        }
+    }
+}
+
+/** Native photo picker actions for onboarding and the edit-profile sheet. */
+@Composable
+internal fun ProfilePhotoButtons(
+    photo: String,
+    onPhotoChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = WattsTheme.colors
+    val launcher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) onPhotoChange(uri.toString())
+    }
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        GhostTextButton(
+            text = if (photo.isBlank()) "choose photo" else "change photo",
+            onClick = {
+                launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
+            color = colors.ink,
+            fontSize = 14.sp,
+        )
+        if (photo.isNotBlank()) {
+            Spacer(Modifier.width(4.dp))
+            GhostTextButton(
+                text = "remove",
+                onClick = { onPhotoChange("") },
+                color = colors.danger,
+                fontSize = 13.sp,
+            )
+        }
+    }
+}
 
 @Composable
 fun EditProfileDialog(
     initialName: String,
-    initialAvatar: String,
+    initialPhoto: String,
     onDismiss: () -> Unit,
-    onSave: (name: String, avatar: String) -> Unit,
+    onSave: (name: String, photo: String) -> Unit,
 ) {
     val colors = WattsTheme.colors
     var name by remember { mutableStateOf(initialName) }
-    var avatar by remember { mutableStateOf(initialAvatar) }
+    var photo by remember { mutableStateOf(initialPhoto) }
     WattsBottomSheet(onDismissRequest = onDismiss) {
         Text(
             text = "edit profile",
@@ -71,17 +201,7 @@ fun EditProfileDialog(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(66.dp)
-                    .background(colors.surfaceAlt, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = avatar.ifBlank { "✨" },
-                    style = TextStyle(fontSize = 32.sp, lineHeight = 36.sp),
-                )
-            }
+            ProfilePhotoAvatar(photo = photo, name = name, size = 66.dp)
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 MicroLabel(text = "NAME")
@@ -93,11 +213,15 @@ fun EditProfileDialog(
                 )
             }
         }
+        Spacer(Modifier.height(14.dp))
+        MicroLabel(text = "PROFILE PHOTO")
+        Spacer(Modifier.height(4.dp))
+        ProfilePhotoButtons(
+            photo = photo,
+            onPhotoChange = { photo = it },
+            modifier = Modifier.fillMaxWidth(),
+        )
         Spacer(Modifier.height(18.dp))
-        MicroLabel(text = "AVATAR")
-        Spacer(Modifier.height(9.dp))
-        AvatarPicker(selected = avatar, onSelect = { avatar = it })
-        Spacer(Modifier.height(20.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -111,7 +235,7 @@ fun EditProfileDialog(
             )
             PillButton(
                 text = "save",
-                onClick = { onSave(name, avatar) },
+                onClick = { onSave(name, photo) },
                 height = 52.dp,
                 modifier = Modifier.weight(1f),
             )
@@ -167,46 +291,141 @@ internal fun ProfileNameField(
 }
 
 @Composable
-internal fun AvatarPicker(
-    selected: String,
-    onSelect: (String) -> Unit,
-    modifier: Modifier = Modifier,
+fun AchievementSessionsSheet(
+    title: String,
+    emoji: String,
+    description: String,
+    sessions: List<AchievementSession>,
+    workouts: Map<String, Workout>,
+    onOpenWorkout: (String) -> Unit,
+    onDismiss: () -> Unit,
 ) {
     val colors = WattsTheme.colors
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(9.dp),
-    ) {
-        ProfileDefaults.avatars.chunked(4).forEach { rowAvatars ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
+    val rows = sessions.mapNotNull { session -> workouts[session.workoutId]?.let { session to it } }
+    WattsBottomSheet(onDismissRequest = onDismiss) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(colors.surfaceAlt),
+                contentAlignment = Alignment.Center,
             ) {
-                rowAvatars.forEach { option ->
-                    val isSelected = selected == option
-                    Box(
+                Text(text = emoji, style = TextStyle(fontSize = 24.sp, lineHeight = 27.sp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = colors.ink,
+                    style = WattsType.dialogTitle.copy(fontSize = 24.sp, lineHeight = 27.sp),
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = description,
+                    color = colors.inkMuted,
+                    style = WattsType.settingSubtitle.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        MicroLabel(
+            text = when (rows.size) {
+                0 -> "NO SESSIONS LINKED"
+                1 -> "1 SESSION"
+                else -> "${rows.size} SESSIONS"
+            },
+        )
+        Spacer(Modifier.height(8.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 460.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (rows.isEmpty()) {
+                Text(
+                    text = "this unlock is tied to your tracking calendar rather than one workout.",
+                    color = colors.inkMuted,
+                    style = WattsType.settingSubtitle.copy(fontSize = 13.5.sp, lineHeight = 19.sp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(colors.surfaceAlt)
+                        .padding(horizontal = 14.dp, vertical = 13.dp),
+                )
+            } else {
+                rows.forEach { (session, workout) ->
+                    val setCount = workout.sets.size
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .height(54.dp)
-                            .clip(RoundedCornerShape(17.dp))
-                            .background(if (isSelected) colors.volt else colors.surfaceAlt, RoundedCornerShape(17.dp))
-                            .border(
-                                if (isSelected) 2.dp else 1.dp,
-                                if (isSelected) colors.ink else colors.hairline,
-                                RoundedCornerShape(17.dp),
-                            )
-                            .clickable(role = Role.RadioButton) { onSelect(option) },
-                        contentAlignment = Alignment.Center,
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(colors.surfaceAlt)
+                            .clickable(role = Role.Button) {
+                                onDismiss()
+                                onOpenWorkout(workout.id)
+                            }
+                            .padding(start = 14.dp, end = 10.dp, top = 11.dp, bottom = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = option,
-                            style = TextStyle(fontSize = 24.sp, lineHeight = 27.sp),
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = formatSessionDate(session.date),
+                                color = colors.ink,
+                                style = WattsType.settingTitle.copy(fontSize = 15.sp, lineHeight = 19.sp),
+                            )
+                            if (session.milestone.isNotBlank()) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = session.milestone,
+                                    color = colors.ink,
+                                    style = TextStyle(
+                                        fontFamily = JetBrainsMono,
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 11.sp,
+                                        lineHeight = 14.sp,
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "${workout.reps} reps · $setCount ${if (setCount == 1) "set" else "sets"} · ${formatDuration(workout.durationMs)}",
+                                color = colors.inkMuted,
+                                style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 16.sp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = colors.inkMuted,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
             }
         }
+        Spacer(Modifier.height(14.dp))
+        PillButton(
+            text = "done",
+            onClick = onDismiss,
+            modifier = Modifier.fillMaxWidth(),
+            height = 52.dp,
+        )
     }
+}
+
+private fun formatSessionDate(date: LocalDate, locale: Locale = Locale.getDefault()): String {
+    val pattern = if (date.year == LocalDate.now().year) "MMM d" else "MMM d, yyyy"
+    return DateTimeFormatter.ofPattern(pattern, locale).format(date).lowercase(locale)
 }
 
 @Composable
@@ -221,13 +440,13 @@ fun StreakFreezeSheet(
     var pendingGap by remember { mutableStateOf<MissedDayGap?>(null) }
     WattsBottomSheet(onDismissRequest = onDismiss) {
         Text(
-            text = "streak freeze",
+            text = "restore your streak",
             style = WattsType.dialogTitle,
             color = colors.ink,
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "missed a day? freeze it to keep your streak alive. the reason is just for you.",
+            text = "missed a day doesn't have to reset your progress. restore the missed day to keep your streak going — it adds no reps, and the reason stays private in your log.",
             color = colors.inkMuted,
             style = WattsType.body.copy(fontSize = 14.5.sp, lineHeight = 20.sp),
         )
@@ -238,11 +457,11 @@ fun StreakFreezeSheet(
                 .heightIn(max = 540.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
-            MicroLabel(text = "MISSED DAYS")
+            MicroLabel(text = "MISSED DAYS TO RESTORE")
             Spacer(Modifier.height(8.dp))
             if (gaps.isEmpty()) {
                 Text(
-                    text = "no missed days to freeze. your streak is intact.",
+                    text = "no missed days to restore. your streak is intact.",
                     color = colors.inkMuted,
                     style = WattsType.settingSubtitle.copy(fontSize = 13.5.sp, lineHeight = 18.sp),
                     modifier = Modifier
@@ -253,7 +472,7 @@ fun StreakFreezeSheet(
                 )
             } else {
                 gaps.take(12).forEach { gap ->
-                    val dayLabel = if (gap.days == 1) "1 day" else "${gap.days} days"
+                    val dayLabel = if (gap.days == 1) "1 missed day" else "${gap.days} missed days"
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -276,7 +495,7 @@ fun StreakFreezeSheet(
                         }
                         Spacer(Modifier.width(8.dp))
                         PillButton(
-                            text = "freeze",
+                            text = "restore",
                             onClick = { pendingGap = gap },
                             height = 40.dp,
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(
@@ -289,7 +508,7 @@ fun StreakFreezeSheet(
                 }
                 if (gaps.size > 12) {
                     Text(
-                        text = "+${gaps.size - 12} older gaps. restore history or freeze the most recent one.",
+                        text = "+${gaps.size - 12} older gaps. restore the most recent one first.",
                         color = colors.inkMuted,
                         style = WattsType.settingSubtitle.copy(fontSize = 12.sp, lineHeight = 16.sp),
                     )
@@ -297,11 +516,11 @@ fun StreakFreezeSheet(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            MicroLabel(text = "FREEZE LOG")
+            MicroLabel(text = "RESTORED DAYS · PRIVATE LOG")
             Spacer(Modifier.height(8.dp))
             if (freezes.isEmpty()) {
                 Text(
-                    text = "no freezes yet.",
+                    text = "nothing restored yet.",
                     color = colors.inkMuted,
                     style = WattsType.settingSubtitle.copy(fontSize = 13.5.sp, lineHeight = 18.sp),
                     modifier = Modifier
@@ -382,7 +601,7 @@ private fun FreezeReasonDialog(
     var reason by remember { mutableStateOf("") }
     WattsDialog(
         onDismissRequest = onDismiss,
-        title = "freeze these days?",
+        title = "restore these days?",
     ) {
         Text(
             text = "${formatDateRange(gap.startDate, gap.endDate)} · ${if (gap.days == 1) "1 day" else "${gap.days} days"}. this restores your streak continuity. only you will see the reason.",
@@ -408,7 +627,7 @@ private fun FreezeReasonDialog(
                 modifier = Modifier.weight(1f),
             )
             PillButton(
-                text = "freeze",
+                text = "restore",
                 onClick = { onConfirm(reason) },
                 height = 50.dp,
                 modifier = Modifier.weight(1f),

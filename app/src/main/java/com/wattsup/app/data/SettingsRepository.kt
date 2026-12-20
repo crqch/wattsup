@@ -51,7 +51,7 @@ class SettingsRepository(
         val REVIEW_OVERLAY_ENABLED = booleanPreferencesKey("review_overlay_enabled")
         val TELEMETRY_RECORDING_ENABLED = booleanPreferencesKey("telemetry_recording_enabled")
         val PROFILE_NAME = stringPreferencesKey("profile_name")
-        val PROFILE_AVATAR = stringPreferencesKey("profile_avatar")
+        val PROFILE_PHOTO = stringPreferencesKey("profile_photo")
         val SHARED_WORKOUT_DATES = stringPreferencesKey("shared_workout_dates")
         val ACHIEVEMENT_SEEN_KEYS = stringPreferencesKey("achievement_seen_keys")
     }
@@ -88,7 +88,7 @@ class SettingsRepository(
             reviewOverlayEnabled = this[Keys.REVIEW_OVERLAY_ENABLED] ?: false,
             telemetryRecordingEnabled = this[Keys.TELEMETRY_RECORDING_ENABLED] ?: false,
             profileName = this[Keys.PROFILE_NAME]?.trim().orEmpty(),
-            profileAvatar = this[Keys.PROFILE_AVATAR]?.trim().orEmpty(),
+            profilePhoto = this[Keys.PROFILE_PHOTO]?.trim().orEmpty(),
             sharedWorkoutDates = parseDateList(this[Keys.SHARED_WORKOUT_DATES].orEmpty()),
             achievementSeenKeys = parseKeySet(this[Keys.ACHIEVEMENT_SEEN_KEYS].orEmpty()),
         )
@@ -125,19 +125,19 @@ class SettingsRepository(
         }
     }
 
-    suspend fun completeOnboarding(optIn: Boolean, name: String = "", avatar: String = "") {
+    suspend fun completeOnboarding(optIn: Boolean, name: String = "", photo: String = "") {
         dataStore.edit { prefs ->
             prefs[Keys.ONBOARDED] = true
             prefs[Keys.GLOBAL_OPT_IN] = optIn
             if (name.isNotBlank()) prefs[Keys.PROFILE_NAME] = name.trim()
-            if (avatar.isNotBlank()) prefs[Keys.PROFILE_AVATAR] = avatar.trim()
+            if (photo.isNotBlank()) prefs[Keys.PROFILE_PHOTO] = photo.trim()
         }
     }
 
-    suspend fun setProfile(name: String, avatar: String) {
+    suspend fun setProfile(name: String, photo: String) {
         dataStore.edit { prefs ->
             prefs[Keys.PROFILE_NAME] = name.trim()
-            prefs[Keys.PROFILE_AVATAR] = avatar.trim()
+            prefs[Keys.PROFILE_PHOTO] = photo.trim()
         }
     }
 

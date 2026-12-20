@@ -31,6 +31,7 @@ class AchievementsIntegrationTest {
     val composeRule = createComposeRule()
 
     private fun waitUntil(timeoutMs: Long = 10_000L, predicate: () -> Boolean) {
+        // Uses the Compose test clock so async DataStore/Room launches settle deterministically.
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             composeRule.waitForIdle()
@@ -62,7 +63,7 @@ class AchievementsIntegrationTest {
         val today = LocalDate.now()
         val freezeDay = today.minusDays(2)
         runBlocking {
-            container.settingsRepository.completeOnboarding(false, "Alice", "🦉")
+            container.settingsRepository.completeOnboarding(false, "Alice", "")
             container.settingsRepository.setTrackingSince(today.minusDays(10).toString())
             container.workoutRepository.saveWorkout(workout("a", today.minusDays(4), 10), false)
             container.workoutRepository.saveWorkout(workout("b", today.minusDays(3), 10), false)
@@ -82,8 +83,8 @@ class AchievementsIntegrationTest {
         assertEquals(freezeDay, freeze.endDate)
         assertEquals("sick", freeze.reason)
 
-        composeRule.runOnIdle { viewModel.updateProfile("Chad", "🔥") }
-        waitUntil { viewModel.settings.value.profileName == "Chad" && viewModel.settings.value.profileAvatar == "🔥" }
+        composeRule.runOnIdle { viewModel.updateProfile("Sam", "") }
+        waitUntil { viewModel.settings.value.profileName == "Sam" && viewModel.settings.value.profilePhoto == "" }
 
         composeRule.runOnIdle { viewModel.removeStreakFreeze(freeze.id) }
         waitUntil { viewModel.freezes.value.isEmpty() && viewModel.dashboard.value.streak == 1 }
@@ -102,7 +103,7 @@ class AchievementsIntegrationTest {
                 viewModel.settings.value.trackingSince.isNotBlank()
         }
         assertTrue(viewModel.settings.value.profileName in ProfileDefaults.names)
-        assertTrue(viewModel.settings.value.profileAvatar in ProfileDefaults.avatars)
+        assertEquals("", viewModel.settings.value.profilePhoto)
 
         composeRule.runOnIdle {
             viewModel.startWorkout()
@@ -111,15 +112,44 @@ class AchievementsIntegrationTest {
             viewModel.finishWorkout()
         }
         waitUntil { viewModel.celebrations.value.isNotEmpty() }
-        val keys = viewModel.celebrations.value.flatMap { listOf(it.primary) + it.additional }.map { it.key }
+        val keys = viewModel.celebrations.value.map { it.animationKey }
         assertTrue(keys.any { it == "badge:first_rep" })
         assertTrue(keys.any { it == "daily_reps:10" })
-        assertEquals(1, viewModel.celebrations.value.size)
+        // One queued overlay per unlock, never a combined multi-achievement card.
+        assertEquals(keys.size, keys.distinct().size)
+        assertTrue(viewModel.celebrations.value.size > 1)
+        val total = viewModel.celebrations.value.size
+        composeRule.runOnIdle { viewModel.dismissCelebration() }
+        waitUntil { viewModel.celebrations.value.size == total - 1 }
         waitUntil { viewModel.settings.value.achievementSeenKeys.isNotEmpty() }
 
         composeRule.runOnIdle {
             while (viewModel.celebrations.value.isNotEmpty()) viewModel.dismissCelebration()
         }
         assertTrue(viewModel.celebrations.value.isEmpty())
+    }
+
+    @Test
+    fun profileShortcutsRequestTheMatchingTab() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val container = AppContainer(context, "http://127.0.0.1:1")
+        runBlocking { container.settingsRepository.completeOnboarding(false, "Alex", "") }
+        val viewModel = MainViewModel(container)
+        composeRule.setContent { Box(modifier = Modifier.fillMaxSize()) }
+        waitUntil { viewModel.settings.value.onboarded && viewModel.navStack.value.isNotEmpty() }
+
+        composeRule.runOnIdle { viewModel.openHistory(com.wattsup.app.domain.ProfileTab.HISTORY) }
+        waitUntil { viewModel.navStack.value.lastOrNull() is com.wattsup.app.domain.Screen.History }
+        assertEquals(
+            com.wattsup.app.domain.ProfileTab.HISTORY,
+            (viewModel.navStack.value.last() as com.wattsup.app.domain.Screen.History).initialTab,
+        )
+        composeRule.runOnIdle { viewModel.onBack() }
+        composeRule.runOnIdle { viewModel.openHistory(com.wattsup.app.domain.ProfileTab.PROGRESS) }
+        waitUntil { viewModel.navStack.value.lastOrNull() is com.wattsup.app.domain.Screen.History }
+        assertEquals(
+            com.wattsup.app.domain.ProfileTab.PROGRESS,
+            (viewModel.navStack.value.last() as com.wattsup.app.domain.Screen.History).initialTab,
+        )
     }
 }

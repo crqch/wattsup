@@ -76,7 +76,8 @@ data class Settings(
     /** Temporary telemetry recording for workout detector sessions. */
     val telemetryRecordingEnabled: Boolean = false,
     val profileName: String = "",
-    val profileAvatar: String = "",
+    /** Internal filename for a user-picked profile picture; blank means monogram fallback. */
+    val profilePhoto: String = "",
     /** Local dates of workouts whose contributions were accepted by the global counter. */
     val sharedWorkoutDates: List<LocalDate> = emptyList(),
     /** Unlock keys already shown/celebrated so historical badges are not replayed. */
@@ -228,12 +229,18 @@ data class WorkoutSummary(
     val isPersonalBest: Boolean,
 )
 
+enum class ProfileTab(val label: String) {
+    ACHIEVEMENTS("achievements"),
+    HISTORY("history"),
+    PROGRESS("progress"),
+}
+
 sealed interface Screen {
     data object Onboarding : Screen
     data object Home : Screen
     data object Workout : Screen
     data class Summary(val workoutId: String) : Screen
-    data object History : Screen
+    data class History(val initialTab: ProfileTab = ProfileTab.ACHIEVEMENTS) : Screen
     data class HistoryDetail(val workoutId: String) : Screen
     data object Settings : Screen
 }

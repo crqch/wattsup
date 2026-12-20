@@ -289,10 +289,11 @@ class AchievementsTest {
         assertTrue(fresh.any { it.key == "lifetime_reps:100" || it.key == "daily_reps:10" })
 
         val random = Random(1)
-        assertEquals("Chad", ProfileDefaults.resolveName(" Chad ", random))
+        assertEquals("Sam", ProfileDefaults.resolveName(" Sam ", random))
         assertTrue(ProfileDefaults.resolveName("", Random(0)) in ProfileDefaults.names)
-        assertTrue(ProfileDefaults.resolveAvatar("", random) in ProfileDefaults.avatars)
-        assertEquals("🔥", ProfileDefaults.resolveAvatar("🔥", random))
+        assertTrue(ProfileDefaults.names.none { it == "Chad" || it == "Native Pusher" })
+        assertTrue(ProfileDefaults.isLegacyGeneratedName("Native Pusher"))
+        assertFalse(ProfileDefaults.isLegacyGeneratedName("Alex"))
         assertEquals(ProfileDefaults.MAX_NAME_LENGTH, ProfileDefaults.resolveName("x".repeat(50), random).length)
         val badges = summary.heatmapBadges()
         assertTrue(badges.isNotEmpty())
@@ -300,5 +301,81 @@ class AchievementsTest {
         assertEquals(badges.map { it.date }.distinct().size, badges.size)
         assertTrue(badges.any { it.date == today.minusDays(2) })
         assertTrue(badges.any { it.date == today.minusDays(1) })
+    }
+
+    @Test
+    fun earnedEntriesSortBeforeLockedAndCarryAssociatedSessions() {
+        val day1 = today.minusDays(4)
+        val day2 = today.minusDays(2)
+        val day3 = today.minusDays(1)
+        val workouts = listOf(
+            workout("a", day1, reps = 10, sets = listOf(10)),
+            workout("b", day2, reps = 12, sets = listOf(12)),
+            workout("c", day3, reps = 120, sets = listOf(120)),
+            workout("d", day3, reps = 3, sets = listOf(3)),
+        )
+        val summary = AchievementCalculator.compute(
+            workouts = workouts,
+            trackingSince = day1,
+            today = today,
+            zoneId = ZoneOffset.UTC,
+        )
+
+        val unlocked = summary.entries.map { it.unlocked }
+        // Once a locked entry appears, no earned entry may follow it.
+        assertTrue(unlocked.dropWhile { it }.none { it })
+        assertTrue(summary.entries.first().unlocked)
+        assertTrue(summary.entries.any { !it.unlocked })
+
+        // Single-time badge points at the exact session.
+        val firstRep = badge(summary, "first_rep")
+        assertEquals(listOf("a"), firstRep.sessions.map { it.workoutId })
+        assertEquals(day1, firstRep.sessions.single().date)
+
+        // Repeatable badge keeps every producing session in newest-first order.
+        val personalBest = badge(summary, "personal_best")
+        assertEquals(listOf("c", "b", "a"), personalBest.sessions.map { it.workoutId })
+        assertEquals(day3, personalBest.sessions.first().date)
+        assertEquals(3, personalBest.count)
+
+        // Double-day occurrence carries both sessions from that date.
+        val doubleDay = badge(summary, "double_day")
+        assertEquals(listOf("d", "c"), doubleDay.sessions.map { it.workoutId })
+
+        // Progressive streak keeps the session where the consecutive-day checkpoint landed.
+        val streak = progressive(summary, "streak")
+        assertEquals(listOf("d"), streak.sessions.map { it.workoutId })
+        assertEquals(day3, streak.sessions.single().date)
+        assertTrue("back-to-back" in streak.sessions.single().milestone)
+
+        val daily = progressive(summary, "daily_reps")
+        assertEquals(listOf("c", "a"), daily.sessions.map { it.workoutId })
+        assertEquals(
+            setOf("quarter century", "fifty club", "hundred club"),
+            daily.sessions.first().milestone.split(" · ").toSet(),
+        )
+        assertEquals("double digits", daily.sessions.last().milestone)
+
+        val lifetime = progressive(summary, "lifetime_reps")
+        assertEquals(listOf("c"), lifetime.sessions.map { it.workoutId })
+    }
+
+    @Test
+    fun streakProgressiveSessionsListEachMilestoneDate() {
+        val start = today.minusDays(6)
+        val workouts = (0..6).map { offset ->
+            workout("s$offset", start.plusDays(offset.toLong()), 5)
+        }
+        val summary = AchievementCalculator.compute(
+            workouts = workouts,
+            trackingSince = start,
+            today = today,
+            zoneId = ZoneOffset.UTC,
+        )
+        val streak = progressive(summary, "streak")
+        assertEquals(listOf("s6", "s1"), streak.sessions.map { it.workoutId })
+        assertEquals(start.plusDays(6), streak.sessions.first().date)
+        assertTrue("seven straight" in streak.sessions.first().milestone)
+        assertTrue("back-to-back" in streak.sessions.last().milestone)
     }
 }

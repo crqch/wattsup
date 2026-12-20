@@ -42,11 +42,9 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wattsup.app.BuildConfig
 import com.wattsup.app.MainViewModel
-import com.wattsup.app.domain.AchievementCalculator
 import com.wattsup.app.domain.DashboardCalculator
-import com.wattsup.app.domain.HeatmapCalculator
+import com.wattsup.app.domain.ProfileTab
 import com.wattsup.app.domain.Screen
-import com.wattsup.app.domain.StreakCalculator
 import com.wattsup.app.domain.ThemeMode
 import com.wattsup.app.domain.Workout
 import com.wattsup.app.ui.screens.HistoryDetailScreen
@@ -89,6 +87,7 @@ fun WattsApp(viewModel: MainViewModel) {
     val reviewSampleCount by viewModel.recordingSampleCount.collectAsStateWithLifecycle()
     val freezes by viewModel.freezes.collectAsStateWithLifecycle()
     val celebrations by viewModel.celebrations.collectAsStateWithLifecycle()
+    val achievementUi by viewModel.achievementUi.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     val driveAuthLauncher = rememberLauncherForActivityResult(
@@ -109,42 +108,6 @@ fun WattsApp(viewModel: MainViewModel) {
     }
     val today = LocalDate.now()
     val trackingSince = runCatching { LocalDate.parse(settings.trackingSince) }.getOrNull() ?: today
-    val achievements = remember(
-        dashboard.workouts,
-        freezes,
-        today,
-        trackingSince,
-        settings.weekStart,
-        settings.sharedWorkoutDates,
-    ) {
-        AchievementCalculator.compute(
-            workouts = dashboard.workouts,
-            freezes = freezes,
-            trackingSince = trackingSince,
-            today = today,
-            weekStart = settings.weekStart,
-            sharedWorkoutDates = settings.sharedWorkoutDates,
-        )
-    }
-    val heatmap = remember(
-        dashboard.workouts,
-        today,
-        settings.weekStart,
-        trackingSince,
-        freezes,
-        achievements,
-    ) {
-        HeatmapCalculator.compute(
-            workouts = dashboard.workouts,
-            today = today,
-            weeks = HeatmapCalculator.DEFAULT_WEEKS,
-            weekStart = settings.weekStart,
-            trackingSince = trackingSince,
-            scrollableHistory = true,
-            frozenDates = StreakCalculator.frozenDates(freezes),
-            extraBadges = achievements.heatmapBadges(),
-        )
-    }
 
     val systemDark = isSystemInDarkTheme()
     val darkTheme = when (settings.themeMode) {
@@ -202,9 +165,11 @@ fun WattsApp(viewModel: MainViewModel) {
                             dashboard = dashboard,
                             global = global,
                             onStartWorkout = viewModel::startWorkout,
-                            onOpenHistory = viewModel::openHistory,
+                            onOpenProfile = { viewModel.openHistory(ProfileTab.ACHIEVEMENTS) },
+                            onOpenHistory = { viewModel.openHistory(ProfileTab.HISTORY) },
+                            onOpenProgress = { viewModel.openHistory(ProfileTab.PROGRESS) },
                             onOpenSettings = viewModel::openSettings,
-                            heatmap = heatmap,
+                            heatmap = achievementUi.heatmap,
                         )
 
                         Screen.Workout -> {
@@ -249,13 +214,14 @@ fun WattsApp(viewModel: MainViewModel) {
                             }
                         }
 
-                        Screen.History -> ProfileScreen(
+                        is Screen.History -> ProfileScreen(
                             dashboard = dashboard,
                             onBack = viewModel::onBack,
                             onStartWorkout = viewModel::startWorkout,
                             onOpenWorkout = viewModel::openWorkoutDetail,
+                            initialTab = screen.initialTab,
                             profileName = settings.profileName,
-                            profileAvatar = settings.profileAvatar,
+                            profilePhoto = settings.profilePhoto,
                             freezes = freezes,
                             onUpdateProfile = viewModel::updateProfile,
                             onAddFreeze = viewModel::addStreakFreeze,
@@ -264,6 +230,8 @@ fun WattsApp(viewModel: MainViewModel) {
                             weekStart = settings.weekStart,
                             today = today,
                             sharedWorkoutDates = settings.sharedWorkoutDates,
+                            precomputedAchievements = achievementUi.summary,
+                            precomputedHeatmap = achievementUi.heatmap,
                         )
 
                         is Screen.HistoryDetail -> {
@@ -411,6 +379,7 @@ fun WattsApp(viewModel: MainViewModel) {
                 AchievementCelebrationOverlay(
                     celebration = celebration,
                     onDismiss = viewModel::dismissCelebration,
+                    hasNext = celebrations.size > 1,
                 )
             }
         }

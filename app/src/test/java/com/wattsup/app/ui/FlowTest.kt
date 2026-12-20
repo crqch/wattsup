@@ -212,11 +212,11 @@ class FlowTest {
     }
 
     @Test
-    fun onboardingCanSetOptionalNameAndAvatar() {
+    fun onboardingCanSetOptionalNameAndShowsPhotoPicker() {
         val completed = mutableListOf<Triple<Boolean, String, String>>()
         setContent {
-            OnboardingScreen(onComplete = { optIn, name, avatar ->
-                completed += Triple(optIn, name, avatar)
+            OnboardingScreen(onComplete = { optIn, name, photo ->
+                completed += Triple(optIn, name, photo)
             })
         }
         composeRule.onNodeWithText("let's go").performClick()
@@ -227,12 +227,12 @@ class FlowTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("continue").performClick()
         settle()
-        composeRule.onNode(hasSetTextAction()).performTextInput("Chad")
-        composeRule.onNodeWithText("🦉").performClick()
+        composeRule.onNodeWithText("choose photo").assertExists()
+        composeRule.onNode(hasSetTextAction()).performTextInput("Alex")
         composeRule.onNodeWithText("start moving").performClick()
         settle()
 
-        assertEquals(listOf(Triple(false, "Chad", "🦉")), completed)
+        assertEquals(listOf(Triple(false, "Alex", "")), completed)
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -242,14 +242,18 @@ class FlowTest {
     @Test
     fun homeShowsLiveCountsAndWiresPrimaryActions() {
         var started = 0
+        var profile = 0
         var history = 0
+        var progress = 0
         var settings = 0
         setContent {
             HomeScreen(
                 dashboard = sampleDashboard(),
                 global = liveGlobal,
                 onStartWorkout = { started += 1 },
+                onOpenProfile = { profile += 1 },
                 onOpenHistory = { history += 1 },
+                onOpenProgress = { progress += 1 },
                 onOpenSettings = { settings += 1 },
             )
         }
@@ -263,11 +267,15 @@ class FlowTest {
 
         composeRule.onNodeWithText("start workout").performClick()
         composeRule.onNodeWithContentDescription("your profile").performClick()
+        composeRule.onNodeWithContentDescription("today's push-ups").performClick()
+        composeRule.onNodeWithContentDescription("open progress").performClick()
         composeRule.onNodeWithContentDescription("settings").performClick()
         settle()
 
         assertEquals(1, started)
+        assertEquals(1, profile)
         assertEquals(1, history)
+        assertEquals(1, progress)
         assertEquals(1, settings)
     }
 

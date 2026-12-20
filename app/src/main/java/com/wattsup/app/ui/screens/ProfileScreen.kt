@@ -60,12 +60,15 @@ import com.wattsup.app.domain.AchievementBadge
 import com.wattsup.app.domain.AchievementCalculator
 import com.wattsup.app.domain.AchievementCheckpoint
 import com.wattsup.app.domain.AchievementListEntry
+import com.wattsup.app.domain.AchievementSession
 import com.wattsup.app.domain.AchievementSummary
 import com.wattsup.app.domain.DashboardData
 import com.wattsup.app.domain.DayBar
 import com.wattsup.app.domain.HeatmapCalculator
 import com.wattsup.app.domain.HeatmapDay
+import com.wattsup.app.domain.MissedDayGap
 import com.wattsup.app.domain.ProfileDefaults
+import com.wattsup.app.domain.ProfileTab
 import com.wattsup.app.domain.ProgressiveAchievement
 import com.wattsup.app.domain.PushupHeatmap
 import com.wattsup.app.domain.StreakCalculator
@@ -95,14 +98,15 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
 
-private enum class ProfileTab(val label: String) {
-    ACHIEVEMENTS("achievements"),
-    HISTORY("history"),
-    PROGRESS("progress"),
-}
+private data class AchievementSheetState(
+    val title: String,
+    val emoji: String,
+    val description: String,
+    val sessions: List<AchievementSession>,
+)
 
 /**
- * Profile hub: optional name/avatar header, streak stats, a flat achievements list (progressive
+ * Profile hub: optional name/photo header, streak stats, a flat achievements list (progressive
  * streak / daily / lifetime rows, repeatable badges with counts, hidden easter eggs), workout
  * history, and the scrollable heatmap — all behind the single Home profile button.
  */
@@ -113,8 +117,9 @@ fun ProfileScreen(
     onStartWorkout: () -> Unit,
     onOpenWorkout: (String) -> Unit,
     modifier: Modifier = Modifier,
+    initialTab: ProfileTab = ProfileTab.ACHIEVEMENTS,
     profileName: String = "",
-    profileAvatar: String = "",
+    profilePhoto: String = "",
     freezes: List<StreakFreeze> = emptyList(),
     onUpdateProfile: (String, String) -> Unit = { _, _ -> },
     onAddFreeze: (LocalDate, LocalDate, String) -> Unit = { _, _, _ -> },
@@ -123,20 +128,23 @@ fun ProfileScreen(
     weekStart: WeekStart = WeekStart.SUNDAY,
     today: LocalDate = LocalDate.now(),
     sharedWorkoutDates: List<LocalDate> = emptyList(),
+    precomputedAchievements: AchievementSummary? = null,
+    precomputedHeatmap: PushupHeatmap? = null,
 ) {
     val colors = WattsTheme.colors
     val effectiveSince = if (trackingSince.isAfter(today)) today else trackingSince
     val locale = Locale.getDefault()
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var tab by rememberSaveable(initialTab) { mutableIntStateOf(initialTab.ordinal) }
     var selectedDay by remember { mutableStateOf<HeatmapDay?>(null) }
     var showEditProfile by remember { mutableStateOf(false) }
     var showFreezeSheet by remember { mutableStateOf(false) }
+    var sessionSheet by remember { mutableStateOf<AchievementSheetState?>(null) }
 
     val fallbackSeed = abs(effectiveSince.toEpochDay().toInt())
     val displayName = profileName.ifBlank { ProfileDefaults.names[fallbackSeed % ProfileDefaults.names.size] }
-    val displayAvatar = profileAvatar.ifBlank { ProfileDefaults.avatars[fallbackSeed % ProfileDefaults.avatars.size] }
+    val workoutsById = remember(dashboard.workouts) { dashboard.workouts.associateBy { it.id } }
 
-    val achievements = remember(
+    val computedAchievements = precomputedAchievements ?: remember(
         dashboard.workouts,
         freezes,
         effectiveSince,
@@ -153,7 +161,8 @@ fun ProfileScreen(
             sharedWorkoutDates = sharedWorkoutDates,
         )
     }
-    val heatmap = remember(
+    val achievements = computedAchievements
+    val heatmap = precomputedHeatmap ?: remember(
         dashboard.workouts,
         today,
         weekStart,
@@ -174,6 +183,13 @@ fun ProfileScreen(
     }
     val gaps = remember(dashboard.workouts, freezes, effectiveSince, today) {
         StreakCalculator.missedDayGaps(dashboard.workouts, freezes, effectiveSince, today)
+    }
+    val openAchievement: (String, String, String, List<AchievementSession>) -> Unit = { title, emoji, description, sessions ->
+        if (sessions.size == 1) {
+            onOpenWorkout(sessions.single().workoutId)
+        } else {
+            sessionSheet = AchievementSheetState(title, emoji, description, sessions)
+        }
     }
     val startedLabel = remember(effectiveSince, locale) {
         "pushing since " + DateTimeFormatter.ofPattern("MMM d, yyyy", locale)
@@ -223,19 +239,11 @@ fun ProfileScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(CircleShape)
-                        .background(colors.surface)
-                        .border(1.dp, colors.hairline, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = displayAvatar,
-                        style = TextStyle(fontSize = 36.sp, lineHeight = 40.sp),
-                    )
-                }
+                ProfilePhotoAvatar(
+                    photo = profilePhoto,
+                    name = displayName,
+                    size = 72.dp,
+                )
                 Spacer(Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     MicroLabel(text = "YOUR PROFILE")
@@ -279,35 +287,50 @@ fun ProfileScreen(
             when (ProfileTab.entries[tab.coerceIn(0, ProfileTab.entries.lastIndex)]) {
                 ProfileTab.ACHIEVEMENTS -> AchievementsList(
                     summary = achievements,
-                    freezeCount = freezes.size,
+                    gaps = gaps,
                     onOpenFreeze = { showFreezeSheet = true },
+                    onOpenAchievement = openAchievement,
                 )
                 ProfileTab.HISTORY -> {
                     if (dashboard.workouts.isEmpty()) {
-                        ProfileEmpty(onStartWorkout = onStartWorkout)
+                        ProfileReveal(index = 0) {
+                            ProfileEmpty(onStartWorkout = onStartWorkout)
+                        }
                     } else {
-                        Last7DaysCard(dashboard)
-                        dashboard.groups.forEach { group ->
-                            Spacer(Modifier.height(20.dp))
-                            MicroLabel(text = group.label)
-                            Spacer(Modifier.height(9.dp))
-                            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                                group.workouts.forEach { workout ->
-                                    HistoryWorkoutCard(
-                                        workout = workout,
-                                        onClick = { onOpenWorkout(workout.id) },
-                                    )
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            ProfileReveal(index = 0) {
+                                Last7DaysCard(dashboard)
+                            }
+                            var revealIndex = 1
+                            dashboard.groups.forEach { group ->
+                                Spacer(Modifier.height(20.dp))
+                                MicroLabel(text = group.label)
+                                Spacer(Modifier.height(9.dp))
+                                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                    group.workouts.forEach { workout ->
+                                        ProfileReveal(index = revealIndex) {
+                                            HistoryWorkoutCard(
+                                                workout = workout,
+                                                onClick = { onOpenWorkout(workout.id) },
+                                            )
+                                        }
+                                        revealIndex += 1
+                                    }
                                 }
                             }
                         }
                     }
                 }
                 ProfileTab.PROGRESS -> {
-                    HistoryHeatmapCard(
-                        heatmap = heatmap,
-                        startedLabel = startedLabel,
-                        onDayClick = { selectedDay = it },
-                    )
+                    ProfileReveal(index = 0) {
+                        HistoryHeatmapCard(
+                            heatmap = heatmap,
+                            startedLabel = startedLabel,
+                            onDayClick = { selectedDay = it },
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(28.dp))
@@ -325,11 +348,11 @@ fun ProfileScreen(
     if (showEditProfile) {
         EditProfileDialog(
             initialName = displayName,
-            initialAvatar = displayAvatar,
+            initialPhoto = profilePhoto,
             onDismiss = { showEditProfile = false },
-            onSave = { name, avatar ->
+            onSave = { name, photo ->
                 showEditProfile = false
-                onUpdateProfile(name, avatar)
+                onUpdateProfile(name, photo)
             },
         )
     }
@@ -340,6 +363,17 @@ fun ProfileScreen(
             onDismiss = { showFreezeSheet = false },
             onAddFreeze = onAddFreeze,
             onRemoveFreeze = onRemoveFreeze,
+        )
+    }
+    sessionSheet?.let { sheet ->
+        AchievementSessionsSheet(
+            title = sheet.title,
+            emoji = sheet.emoji,
+            description = sheet.description,
+            sessions = sheet.sessions,
+            workouts = workoutsById,
+            onOpenWorkout = onOpenWorkout,
+            onDismiss = { sessionSheet = null },
         )
     }
 }
@@ -437,42 +471,76 @@ private fun ProfileMetric(
 @Composable
 private fun AchievementsList(
     summary: AchievementSummary,
-    freezeCount: Int,
+    gaps: List<MissedDayGap>,
     onOpenFreeze: () -> Unit,
+    onOpenAchievement: (String, String, String, List<AchievementSession>) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         summary.entries.forEachIndexed { index, entry ->
-            AchievementReveal(index = index) {
+            ProfileReveal(index = index) {
                 when (entry) {
-                    is AchievementListEntry.Progressive -> ProgressiveAchievementCard(
-                        achievement = entry.achievement,
-                        freezeCount = freezeCount,
-                        onOpenFreeze = onOpenFreeze,
-                    )
-                    is AchievementListEntry.Badge -> AchievementBadgeCard(entry.achievement)
+                    is AchievementListEntry.Progressive -> {
+                        val achievement = entry.achievement
+                        ProgressiveAchievementCard(
+                            achievement = achievement,
+                            gaps = gaps,
+                            onOpenFreeze = onOpenFreeze,
+                            onClick = if (entry.unlocked) {
+                                {
+                                    onOpenAchievement(
+                                        achievement.title,
+                                        achievement.emoji,
+                                        achievement.description,
+                                        achievement.sessions,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                    is AchievementListEntry.Badge -> {
+                        val badge = entry.achievement
+                        AchievementBadgeCard(
+                            badge = badge,
+                            onClick = if (badge.unlocked) {
+                                {
+                                    onOpenAchievement(
+                                        badge.label,
+                                        badge.emoji,
+                                        badge.description,
+                                        badge.sessions,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                        )
+                    }
                 }
             }
         }
     }
 }
 
+/** Shared staggered rise-in used by all three profile tabs. */
 @Composable
-private fun AchievementReveal(
+private fun ProfileReveal(
     index: Int,
     content: @Composable () -> Unit,
 ) {
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { visible = true }
-    val delay = (index * 22).coerceAtMost(240)
+    val delay = (index * 26).coerceAtMost(260)
     val alpha by animateFloatAsState(
         targetValue = if (visible) 1f else 0f,
         animationSpec = tween(durationMillis = 260, delayMillis = delay),
-        label = "achievementRevealAlpha",
+        label = "profileRevealAlpha",
     )
     val offset by animateFloatAsState(
-        targetValue = if (visible) 0f else 14f,
-        animationSpec = tween(durationMillis = 280, delayMillis = delay),
-        label = "achievementRevealOffset",
+        targetValue = if (visible) 0f else 16f,
+        animationSpec = tween(durationMillis = 300, delayMillis = delay),
+        label = "profileRevealOffset",
     )
     Box(
         modifier = Modifier.graphicsLayer {
@@ -487,11 +555,23 @@ private fun AchievementReveal(
 @Composable
 private fun ProgressiveAchievementCard(
     achievement: ProgressiveAchievement,
-    freezeCount: Int,
+    gaps: List<MissedDayGap>,
     onOpenFreeze: () -> Unit,
+    onClick: (() -> Unit)?,
 ) {
     val colors = WattsTheme.colors
-    WattsCard(modifier = Modifier.fillMaxWidth(), radius = 26.dp) {
+    val cardShape = RoundedCornerShape(26.dp)
+    val cardModifier = Modifier
+        .fillMaxWidth()
+        .clip(cardShape)
+        .then(
+            if (onClick != null) {
+                Modifier.clickable(role = Role.Button, onClick = onClick)
+            } else {
+                Modifier
+            },
+        )
+    WattsCard(modifier = cardModifier, radius = 26.dp) {
         Column(modifier = Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
@@ -627,39 +707,54 @@ private fun ProgressiveAchievementCard(
                 checkpoints = achievement.checkpoints,
                 unit = achievement.unit,
             )
-            if (achievement.id == "streak") {
+            if (achievement.id == "streak" && gaps.isNotEmpty()) {
+                val latestGap = gaps.first()
+                val gapDetail = if (gaps.size == 1) {
+                    "you missed ${formatDateRange(latestGap.startDate, latestGap.endDate)}. restore it to keep your streak alive — the reason stays private."
+                } else {
+                    "you have ${gaps.size} missed gaps. pick the days to restore — the reason stays private."
+                }
                 Spacer(Modifier.height(14.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(17.dp))
-                        .background(colors.surfaceAlt)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(colors.ink)
                         .clickable(role = Role.Button, onClick = onOpenFreeze)
-                        .padding(horizontal = 13.dp, vertical = 11.dp),
+                        .padding(start = 12.dp, end = 10.dp, top = 11.dp, bottom = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(text = "❄️", style = TextStyle(fontSize = 17.sp, lineHeight = 20.sp))
-                    Spacer(Modifier.width(9.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(colors.volt),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(text = "❄️", style = TextStyle(fontSize = 15.sp, lineHeight = 18.sp))
+                    }
+                    Spacer(Modifier.width(11.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "streak freeze",
-                            color = colors.ink,
-                            style = WattsType.settingTitle.copy(fontSize = 14.5.sp, lineHeight = 18.sp),
+                            text = "restore your streak",
+                            color = colors.onInk,
+                            style = WattsType.settingTitle.copy(
+                                fontSize = 14.5.sp,
+                                lineHeight = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
                         )
+                        Spacer(Modifier.height(2.dp))
                         Text(
-                            text = if (freezeCount == 0) {
-                                "restore missed days with a private note"
-                            } else {
-                                "$freezeCount frozen ${if (freezeCount == 1) "range" else "ranges"} in your log"
-                            },
-                            color = colors.inkMuted,
+                            text = gapDetail,
+                            color = colors.onInk.copy(alpha = 0.72f),
                             style = WattsType.settingSubtitle.copy(fontSize = 12.sp, lineHeight = 16.sp),
                         )
                     }
                     Icon(
                         imageVector = Icons.Rounded.ChevronRight,
                         contentDescription = null,
-                        tint = colors.inkMuted,
+                        tint = colors.onInk.copy(alpha = 0.78f),
                         modifier = Modifier.size(19.dp),
                     )
                 }
@@ -821,13 +916,25 @@ private fun AchievementCheckpoints(
 }
 
 @Composable
-private fun AchievementBadgeCard(badge: AchievementBadge) {
+private fun AchievementBadgeCard(
+    badge: AchievementBadge,
+    onClick: (() -> Unit)?,
+) {
     val colors = WattsTheme.colors
     val masked = badge.hidden && !badge.unlocked
     val dimmed = !badge.unlocked
     val shape = RoundedCornerShape(22.dp)
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(role = Role.Button, onClick = onClick)
+                } else {
+                    Modifier
+                },
+            ),
         shape = shape,
         color = colors.surface,
         contentColor = colors.ink,
@@ -935,6 +1042,13 @@ private fun AchievementBadgeCard(badge: AchievementBadge) {
                         )
                     }
                 }
+                Spacer(Modifier.width(3.dp))
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = colors.inkMuted,
+                    modifier = Modifier.size(18.dp),
+                )
             } else {
                 Spacer(Modifier.width(8.dp))
                 Icon(

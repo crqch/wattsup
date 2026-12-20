@@ -332,7 +332,7 @@ fun screenRollingScope(screen: Screen): String = when (screen) {
     Screen.Home -> "home"
     Screen.Workout -> "workout"
     is Screen.Summary -> "summary:${screen.workoutId}"
-    Screen.History -> "history"
+    is Screen.History -> "history"
     is Screen.HistoryDetail -> "detail:${screen.workoutId}"
     Screen.Settings -> "settings"
 }

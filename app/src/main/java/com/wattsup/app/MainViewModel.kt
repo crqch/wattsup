@@ -13,6 +13,7 @@ import com.wattsup.app.data.CameraPerformanceProbe
 import com.wattsup.app.data.DriveApiResult
 import com.wattsup.app.data.DriveAuthOutcome
 import com.wattsup.app.data.GoogleDriveRestore
+import com.wattsup.app.data.ProfilePhotoStore
 import com.wattsup.app.data.ReminderScheduler
 import com.wattsup.app.data.SettingsRepository
 import com.wattsup.app.data.TelemetryStore
@@ -34,7 +35,10 @@ import com.wattsup.app.domain.GlobalUiState
 import com.wattsup.app.domain.GoogleDriveAction
 import com.wattsup.app.domain.GoogleDriveRestorePreview
 import com.wattsup.app.domain.GoogleDriveState
+import com.wattsup.app.domain.HeatmapCalculator
 import com.wattsup.app.domain.ProfileDefaults
+import com.wattsup.app.domain.ProfileTab
+import com.wattsup.app.domain.PushupHeatmap
 import com.wattsup.app.domain.RepCounter
 import com.wattsup.app.domain.Screen
 import com.wattsup.app.domain.Sensitivity
@@ -58,6 +62,7 @@ import java.io.ByteArrayOutputStream
 import java.util.UUID
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -66,12 +71,21 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+/** Profile-tab inputs derived off the main thread so Home and Profile share one calculation. */
+data class AchievementUiState(
+    val summary: AchievementSummary,
+    val heatmap: PushupHeatmap,
+)
 
 /**
  * App-wide state holder and coordinator. Screens are stateless composables; this ViewModel owns
@@ -110,6 +124,8 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     private var pendingGoogleDriveAction: GoogleDriveAction? = null
     private var pendingGoogleDriveRestore: GoogleDriveRestore? = null
     private var seenAchievementKeys: MutableSet<String> = mutableSetOf()
+    private val reviewMutex = Mutex()
+    private val seedJob: Job
 
     val settings: StateFlow<Settings> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, Settings())
@@ -141,6 +157,47 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     val global: StateFlow<GlobalUiState> = globalRepository.state
         .stateIn(viewModelScope, SharingStarted.Eagerly, GlobalUiState(ConnectionState.CONNECTING))
+
+    val achievementUi: StateFlow<AchievementUiState> = combine(
+        workouts,
+        freezes,
+        _today,
+        settings.map { AchievementSettingsInput(it.trackingSince, it.weekStart, it.sharedWorkoutDates) }
+            .distinctUntilChanged(),
+    ) { list, freezeList, today, input ->
+        val trackingSince = input.trackingSince.takeIf { it.isNotBlank() }
+            ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val summary = AchievementCalculator.compute(
+            workouts = list,
+            freezes = freezeList,
+            trackingSince = trackingSince,
+            today = today,
+            weekStart = input.weekStart,
+            sharedWorkoutDates = input.sharedWorkoutDates,
+        )
+        val heatmap = HeatmapCalculator.compute(
+            workouts = list,
+            today = today,
+            weeks = HeatmapCalculator.DEFAULT_WEEKS,
+            weekStart = input.weekStart,
+            trackingSince = trackingSince,
+            scrollableHistory = true,
+            frozenDates = StreakCalculator.frozenDates(freezeList),
+            extraBadges = summary.heatmapBadges(),
+        )
+        AchievementUiState(summary = summary, heatmap = heatmap)
+    }.flowOn(Dispatchers.Default).stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        AchievementUiState(
+            summary = AchievementCalculator.compute(emptyList(), today = LocalDate.now()),
+            heatmap = HeatmapCalculator.compute(
+                workouts = emptyList(),
+                today = LocalDate.now(),
+                scrollableHistory = true,
+            ),
+        ),
+    )
 
     val navStack: StateFlow<List<Screen>> = _navStack.asStateFlow()
 
@@ -176,20 +233,36 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     val googleDriveAuthIntent: StateFlow<IntentSender?> = _googleDriveAuthIntent.asStateFlow()
 
     init {
+        // Startup only reads settings and shows the first screen. Profile name generation,
+        // history seeding, achievement math and calendar anchoring all stay off the UI thread.
         viewModelScope.launch {
             val initial = settingsRepository.settings.first()
             repCounter.setSensitivity(initial.sensitivity)
             _reviewOverlayEnabled.value = BuildConfig.DETECTOR_REVIEW && initial.reviewOverlayEnabled
             _telemetryRecordEnabled.value = BuildConfig.DETECTOR_REVIEW && initial.telemetryRecordingEnabled
             repCounter.setDiagnosticsEnabled(BuildConfig.DETECTOR_REVIEW && initial.reviewOverlayEnabled)
-            if (initial.onboarded && (initial.profileName.isBlank() || initial.profileAvatar.isBlank())) {
-                val random = Random(System.currentTimeMillis())
-                settingsRepository.setProfile(
-                    ProfileDefaults.resolveName(initial.profileName, random),
-                    ProfileDefaults.resolveAvatar(initial.profileAvatar, random),
-                )
+            if (initial.onboarded) {
+                val needsName = initial.profileName.isBlank() ||
+                    ProfileDefaults.isLegacyGeneratedName(initial.profileName)
+                if (needsName) {
+                    settingsRepository.setProfile(
+                        ProfileDefaults.generateName(Random(System.currentTimeMillis())),
+                        initial.profilePhoto,
+                    )
+                }
             }
             setNavStack(listOf(if (initial.onboarded) Screen.Home else Screen.Onboarding))
+            if (initial.trackingSince.isBlank()) {
+                // Fresh installs start tracking today. Upgrading from a pre-calendar build has no
+                // saved start date yet, so anchor it at the earliest existing workout to keep old
+                // months reachable instead of hiding them behind today's date.
+                val earliest = withContext(Dispatchers.IO) {
+                    workoutRepository.workouts.first()
+                        .mapNotNull { runCatching { LocalDate.parse(it.localDate) }.getOrNull() }
+                        .minOrNull()
+                }
+                settingsRepository.setTrackingSince((earliest ?: LocalDate.now()).toString())
+            }
         }
         viewModelScope.launch {
             val sessions = withContext(Dispatchers.IO) {
@@ -197,27 +270,17 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             }
             _telemetryState.update { it.copy(sessions = sessions) }
         }
-        viewModelScope.launch {
+        seedJob = viewModelScope.launch {
             val initialSettings = settingsRepository.settings.first()
             seenAchievementKeys = initialSettings.achievementSeenKeys.toMutableSet()
             // Seed historical unlocks once so an app update does not replay old achievements.
             if (seenAchievementKeys.isEmpty()) {
-                val existing = workoutRepository.workouts.first()
+                val (existing, freezes) = withContext(Dispatchers.IO) {
+                    workoutRepository.workouts.first() to streakFreezeRepository.getAll()
+                }
                 if (existing.isNotEmpty()) {
-                    val freezes = streakFreezeRepository.getAll()
                     seedSeenAchievements(existing, freezes, initialSettings)
                 }
-            }
-        }
-        viewModelScope.launch {
-            // Fresh installs start tracking today. Upgrading from a pre-calendar build has no saved
-            // start date yet, so anchor it at the earliest existing workout to keep old months
-            // reachable instead of hiding them behind today's date.
-            if (settingsRepository.settings.first().trackingSince.isBlank()) {
-                val earliest = workoutRepository.workouts.first()
-                    .mapNotNull { runCatching { LocalDate.parse(it.localDate) }.getOrNull() }
-                    .minOrNull()
-                settingsRepository.setTrackingSince((earliest ?: LocalDate.now()).toString())
             }
         }
         viewModelScope.launch {
@@ -234,23 +297,37 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     // Navigation
     // ---------------------------------------------------------------------------------------------
 
-    fun completeOnboarding(optIn: Boolean, name: String = "", avatar: String = "") {
+    fun completeOnboarding(optIn: Boolean, name: String = "", photo: String = "") {
         val random = Random(System.currentTimeMillis())
         val resolvedName = ProfileDefaults.resolveName(name, random)
-        val resolvedAvatar = ProfileDefaults.resolveAvatar(avatar, random)
         viewModelScope.launch {
-            settingsRepository.completeOnboarding(optIn, resolvedName, resolvedAvatar)
+            val storedPhoto = if (photo.isBlank()) {
+                ""
+            } else {
+                withContext(Dispatchers.IO) { ProfilePhotoStore.import(container.appContext, photo) }.orEmpty()
+            }
+            settingsRepository.completeOnboarding(optIn, resolvedName, storedPhoto)
             globalRepository.onOptInChanged(optIn)
             setNavStack(listOf(Screen.Home))
         }
     }
 
-    fun updateProfile(name: String, avatar: String) {
+    fun updateProfile(name: String, photo: String) {
         val random = Random(System.currentTimeMillis())
         val resolvedName = ProfileDefaults.resolveName(name, random)
-        val resolvedAvatar = ProfileDefaults.resolveAvatar(avatar, random)
         viewModelScope.launch {
-            settingsRepository.setProfile(resolvedName, resolvedAvatar)
+            val previous = settingsRepository.settings.first().profilePhoto
+            val storedPhoto = when {
+                photo.isBlank() -> ""
+                photo == previous -> previous
+                else -> withContext(Dispatchers.IO) {
+                    ProfilePhotoStore.import(container.appContext, photo)
+                } ?: previous
+            }
+            settingsRepository.setProfile(resolvedName, storedPhoto)
+            if (previous.isNotBlank() && previous != storedPhoto) {
+                withContext(Dispatchers.IO) { ProfilePhotoStore.delete(container.appContext, previous) }
+            }
         }
     }
 
@@ -275,8 +352,9 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         _celebrations.update { current -> current.drop(1) }
     }
 
-    fun openHistory() {
-        updateNavStack { stack -> if (stack.lastOrNull() == Screen.History) stack else stack + Screen.History }
+    fun openHistory(tab: ProfileTab = ProfileTab.ACHIEVEMENTS) {
+        val target = Screen.History(tab)
+        updateNavStack { stack -> if (stack.lastOrNull() == target) stack else stack + target }
     }
 
     fun openSettings() {
@@ -977,37 +1055,45 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         freezes: List<StreakFreeze>,
         settings: Settings,
     ) {
-        val summary = computeAchievements(workouts, freezes, settings)
-        val newUnlocks = AchievementCalculator.newUnlocks(summary, seenAchievementKeys)
-        if (newUnlocks.isEmpty()) return
-        val newKeys = newUnlocks.map { it.key }.toSet()
-        seenAchievementKeys.addAll(newKeys)
-        val ordered = newUnlocks.sortedWith(
-            compareBy<AchievementUnlock> { if (it.major) 0 else 1 }
-                .thenBy { if (it.threshold != null) 0 else 1 }
-                .thenBy { it.date }
-                .thenBy { it.key },
-        )
-        val celebration = AchievementCelebration(
-            primary = ordered.first(),
-            additional = ordered.drop(1),
-        )
-        _celebrations.update { current ->
-            if (current.any { it.animationKey == celebration.animationKey }) current else current + celebration
+        viewModelScope.launch {
+            reviewMutex.withLock {
+                seedJob.join()
+                val summary = withContext(Dispatchers.Default) {
+                    computeAchievements(workouts, freezes, settings)
+                }
+                val newUnlocks = AchievementCalculator.newUnlocks(summary, seenAchievementKeys)
+                if (newUnlocks.isEmpty()) return@withLock
+                val newKeys = newUnlocks.map { it.key }.toSet()
+                seenAchievementKeys.addAll(newKeys)
+                val ordered = newUnlocks.sortedWith(
+                    compareBy<AchievementUnlock> { if (it.major) 0 else 1 }
+                        .thenBy { if (it.threshold != null) 0 else 1 }
+                        .thenBy { it.date }
+                        .thenBy { it.key },
+                )
+                // Queue one celebration overlay per unlock so multiple unlocks animate in sequence.
+                val celebrations = ordered.map { AchievementCelebration(it) }
+                _celebrations.update { current ->
+                    val existing = current.map { it.animationKey }.toSet()
+                    current + celebrations.filter { it.animationKey !in existing }
+                }
+                settingsRepository.markAchievementsSeen(newKeys)
+            }
         }
-        viewModelScope.launch { settingsRepository.markAchievementsSeen(newKeys) }
     }
 
-    private fun seedSeenAchievements(
+    private suspend fun seedSeenAchievements(
         workouts: List<Workout>,
         freezes: List<StreakFreeze>,
         settings: Settings,
     ) {
-        val summary = computeAchievements(workouts, freezes, settings)
+        val summary = withContext(Dispatchers.Default) {
+            computeAchievements(workouts, freezes, settings)
+        }
         val keys = summary.unlocks.map { it.key }.toSet()
         if (keys.isEmpty()) return
         seenAchievementKeys.addAll(keys)
-        viewModelScope.launch { settingsRepository.markAchievementsSeen(keys) }
+        settingsRepository.markAchievementsSeen(keys)
     }
 
     private fun startTelemetryLocked(session: ActiveWorkout, sensitivity: Sensitivity) {
@@ -1075,6 +1161,12 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         private const val MAX_BACKUP_BYTES = 8_000_000
     }
 }
+
+private data class AchievementSettingsInput(
+    val trackingSince: String,
+    val weekStart: WeekStart,
+    val sharedWorkoutDates: List<LocalDate>,
+)
 
 class MainViewModelFactory(private val container: AppContainer) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")

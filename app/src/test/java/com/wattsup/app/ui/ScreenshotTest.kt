@@ -257,7 +257,9 @@ class ScreenshotTest {
                 dashboard = dashboard(),
                 global = liveGlobal(),
                 onStartWorkout = {},
+                onOpenProfile = {},
                 onOpenHistory = {},
+                onOpenProgress = {},
                 onOpenSettings = {},
                 heatmap = sampleHeatmap(),
             )
@@ -272,7 +274,9 @@ class ScreenshotTest {
                 dashboard = dashboard(),
                 global = liveGlobal(),
                 onStartWorkout = {},
+                onOpenProfile = {},
                 onOpenHistory = {},
+                onOpenProgress = {},
                 onOpenSettings = {},
                 heatmap = sampleHeatmap(),
             )
@@ -287,7 +291,9 @@ class ScreenshotTest {
                 dashboard = dashboard(),
                 global = offlineGlobal(),
                 onStartWorkout = {},
+                onOpenProfile = {},
                 onOpenHistory = {},
+                onOpenProgress = {},
                 onOpenSettings = {},
                 heatmap = sampleHeatmap(),
             )
@@ -480,8 +486,8 @@ class ScreenshotTest {
                 onBack = {},
                 onStartWorkout = {},
                 onOpenWorkout = {},
-                profileName = "Native Pusher",
-                profileAvatar = "💪",
+                profileName = "Alex",
+                profilePhoto = "",
                 trackingSince = LocalDate.of(2026, 11, 1),
                 weekStart = WeekStart.SUNDAY,
                 today = today,
@@ -499,8 +505,8 @@ class ScreenshotTest {
                 onBack = {},
                 onStartWorkout = {},
                 onOpenWorkout = {},
-                profileName = "Iron Will",
-                profileAvatar = "🔥",
+                profileName = "Jordan",
+                profilePhoto = "",
                 trackingSince = LocalDate.of(2026, 11, 1),
                 weekStart = WeekStart.SUNDAY,
                 today = today,
@@ -511,37 +517,27 @@ class ScreenshotTest {
 
     @Test
     fun achievementCelebrationMajor() {
+        composeRule.mainClock.autoAdvance = false
         setScreen(dark = true) {
             AchievementCelebrationOverlay(
                 celebration = AchievementCelebration(
-                    primary = AchievementUnlock(
+                    unlock = AchievementUnlock(
                         key = "lifetime_reps:10000",
                         achievementId = "lifetime_reps",
                         label = "ten thousand",
-                        description = "10000 lifetime reps",
+                        description = "10,000 lifetime reps",
                         emoji = "👑",
                         date = today,
                         major = true,
                         threshold = 10_000,
                         unit = "reps",
                     ),
-                    additional = listOf(
-                        AchievementUnlock(
-                            key = "streak:100",
-                            achievementId = "streak",
-                            label = "hundred days",
-                            description = "100-day streak",
-                            emoji = "🔥",
-                            date = today,
-                            major = true,
-                            threshold = 100,
-                            unit = "days",
-                        ),
-                    ),
                 ),
                 onDismiss = {},
             )
         }
+        composeRule.mainClock.advanceTimeBy(200L)
+        composeRule.waitForIdle()
         capture("26-achievement-celebration")
     }
 

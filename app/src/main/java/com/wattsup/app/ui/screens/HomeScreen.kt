@@ -1,6 +1,7 @@
 package com.wattsup.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Whatshot
@@ -31,8 +33,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -74,7 +78,9 @@ fun HomeScreen(
     dashboard: DashboardData,
     global: GlobalUiState,
     onStartWorkout: () -> Unit,
+    onOpenProfile: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenProgress: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     heatmap: PushupHeatmap = HeatmapCalculator.compute(
@@ -124,9 +130,13 @@ fun HomeScreen(
                         )
                     }
 
-                    TodayCard(dashboard)
+                    TodayCard(dashboard, onClick = onOpenHistory)
                     Spacer(Modifier.height(12.dp))
-                    HeatmapCard(heatmap = heatmap, onDayClick = { selectedDay = it })
+                    HeatmapCard(
+                        heatmap = heatmap,
+                        onDayClick = { selectedDay = it },
+                        onClick = onOpenProgress,
+                    )
                     Spacer(Modifier.height(20.dp))
                 }
 
@@ -153,7 +163,7 @@ fun HomeScreen(
                 CircleIconButton(
                     icon = Icons.Rounded.Person,
                     contentDescription = "your profile",
-                    onClick = onOpenHistory,
+                    onClick = onOpenProfile,
                     size = 58.dp,
                     iconSize = 23.dp,
                     containerColor = WorkoutGlass,
@@ -175,7 +185,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun TodayCard(dashboard: DashboardData) {
+private fun TodayCard(dashboard: DashboardData, onClick: () -> Unit) {
     val colors = WattsTheme.colors
     val countText = formatCount(dashboard.todayReps)
     val heroSize = when {
@@ -186,7 +196,13 @@ private fun TodayCard(dashboard: DashboardData) {
         countText.length == 7 -> 46.sp
         else -> 40.sp
     }
-    WattsCard(modifier = Modifier.fillMaxWidth()) {
+    WattsCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(30.dp))
+            .semantics { contentDescription = "today's push-ups" }
+            .clickable(role = Role.Button, onClickLabel = "open history", onClick = onClick),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -231,6 +247,13 @@ private fun TodayCard(dashboard: DashboardData) {
                     ),
                 )
             }
+            Spacer(Modifier.weight(1f))
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = colors.inkMuted,
+                modifier = Modifier.size(24.dp),
+            )
         }
         Box(
             modifier = Modifier
@@ -265,21 +288,36 @@ private fun TodayCard(dashboard: DashboardData) {
 private fun HeatmapCard(
     heatmap: PushupHeatmap,
     onDayClick: (HeatmapDay) -> Unit,
+    onClick: () -> Unit,
 ) {
     val colors = WattsTheme.colors
     val activeLabel = if (heatmap.activeDays == 1) "1 active day" else "${heatmap.activeDays} active days"
     WattsCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .semantics { contentDescription = "open progress" }
+                    .clickable(role = Role.Button, onClickLabel = "open progress", onClick = onClick)
+                    .padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(
-                    text = "your progress",
-                    color = colors.ink,
-                    style = WattsType.cardTitle,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "your progress",
+                        color = colors.ink,
+                        style = WattsType.cardTitle,
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = colors.inkMuted,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.clearAndSetSemantics {

@@ -10,10 +10,12 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.wattsup.app.domain.AchievementCelebration
 import com.wattsup.app.domain.AchievementUnlock
@@ -23,8 +25,10 @@ import com.wattsup.app.domain.WeekStart
 import com.wattsup.app.domain.Workout
 import com.wattsup.app.ui.components.AchievementCelebrationOverlay
 import com.wattsup.app.ui.theme.WattsTheme
+import java.io.File
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.util.Base64
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -87,15 +91,15 @@ class ProfileAchievementsTest {
                 onBack = {},
                 onStartWorkout = {},
                 onOpenWorkout = {},
-                profileName = "Native Pusher",
-                profileAvatar = "💪",
+                profileName = "Alex",
+                profilePhoto = "",
                 trackingSince = today.minusDays(10),
                 today = today,
                 weekStart = WeekStart.SUNDAY,
             )
         }
 
-        composeRule.onNodeWithText("Native Pusher").assertExists()
+        composeRule.onNodeWithText("Alex").assertExists()
         composeRule.onNodeWithText("achievements").assertExists()
         composeRule.onNodeWithText("streak").assertExists()
         composeRule.onNodeWithText("reps in a day").assertExists()
@@ -103,12 +107,15 @@ class ProfileAchievementsTest {
         composeRule.onNodeWithContentDescription("seven straight, 7d, locked").assertExists()
         composeRule.onNodeWithContentDescription("double digits, 10, unlocked").assertExists()
         composeRule.onNodeWithContentDescription("quarter century, 25, locked").assertExists()
+        // Earned entries lead the list (ordering is covered in AchievementsTest).
         composeRule.onAllNodesWithText("personal best").onLast().performScrollTo().assertExists()
         composeRule.onNodeWithText("best day yet").performScrollTo().assertExists()
         // Both records were broken twice (10 then 20, and 15 then 20).
         composeRule.onAllNodesWithText("×2").onFirst().assertExists()
         composeRule.onAllNodesWithText("hidden achievement").onFirst().performScrollTo().assertExists()
         composeRule.onNodeWithText("early bird").assertDoesNotExist()
+        // No missed days, so the restore-streak callout stays hidden.
+        composeRule.onNodeWithText("restore your streak").assertDoesNotExist()
         composeRule.onNodeWithText("history").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("last 7 days").assertExists()
@@ -135,8 +142,8 @@ class ProfileAchievementsTest {
                 onBack = {},
                 onStartWorkout = {},
                 onOpenWorkout = {},
-                profileName = "Chad",
-                profileAvatar = "⚡",
+                profileName = "Sam",
+                profilePhoto = "",
                 freezes = listOf(
                     StreakFreeze("f-old", LocalDate.of(2026, 12, 10), LocalDate.of(2026, 12, 10), "family"),
                 ),
@@ -151,21 +158,22 @@ class ProfileAchievementsTest {
                 weekStart = WeekStart.SUNDAY,
             )
         }
-        composeRule.onNodeWithText("streak freeze").performScrollTo().performClick()
+        // A missed day shows the conversational restore callout instead of a generic button.
+        composeRule.onNodeWithText("restore your streak").performScrollTo().performClick()
         composeRule.waitForIdle()
-        composeRule.onAllNodesWithText("streak freeze").onLast().assertExists()
-        // Existing freeze log shows the private reason and can be removed.
+        composeRule.onAllNodesWithText("restore your streak").onLast().assertExists()
+        // Existing restore log shows the private reason and can be removed.
         composeRule.onNodeWithText("family").assertExists()
         composeRule.onNodeWithText("remove").performClick()
         composeRule.waitForIdle()
         assertEquals("f-old", removedId)
         // Dec 18 is the unfrozen gap between Dec 17 and Dec 19.
         composeRule.onAllNodesWithText("dec 18, 2026").onFirst().assertExists()
-        composeRule.onAllNodesWithText("freeze").onFirst().performClick()
+        composeRule.onAllNodesWithText("restore").onFirst().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("freeze these days?").assertExists()
+        composeRule.onNodeWithText("restore these days?").assertExists()
         composeRule.onNode(hasSetTextAction()).performTextInput("travelling")
-        composeRule.onAllNodesWithText("freeze").onLast().performClick()
+        composeRule.onAllNodesWithText("restore").onLast().performClick()
         composeRule.waitForIdle()
         assertEquals(LocalDate.of(2026, 12, 18), addedStart)
         assertEquals(LocalDate.of(2026, 12, 18), addedEnd)
@@ -175,10 +183,11 @@ class ProfileAchievementsTest {
     @Test
     fun majorAchievementCelebrationShowsRareBurstAndMilestoneNumber() {
         var dismissed = 0
+        composeRule.mainClock.autoAdvance = false
         setContent {
             AchievementCelebrationOverlay(
                 celebration = AchievementCelebration(
-                    primary = AchievementUnlock(
+                    unlock = AchievementUnlock(
                         key = "lifetime_reps:10000",
                         achievementId = "lifetime_reps",
                         label = "ten thousand",
@@ -189,16 +198,6 @@ class ProfileAchievementsTest {
                         threshold = 10_000,
                         unit = "reps",
                     ),
-                    additional = listOf(
-                        AchievementUnlock(
-                            key = "badge:regular_contributor:1",
-                            achievementId = "regular_contributor",
-                            label = "regular contributor",
-                            description = "shared 10 workouts with the world",
-                            emoji = "🤝",
-                            date = today,
-                        ),
-                    ),
                 ),
                 onDismiss = { dismissed += 1 },
             )
@@ -208,17 +207,46 @@ class ProfileAchievementsTest {
         composeRule.onNodeWithText("rare achievement").assertExists()
         composeRule.onNodeWithText("ten thousand").assertExists()
         composeRule.onNodeWithContentDescription("10,000 reps").assertExists()
-        composeRule.onNodeWithText("ALSO UNLOCKED").assertExists()
-        composeRule.onNodeWithText("🤝 regular contributor", substring = true).assertExists()
+        composeRule.onNodeWithText("also unlocked").assertDoesNotExist()
         composeRule.onNodeWithText("keep going").performClick()
         composeRule.waitForIdle()
         assertEquals(1, dismissed)
     }
 
     @Test
-    fun profileEditDialogSavesNameAndAvatar() {
+    fun minorCelebrationHandsOffToNextQueuedAchievementAutomatically() {
+        var dismissed = 0
+        composeRule.mainClock.autoAdvance = false
+        setContent {
+            AchievementCelebrationOverlay(
+                celebration = AchievementCelebration(
+                    unlock = AchievementUnlock(
+                        key = "badge:first_rep",
+                        achievementId = "first_rep",
+                        label = "first rep",
+                        description = "your first logged push-up",
+                        emoji = "✅",
+                        date = today,
+                    ),
+                ),
+                onDismiss = { dismissed += 1 },
+                hasNext = true,
+            )
+        }
+        composeRule.mainClock.advanceTimeBy(400L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("achievement unlocked").assertExists()
+        composeRule.onNodeWithText("next").assertExists()
+        // The finite animation completes and advances by itself.
+        composeRule.mainClock.advanceTimeBy(2_100L)
+        composeRule.waitForIdle()
+        assertEquals(1, dismissed)
+    }
+
+    @Test
+    fun profileEditDialogSavesNameAndKeepsPhotoActions() {
         var savedName: String? = null
-        var savedAvatar: String? = null
+        var savedPhoto: String? = null
         val dashboard = DashboardCalculator.compute(emptyList(), today, Locale.US, WeekStart.SUNDAY)
         setContent {
             ProfileScreen(
@@ -226,11 +254,11 @@ class ProfileAchievementsTest {
                 onBack = {},
                 onStartWorkout = {},
                 onOpenWorkout = {},
-                profileName = "Native Pusher",
-                profileAvatar = "💪",
-                onUpdateProfile = { name, avatar ->
+                profileName = "Alex",
+                profilePhoto = "",
+                onUpdateProfile = { name, photo ->
                     savedName = name
-                    savedAvatar = avatar
+                    savedPhoto = photo
                 },
                 trackingSince = today,
                 today = today,
@@ -239,12 +267,159 @@ class ProfileAchievementsTest {
         composeRule.onNodeWithText("edit").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("edit profile").assertExists()
-        composeRule.onNode(hasSetTextAction()).performTextReplacement("Chad")
-        composeRule.onNodeWithText("🦉").performClick()
+        composeRule.onNodeWithText("choose photo").assertExists()
+        composeRule.onNode(hasSetTextAction()).performTextReplacement("Jordan")
         composeRule.onNodeWithText("save").performClick()
         composeRule.waitForIdle()
-        assertEquals("Chad", savedName)
-        assertEquals("🦉", savedAvatar)
+        assertEquals("Jordan", savedName)
+        assertEquals("", savedPhoto)
         assertTrue(savedName!!.isNotBlank())
+    }
+
+    @Test
+    fun profileRendersPickedPhotoAndEditKeepsIt() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val dir = File(context.filesDir, "profile").apply { mkdirs() }
+        val fileName = "avatar_test.png"
+        val png = Base64.getDecoder().decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        )
+        File(dir, fileName).writeBytes(png)
+        var savedName: String? = null
+        var savedPhoto: String? = null
+        val dashboard = DashboardCalculator.compute(emptyList(), today, Locale.US, WeekStart.SUNDAY)
+        setContent {
+            ProfileScreen(
+                dashboard = dashboard,
+                onBack = {},
+                onStartWorkout = {},
+                onOpenWorkout = {},
+                profileName = "Alex",
+                profilePhoto = fileName,
+                onUpdateProfile = { name, photo ->
+                    savedName = name
+                    savedPhoto = photo
+                },
+                trackingSince = today,
+                today = today,
+            )
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithContentDescription("profile photo").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("edit").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("change photo").assertExists()
+        composeRule.onNode(hasSetTextAction()).performTextReplacement("Riley")
+        composeRule.onNodeWithText("save").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Riley", savedName)
+        assertEquals(fileName, savedPhoto)
+    }
+
+    @Test
+    fun singleSessionBadgeOpensTheWorkoutDirectly() {
+        val workouts = listOf(
+            workout("a", today.minusDays(2), 10, sets = listOf(10)),
+            workout("b", today.minusDays(1), 5, sets = listOf(5)),
+        )
+        val opened = mutableListOf<String>()
+        val dashboard = DashboardCalculator.compute(workouts, today, Locale.US, WeekStart.SUNDAY)
+        setContent {
+            ProfileScreen(
+                dashboard = dashboard,
+                onBack = {},
+                onStartWorkout = {},
+                onOpenWorkout = { opened += it },
+                trackingSince = today.minusDays(2),
+                today = today,
+                weekStart = WeekStart.SUNDAY,
+            )
+        }
+        composeRule.onNodeWithText("first rep").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("a"), opened)
+        composeRule.onNodeWithText("SESSIONS", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun repeatableBadgeOpensSessionDrawerWithEveryProducingWorkout() {
+        val workouts = listOf(
+            workout("a", today.minusDays(3), 10),
+            workout("b", today.minusDays(2), 12),
+            workout("c", today.minusDays(1), 20),
+        )
+        val opened = mutableListOf<String>()
+        val dashboard = DashboardCalculator.compute(workouts, today, Locale.US, WeekStart.SUNDAY)
+        setContent {
+            ProfileScreen(
+                dashboard = dashboard,
+                onBack = {},
+                onStartWorkout = {},
+                onOpenWorkout = { opened += it },
+                trackingSince = today.minusDays(3),
+                today = today,
+                weekStart = WeekStart.SUNDAY,
+            )
+        }
+        composeRule.onAllNodesWithText("personal best").onLast().performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("3 SESSIONS").assertExists()
+        composeRule.onNodeWithText("20 reps", substring = true).assertExists()
+        composeRule.onNodeWithText("12 reps", substring = true).assertExists()
+        composeRule.onNodeWithText("10 reps", substring = true).assertExists()
+        composeRule.onNodeWithText("20 reps", substring = true).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("c"), opened)
+    }
+
+    @Test
+    fun progressiveAchievementWithSeveralMilestonesOpensDrawer() {
+        val workouts = (0..6).map { offset ->
+            workout("s$offset", today.minusDays(6L - offset), 5)
+        }
+        var opened: String? = null
+        val dashboard = DashboardCalculator.compute(workouts, today, Locale.US, WeekStart.SUNDAY)
+        setContent {
+            ProfileScreen(
+                dashboard = dashboard,
+                onBack = {},
+                onStartWorkout = {},
+                onOpenWorkout = { opened = it },
+                trackingSince = today.minusDays(6),
+                today = today,
+                weekStart = WeekStart.SUNDAY,
+            )
+        }
+        composeRule.onNodeWithText("streak").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("2 SESSIONS").assertExists()
+        composeRule.onNodeWithText("seven straight", substring = true).assertExists()
+        composeRule.onNodeWithText("back-to-back", substring = true).assertExists()
+        composeRule.onNodeWithText("seven straight", substring = true).performClick()
+        composeRule.waitForIdle()
+        assertEquals("s6", opened)
+    }
+
+    @Test
+    fun profileCanOpenDirectlyOnHistoryOrProgressTab() {
+        val workouts = listOf(
+            workout("a", today.minusDays(1), 10),
+        )
+        val dashboard = DashboardCalculator.compute(workouts, today, Locale.US, WeekStart.SUNDAY)
+        setContent {
+            ProfileScreen(
+                dashboard = dashboard,
+                onBack = {},
+                onStartWorkout = {},
+                onOpenWorkout = {},
+                initialTab = com.wattsup.app.domain.ProfileTab.PROGRESS,
+                trackingSince = today.minusDays(1),
+                today = today,
+                weekStart = WeekStart.SUNDAY,
+            )
+        }
+        composeRule.onNodeWithText("your progress").assertExists()
+        composeRule.onNodeWithText("last 7 days").assertDoesNotExist()
     }
 }

@@ -84,12 +84,12 @@ private val OnboardingTitleStyle = TextStyle(
 
 /**
  * Four-step first-run flow: welcome, how counting works, the explicit opt-in choice for the
- * global counter, and an optional profile name/avatar. The picker starts with no selection so
+ * global counter, and an optional profile name/photo. The picker starts with no selection so
  * joining is always a deliberate choice.
  */
 @Composable
 fun OnboardingScreen(
-    onComplete: (optIn: Boolean, name: String, avatar: String) -> Unit,
+    onComplete: (optIn: Boolean, name: String, photo: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = WattsTheme.colors
@@ -97,7 +97,7 @@ fun OnboardingScreen(
     // null = nothing selected yet, true = join, false = keep it local.
     var selection by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var profileName by rememberSaveable { mutableStateOf("") }
-    var profileAvatar by rememberSaveable { mutableStateOf<String?>(null) }
+    var profilePhoto by rememberSaveable { mutableStateOf("") }
     var submitting by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(enabled = page > 0) { page -= 1 }
@@ -168,10 +168,10 @@ fun OnboardingScreen(
                     )
                     else -> ProfileSetupPage(
                         name = profileName,
-                        avatar = profileAvatar,
+                        photo = profilePhoto,
                         submitting = submitting,
                         onNameChange = { profileName = it.take(ProfileDefaults.MAX_NAME_LENGTH) },
-                        onAvatarSelect = { profileAvatar = it },
+                        onPhotoChange = { profilePhoto = it },
                         onSkip = {
                             if (!submitting) {
                                 submitting = true
@@ -181,7 +181,7 @@ fun OnboardingScreen(
                         onComplete = {
                             if (!submitting) {
                                 submitting = true
-                                onComplete(selection ?: false, profileName, profileAvatar.orEmpty())
+                                onComplete(selection ?: false, profileName, profilePhoto)
                             }
                         },
                     )
@@ -404,10 +404,10 @@ private fun OptInPage(
 @Composable
 private fun ProfileSetupPage(
     name: String,
-    avatar: String?,
+    photo: String,
     submitting: Boolean,
     onNameChange: (String) -> Unit,
-    onAvatarSelect: (String) -> Unit,
+    onPhotoChange: (String) -> Unit,
     onSkip: () -> Unit,
     onComplete: () -> Unit,
 ) {
@@ -429,8 +429,8 @@ private fun ProfileSetupPage(
             )
             Spacer(Modifier.height(10.dp))
             OnboardingBody(
-                strong = "pick a name and an avatar.",
-                rest = " this is optional. skip and we'll pick something motivating for you.",
+                strong = "pick a name and a profile photo.",
+                rest = " this is optional. skip and we'll pick a name for you.",
             )
             Spacer(Modifier.height(22.dp))
             Box(
@@ -442,18 +442,18 @@ private fun ProfileSetupPage(
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(
-                        modifier = Modifier
-                            .size(88.dp)
-                            .background(if (avatar != null) colors.volt else colors.surfaceAlt, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = avatar ?: "✨",
-                            style = TextStyle(fontSize = 42.sp, lineHeight = 46.sp),
-                        )
-                    }
-                    Spacer(Modifier.height(14.dp))
+                    ProfilePhotoAvatar(
+                        photo = photo,
+                        name = name.trim(),
+                        size = 92.dp,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    ProfilePhotoButtons(
+                        photo = photo,
+                        onPhotoChange = onPhotoChange,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
                     Text(
                         text = name.trim().ifBlank { "your name" },
                         color = if (name.isBlank()) colors.inkFaint else colors.ink,
@@ -510,43 +510,6 @@ private fun ProfileSetupPage(
                         inner()
                     },
                 )
-            }
-            Spacer(Modifier.height(18.dp))
-            Text(
-                text = "avatar",
-                color = colors.inkMuted,
-                style = WattsType.label.copy(letterSpacing = 1.2.sp),
-            )
-            Spacer(Modifier.height(10.dp))
-            ProfileDefaults.avatars.chunked(4).forEach { rowAvatars ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    rowAvatars.forEach { option ->
-                        val selected = avatar == option
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(58.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(if (selected) colors.volt else colors.surface, RoundedCornerShape(18.dp))
-                                .border(
-                                    if (selected) 2.dp else 1.dp,
-                                    if (selected) colors.ink else colors.hairline,
-                                    RoundedCornerShape(18.dp),
-                                )
-                                .clickable(role = Role.RadioButton) { onAvatarSelect(option) },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = option,
-                                style = TextStyle(fontSize = 25.sp, lineHeight = 28.sp),
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
             }
             Spacer(Modifier.height(8.dp))
         }
