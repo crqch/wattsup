@@ -185,6 +185,7 @@ fun RollingNumber(
     // Cap the smear so fast multi-value rolls read as a vertical streak instead of disappearing.
     val maxBlurPx = min(boxHeightPx * 0.20f, fontSizePx * 0.14f).coerceAtLeast(1f)
     val useRenderEffect = remember { Build.VERSION.SDK_INT >= 31 }
+    val blurCache = remember { RollingBlurCache() }
     val cameraDistancePx = CAMERA_DISTANCE_DP * density.density
 
     Box(
@@ -219,15 +220,7 @@ fun RollingNumber(
                         val velocity = animated.velocity
                         val blur = motionBlurRadiusPx(velocity, boxHeightPx, maxBlurPx)
                         if (useRenderEffect) {
-                            renderEffect = if (blur >= MIN_BLUR_PX) {
-                                BlurEffect(
-                                    max(0.1f, blur * 0.06f),
-                                    blur,
-                                    TileMode.Decal,
-                                )
-                            } else {
-                                null
-                            }
+                            renderEffect = blurCache.effectFor(blur)
                         }
                         val depth = rollDepthAmount(blur, maxBlurPx)
                         val direction = rollDirection(velocity, targetFloat - displayed)
@@ -332,7 +325,7 @@ fun screenRollingScope(screen: Screen): String = when (screen) {
     Screen.Home -> "home"
     Screen.Workout -> "workout"
     is Screen.Summary -> "summary:${screen.workoutId}"
-    Screen.History -> "history"
+    is Screen.History -> "history"
     is Screen.HistoryDetail -> "detail:${screen.workoutId}"
     Screen.Settings -> "settings"
 }
@@ -367,7 +360,29 @@ private fun cacheRollingValue(scope: String, identity: String, value: Float) {
 }
 
 private const val MIN_BLUR_PX = 0.5f
+private const val BLUR_QUANTUM_PX = 0.75f
 private const val MOTION_BLUR_EXPOSURE_SECONDS = 0.022f
+
+/** Reuses horizontal BlurEffect instances across rolling frames instead of allocating per frame. */
+private class RollingBlurCache {
+    private var radius = -1f
+    private var effect: BlurEffect? = null
+
+    fun effectFor(blurPx: Float): BlurEffect? {
+        if (blurPx < MIN_BLUR_PX) {
+            radius = -1f
+            effect = null
+            return null
+        }
+        val quantized = (kotlin.math.round(blurPx / BLUR_QUANTUM_PX) * BLUR_QUANTUM_PX)
+            .coerceAtLeast(MIN_BLUR_PX)
+        if (quantized != radius) {
+            radius = quantized
+            effect = BlurEffect(max(0.1f, quantized * 0.06f), quantized, TileMode.Decal)
+        }
+        return effect
+    }
+}
 private const val FRACTION_EPSILON = 0.0005f
 
 // Vertical-drum depth tuning. Frames are anchored at the seam between adjacent values so the

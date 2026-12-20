@@ -2,7 +2,9 @@ package com.wattsup.app.data.db
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import com.wattsup.app.domain.StreakFreeze
 import com.wattsup.app.domain.Workout
+import java.time.LocalDate
 
 @Entity(tableName = "workouts")
 data class WorkoutEntity(
@@ -48,4 +50,28 @@ fun Workout.toEntity(): WorkoutEntity = WorkoutEntity(
     setsCsv = sets.joinToString(","),
     durationMs = durationMs,
     restMs = restMs,
+)
+
+@Entity(tableName = "streak_freezes")
+data class StreakFreezeEntity(
+    @PrimaryKey val id: String,
+    val startDate: String,
+    val endDate: String,
+    val reason: String,
+    val createdAt: Long,
+)
+
+fun StreakFreezeEntity.toDomainOrNull(): StreakFreeze? {
+    val start = runCatching { LocalDate.parse(startDate) }.getOrNull() ?: return null
+    val end = runCatching { LocalDate.parse(endDate) }.getOrNull() ?: return null
+    if (end.isBefore(start)) return null
+    return StreakFreeze(id = id, startDate = start, endDate = end, reason = reason, createdAt = createdAt)
+}
+
+fun StreakFreeze.toEntity(): StreakFreezeEntity = StreakFreezeEntity(
+    id = id,
+    startDate = startDate.toString(),
+    endDate = endDate.toString(),
+    reason = reason,
+    createdAt = createdAt,
 )

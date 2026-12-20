@@ -29,6 +29,7 @@ data class HeatmapBadge(
     val emoji: String,
     val rotationDegrees: Float = -16f,
     val label: String = "",
+    val description: String = "",
 )
 
 /** Rolling window of daily push-up activity for the in-app heatmap and home-screen widget. */
@@ -68,6 +69,8 @@ object HeatmapCalculator {
         weekStart: WeekStart = WeekStart.SUNDAY,
         trackingSince: LocalDate? = null,
         scrollableHistory: Boolean = false,
+        frozenDates: Set<LocalDate> = emptySet(),
+        extraBadges: List<HeatmapBadge> = emptyList(),
     ): PushupHeatmap {
         val requestedWeeks = weeks.coerceIn(4, MAX_HISTORY_WEEKS)
         val startOfCurrentWeek = startOfWeek(today, weekStart)
@@ -100,6 +103,12 @@ object HeatmapCalculator {
             repsByDate[date] = (repsByDate[date] ?: 0) + workout.reps
         }
 
+        // Scale colours against the biggest day in the tracked range so the strongest day always
+        // reaches full volt, no matter whether the user's normal day is 10 reps or 200.
+        val maxDayReps = repsByDate
+            .filterKeys { !it.isAfter(today) }
+            .values
+            .maxOrNull() ?: 0
         var totalReps = 0
         var activeDays = 0
         var bestDayReps = 0
@@ -119,7 +128,7 @@ object HeatmapCalculator {
                 days += HeatmapDay(
                     date = date,
                     reps = reps,
-                    level = if (isFuture || isBeforeTracking) 0 else levelFor(reps),
+                    level = if (isFuture || isBeforeTracking) 0 else levelFor(reps, maxDayReps),
                     isToday = date == today,
                     isFuture = isFuture,
                     isBeforeTracking = isBeforeTracking,
@@ -128,18 +137,28 @@ object HeatmapCalculator {
             }
             columns += HeatmapWeek(days)
         }
-        val badges = if (firstDay != null && !firstDay.isBefore(startDate) && !firstDay.isAfter(today)) {
+        val dayOneBadges = if (firstDay != null && !firstDay.isBefore(startDate) && !firstDay.isAfter(today)) {
             listOf(
                 HeatmapBadge(
                     date = firstDay,
                     emoji = "\uD83D\uDC23",
                     rotationDegrees = -16f,
                     label = "day one",
+                    description = "the first day of your tracking journey",
                 ),
             )
         } else {
             emptyList()
         }
+        val extraInRange = extraBadges
+            .filter { badge ->
+                badge.label != "day one" &&
+                    badge.date != firstDay &&
+                    !badge.date.isBefore(startDate) &&
+                    !badge.date.isAfter(today) &&
+                    (effectiveTracking == null || !badge.date.isBefore(effectiveTracking))
+            }
+            .distinctBy { it.date }
         return PushupHeatmap(
             weeks = columns,
             startDate = startDate,
@@ -147,19 +166,29 @@ object HeatmapCalculator {
             totalReps = totalReps,
             activeDays = activeDays,
             bestDayReps = bestDayReps,
-            currentStreak = currentStreak(workouts, today, effectiveTracking),
+            currentStreak = currentStreak(workouts, today, effectiveTracking, frozenDates),
             firstDay = firstDay,
-            badges = badges,
+            // One pin per day; day one is owned solely by HeatmapCalculator so it never doubles.
+            badges = (dayOneBadges + extraInRange)
+                .filter { it.label != "day one" || it.date == firstDay }
+                .distinctBy { it.date },
         )
     }
 
-    /** Fixed thresholds keep intensity comparable across weeks and simple to draw in a widget. */
-    fun levelFor(reps: Int): Int = when {
-        reps <= 0 -> 0
-        reps <= 9 -> 1
-        reps <= 19 -> 2
-        reps <= 34 -> 3
-        else -> 4
+    /**
+     * Relative intensity: empty is 0, then four quartiles of [maxReps] (the biggest day in the
+     * tracked range). The max day always reaches level 4, and thresholds adapt automatically to
+     * the user's normal volume.
+     */
+    fun levelFor(reps: Int, maxReps: Int): Int {
+        if (reps <= 0 || maxReps <= 0) return 0
+        val ratio = reps.toFloat() / maxReps.toFloat()
+        return when {
+            ratio <= 0.25f -> 1
+            ratio <= 0.50f -> 2
+            ratio <= 0.75f -> 3
+            else -> 4
+        }
     }
 
     /** Workouts stored for [date], in chronological order; malformed dates are ignored. */
@@ -185,10 +214,12 @@ object HeatmapCalculator {
         workouts: List<Workout>,
         today: LocalDate,
         trackingSince: LocalDate?,
+        frozenDates: Set<LocalDate>,
     ): Int {
         val activeDates = workouts.mapNotNull { workout ->
             runCatching { LocalDate.parse(workout.localDate) }.getOrNull()
         }.filter { it <= today && (trackingSince == null || !it.isBefore(trackingSince)) }.toHashSet()
+        activeDates += frozenDates.filter { it <= today && (trackingSince == null || !it.isBefore(trackingSince)) }
         if (activeDates.isEmpty()) return 0
         var cursor = when {
             today in activeDates -> today

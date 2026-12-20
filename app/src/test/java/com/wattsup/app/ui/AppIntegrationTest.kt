@@ -116,7 +116,10 @@ class AppIntegrationTest {
         waitForText("your reps. your call.")
         composeRule.onNodeWithText("keep it local").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("start moving").performClick()
+        composeRule.onNodeWithText("continue").performClick()
+        settle()
+        waitForText("make it yours.")
+        composeRule.onNodeWithText("skip for now").performClick()
 
         // Home appears; onboarding choice is persisted and nothing is queued.
         waitForText("start workout")
@@ -170,6 +173,10 @@ class AppIntegrationTest {
 
         // Summary screen + persisted Room row; no pending contribution because opt-out.
         waitForText("share result")
+        composeRule.runOnIdle {
+            while (viewModel.celebrations.value.isNotEmpty()) viewModel.dismissCelebration()
+        }
+        composeRule.waitForIdle()
         val stored = runBlocking {
             withTimeout(10_000L) { container.workoutRepository.workouts.first { it.isNotEmpty() } }
         }
@@ -189,12 +196,15 @@ class AppIntegrationTest {
         assertEquals(2, viewModel.dashboard.value.allTimeReps)
         assertEquals(1, viewModel.dashboard.value.streak)
 
-        // History lists the saved workout and can open its detail screen.
-        composeRule.onNodeWithContentDescription("your history").performClick()
+        // The profile hub lists the saved workout in its history tab.
+        composeRule.onNodeWithContentDescription("your profile").performClick()
+        waitForText("achievements")
+        composeRule.onNodeWithText("history").performClick()
         waitForText("last 7 days")
         waitForText("TODAY")
         composeRule.onNodeWithText("global push-ups").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("back").performClick()
+        // Profile has no header back button; system back returns Home.
+        composeRule.runOnIdle { viewModel.onBack() }
         waitForText("start workout")
 
         // Settings: opt in, then opt out; with no pending rows nothing is ever sent.

@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.swipeDown
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.wattsup.app.BuildConfig
 import com.wattsup.app.domain.ActiveWorkout
@@ -37,7 +39,7 @@ import com.wattsup.app.domain.WeekStart
 import com.wattsup.app.domain.Workout
 import com.wattsup.app.domain.WorkoutSummary
 import com.wattsup.app.ui.screens.HistoryDetailScreen
-import com.wattsup.app.ui.screens.HistoryScreen
+import com.wattsup.app.ui.screens.ProfileScreen
 import com.wattsup.app.ui.screens.HomeScreen
 import com.wattsup.app.ui.screens.OnboardingScreen
 import com.wattsup.app.ui.screens.SettingsScreen
@@ -155,11 +157,15 @@ class FlowTest {
 
     @Test
     fun onboardingRequiresAnExplicitChoiceBeforeContinuing() {
-        val completed = mutableListOf<Boolean>()
-        setContent { OnboardingScreen(onComplete = { completed += it }) }
+        val completed = mutableListOf<Triple<Boolean, String, String>>()
+        setContent {
+            OnboardingScreen(onComplete = { optIn, name, avatar ->
+                completed += Triple(optIn, name, avatar)
+            })
+        }
 
         // Page 1 has no final action yet.
-        composeRule.onNodeWithText("start moving").assertDoesNotExist()
+        composeRule.onNodeWithText("continue").assertDoesNotExist()
         composeRule.onNodeWithText("let's go").performClick()
         settle()
 
@@ -171,30 +177,64 @@ class FlowTest {
 
         composeRule.onNodeWithText("your reps. your call.").assertIsDisplayed()
         // No preselect: the CTA stays disabled until a choice is made.
-        composeRule.onNodeWithText("start moving").assertIsNotEnabled()
+        composeRule.onNodeWithText("continue").assertIsNotEnabled()
         composeRule.onNodeWithText("keep it local").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("start moving").assertIsEnabled().performClick()
+        composeRule.onNodeWithText("continue").assertIsEnabled().performClick()
         settle()
-        assertEquals(listOf(false), completed)
+        composeRule.onNodeWithText("make it yours.").assertIsDisplayed()
+        composeRule.onNodeWithText("skip for now").performClick()
+        settle()
+        assertEquals(listOf(Triple(false, "", "")), completed)
     }
 
     @Test
     fun onboardingCanOptIn() {
-        val completed = mutableListOf<Boolean>()
-        setContent { OnboardingScreen(onComplete = { completed += it }) }
+        val completed = mutableListOf<Triple<Boolean, String, String>>()
+        setContent {
+            OnboardingScreen(onComplete = { optIn, name, avatar ->
+                completed += Triple(optIn, name, avatar)
+            })
+        }
 
         composeRule.onNodeWithText("let's go").performClick()
         settle()
         composeRule.onNodeWithText("got it").performClick()
         settle()
-        composeRule.onNodeWithText("start moving").assertIsNotEnabled()
+        composeRule.onNodeWithText("continue").assertIsNotEnabled()
         composeRule.onNodeWithText("join the global count").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("start moving").assertIsEnabled().performClick()
+        composeRule.onNodeWithText("continue").assertIsEnabled().performClick()
+        settle()
+        composeRule.onNodeWithText("make it yours.").assertIsDisplayed()
+        composeRule.onNodeWithText("start moving").performClick()
         settle()
 
-        assertEquals(listOf(true), completed)
+        assertEquals(listOf(Triple(true, "", "")), completed)
+    }
+
+    @Test
+    fun onboardingCanSetOptionalNameAndShowsPhotoPicker() {
+        val completed = mutableListOf<Triple<Boolean, String, String>>()
+        setContent {
+            OnboardingScreen(onComplete = { optIn, name, photo ->
+                completed += Triple(optIn, name, photo)
+            })
+        }
+        composeRule.onNodeWithText("let's go").performClick()
+        settle()
+        composeRule.onNodeWithText("got it").performClick()
+        settle()
+        composeRule.onNodeWithText("keep it local").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("continue").performClick()
+        settle()
+        composeRule.onNodeWithContentDescription("choose profile photo").assertExists()
+        composeRule.onNode(hasSetTextAction()).performTextInput("Alex")
+        composeRule.onNodeWithText("start moving").performClick()
+        settle()
+
+        assertEquals(listOf(Triple(false, "Alex", "")), completed)
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -204,14 +244,18 @@ class FlowTest {
     @Test
     fun homeShowsLiveCountsAndWiresPrimaryActions() {
         var started = 0
+        var profile = 0
         var history = 0
+        var progress = 0
         var settings = 0
         setContent {
             HomeScreen(
                 dashboard = sampleDashboard(),
                 global = liveGlobal,
                 onStartWorkout = { started += 1 },
+                onOpenProfile = { profile += 1 },
                 onOpenHistory = { history += 1 },
+                onOpenProgress = { progress += 1 },
                 onOpenSettings = { settings += 1 },
             )
         }
@@ -224,12 +268,16 @@ class FlowTest {
         composeRule.onNodeWithText("your progress").assertExists()
 
         composeRule.onNodeWithText("start workout").performClick()
-        composeRule.onNodeWithContentDescription("your history").performClick()
+        composeRule.onNodeWithContentDescription("your profile").performClick()
+        composeRule.onNodeWithContentDescription("today's push-ups").performClick()
+        composeRule.onNodeWithContentDescription("open progress").performClick()
         composeRule.onNodeWithContentDescription("settings").performClick()
         settle()
 
         assertEquals(1, started)
+        assertEquals(1, profile)
         assertEquals(1, history)
+        assertEquals(1, progress)
         assertEquals(1, settings)
     }
 
@@ -303,6 +351,37 @@ class FlowTest {
         holdText("finish")
         settle()
         assertEquals(1, ended)
+    }
+
+    @Test
+    fun finishWorkoutDrawerOpensAndCanBeDraggedDownToDismiss() {
+        var ended = 0
+        setContent {
+            WorkoutScreen(
+                active = activeWorkout(currentReps = 5),
+                tracking = TrackingState(enabled = false),
+                cameraActive = false,
+                showCameraNudge = false,
+                nudgeText = "",
+                nudgeActionLabel = null,
+                onNudgeAction = {},
+                onToggleCamera = {},
+                onTogglePause = {},
+                onAddRep = {},
+                onFinishSet = {},
+                onAddRest = {},
+                onSkipRest = {},
+                onFinishWorkout = { ended += 1 },
+            )
+        }
+        composeRule.onNodeWithContentDescription("end workout").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("finish this session?").assertExists()
+        composeRule.onNodeWithTag("finishSessionDrawer").performTouchInput { swipeDown() }
+        composeRule.mainClock.advanceTimeBy(600L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("finish this session?").assertDoesNotExist()
+        assertEquals(0, ended)
     }
 
     @Test
@@ -489,48 +568,50 @@ class FlowTest {
         composeRule.onNodeWithText("PERSONAL BEST").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("28").assertIsDisplayed()
         composeRule.onNodeWithText("ACTIVE TIME").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("back home").assertDoesNotExist()
         composeRule.onNodeWithText("share result").performScrollTo().performClick()
         composeRule.onNodeWithText("done").performScrollTo().performClick()
-        composeRule.onNodeWithContentDescription("back home").performClick()
         settle()
 
         assertEquals(listOf(summaryWorkout), shared)
-        assertEquals(2, done)
+        assertEquals(1, done)
     }
 
     @Test
-    fun historyEmptyStateStartsWorkoutAndBackWorks() {
+    fun historyEmptyStateStartsWorkoutWithoutHeaderBackButton() {
         var started = 0
-        var backs = 0
         setContent {
-            HistoryScreen(
+            ProfileScreen(
                 dashboard = sampleDashboard(empty = true),
-                onBack = { backs += 1 },
+                onBack = {},
                 onStartWorkout = { started += 1 },
                 onOpenWorkout = {},
             )
         }
+        composeRule.onNodeWithContentDescription("back").assertDoesNotExist()
+        composeRule.onNodeWithText("history").performClick()
+        settle()
 
         composeRule.onNodeWithText("no workouts yet.").assertIsDisplayed()
         composeRule.onNodeWithText("start a set").performClick()
-        composeRule.onNodeWithContentDescription("back").performClick()
         settle()
 
         assertEquals(1, started)
-        assertEquals(1, backs)
     }
 
     @Test
     fun historyRowsOpenTheTappedWorkout() {
         val opened = mutableListOf<String>()
         setContent {
-            HistoryScreen(
+            ProfileScreen(
                 dashboard = sampleDashboard(),
                 onBack = {},
                 onStartWorkout = {},
                 onOpenWorkout = { opened += it },
             )
         }
+        composeRule.onNodeWithText("history").performClick()
+        settle()
 
         composeRule.onNodeWithText("last 7 days").assertIsDisplayed()
         // "1m 1s" appears only on the 2-day-old 24-rep workout.
@@ -542,7 +623,7 @@ class FlowTest {
     @Test
     fun historyHeatmapShowsGridAndFirstDayEmoji() {
         setContent {
-            HistoryScreen(
+            ProfileScreen(
                 dashboard = sampleDashboard(),
                 onBack = {},
                 onStartWorkout = {},
@@ -559,7 +640,7 @@ class FlowTest {
         composeRule.onNodeWithText("last 15 weeks").assertDoesNotExist()
         composeRule.onAllNodesWithText("🐣").onFirst().assertExists()
         composeRule.onNodeWithText("reps").assertExists()
-        composeRule.onNodeWithText("active days").assertExists()
+        composeRule.onAllNodesWithText("active days").onFirst().assertExists()
         composeRule.onNodeWithText("best day").assertExists()
         composeRule.onNodeWithText("calendar").assertDoesNotExist()
     }
@@ -567,12 +648,13 @@ class FlowTest {
     @Test
     fun historyHeatmapDayOpensDayLogsAndAchievements() {
         val since = today.minusDays(4)
+        val opened = mutableListOf<String>()
         setContent {
-            HistoryScreen(
+            ProfileScreen(
                 dashboard = sampleDashboard(),
                 onBack = {},
                 onStartWorkout = {},
-                onOpenWorkout = {},
+                onOpenWorkout = { opened += it },
                 trackingSince = since,
                 weekStart = WeekStart.SUNDAY,
                 today = today,
@@ -593,8 +675,10 @@ class FlowTest {
         composeRule.onNodeWithContentDescription(todayDescription).performClick()
         settle()
         composeRule.onNodeWithText("today", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("done").performClick()
+        // The logged workout card opens the session detail and dismisses the day drawer.
+        composeRule.onNodeWithTag("heatmapWorkoutLog-today").performClick()
         settle()
+        assertEquals(listOf("today"), opened)
         composeRule.onNodeWithText("done").assertDoesNotExist()
 
         // The tracking start day carries the rotated day-one achievement badge and its log.
@@ -612,6 +696,7 @@ class FlowTest {
         composeRule.onNodeWithContentDescription(firstDescription).performClick()
         settle()
         composeRule.onNodeWithText("day one").assertIsDisplayed()
+        composeRule.onNodeWithText("the first day of your tracking journey").assertIsDisplayed()
         composeRule.onAllNodesWithText("🐣").onFirst().assertExists()
     }
 
@@ -624,14 +709,24 @@ class FlowTest {
             HistoryDetailScreen(
                 workout = selected,
                 isPersonalBest = true,
-                onBack = {},
                 onShare = { shared += it },
                 onDelete = { deleted += 1 },
+                achievements = listOf(
+                    com.wattsup.app.domain.SessionAchievement(
+                        key = "badge:set_of_twenty:wed",
+                        emoji = "🔥",
+                        label = "set of twenty",
+                        description = "completed a single set of 20+ reps",
+                        major = true,
+                    ),
+                ),
             )
         }
 
         composeRule.onNodeWithText("PERSONAL BEST").assertIsDisplayed()
         composeRule.onNodeWithText("WORKOUT").assertDoesNotExist()
+        composeRule.onNodeWithText("ACHIEVEMENTS EARNED").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("set of twenty").assertExists()
         composeRule.onNodeWithText("share result").performScrollTo().performClick()
         settle()
         assertEquals(listOf(selected), shared)
@@ -751,7 +846,7 @@ class FlowTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("privacy, plainly.").assertIsDisplayed()
         composeRule.onNodeWithText("stays on this phone").assertIsDisplayed()
-        composeRule.onNodeWithText("close").performScrollTo().performClick()
+        composeRule.onNodeWithText("close").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("privacy, plainly.").assertDoesNotExist()
 

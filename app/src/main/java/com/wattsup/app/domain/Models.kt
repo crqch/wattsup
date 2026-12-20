@@ -26,11 +26,12 @@ enum class Sensitivity(
     val downRatio: Float,
     val upRatio: Float,
     val confirmFrames: Int,
+    val confirmMinMs: Long,
     val cooldownMs: Long,
 ) {
-    RELAXED("relaxed", "relaxed", 1.06f, 1.015f, 2, 380L),
-    BALANCED("balanced", "balanced", 1.12f, 1.035f, 3, 450L),
-    STRICT("strict", "strict", 1.20f, 1.06f, 4, 520L);
+    RELAXED("relaxed", "relaxed", 1.44f, 1.08f, 2, 70L, 480L),
+    BALANCED("balanced", "balanced", 1.54f, 1.12f, 2, 80L, 560L),
+    STRICT("strict", "strict", 1.66f, 1.15f, 3, 120L, 660L);
 
     companion object {
         fun from(value: String?): Sensitivity = entries.firstOrNull { it.storageValue == value } ?: BALANCED
@@ -70,7 +71,29 @@ data class Settings(
     val cachedGlobalToday: Long? = null,
     val cachedGlobalWorkoutsToday: Long? = null,
     val cachedGlobalAt: Long? = null,
+    /** Temporary detector review overlay (BuildConfig.DETECTOR_REVIEW). */
+    val reviewOverlayEnabled: Boolean = false,
+    /** Temporary telemetry recording for workout detector sessions. */
+    val telemetryRecordingEnabled: Boolean = false,
+    val profileName: String = "",
+    /** Internal filename for a user-picked profile picture; blank means monogram fallback. */
+    val profilePhoto: String = "",
+    /** Local dates of workouts whose contributions were accepted by the global counter. */
+    val sharedWorkoutDates: List<LocalDate> = emptyList(),
+    /** Unlock keys already shown/celebrated so historical badges are not replayed. */
+    val achievementSeenKeys: Set<String> = emptySet(),
 )
+
+/** A user-chosen no-workout day range that preserves streak continuity. */
+data class StreakFreeze(
+    val id: String,
+    val startDate: LocalDate,
+    val endDate: LocalDate,
+    val reason: String = "",
+    val createdAt: Long = 0L,
+) {
+    val days: Int get() = if (endDate.isBefore(startDate)) 0 else (endDate.toEpochDay() - startDate.toEpochDay() + 1).toInt()
+}
 
 data class Workout(
     val id: String,
@@ -206,12 +229,18 @@ data class WorkoutSummary(
     val isPersonalBest: Boolean,
 )
 
+enum class ProfileTab(val label: String) {
+    ACHIEVEMENTS("achievements"),
+    HISTORY("history"),
+    PROGRESS("progress"),
+}
+
 sealed interface Screen {
     data object Onboarding : Screen
     data object Home : Screen
     data object Workout : Screen
     data class Summary(val workoutId: String) : Screen
-    data object History : Screen
+    data class History(val initialTab: ProfileTab = ProfileTab.ACHIEVEMENTS) : Screen
     data class HistoryDetail(val workoutId: String) : Screen
     data object Settings : Screen
 }

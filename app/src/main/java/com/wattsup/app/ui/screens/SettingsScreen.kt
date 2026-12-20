@@ -42,7 +42,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -70,8 +69,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.wattsup.app.BuildConfig
@@ -82,9 +79,9 @@ import com.wattsup.app.domain.GoogleDriveAction
 import com.wattsup.app.domain.GoogleDriveState
 import com.wattsup.app.domain.Sensitivity
 import com.wattsup.app.domain.Settings
+import com.wattsup.app.domain.TelemetryUiState
 import com.wattsup.app.domain.ThemeMode
 import com.wattsup.app.domain.WeekStart
-import com.wattsup.app.ui.components.CircleIconButton
 import com.wattsup.app.ui.components.FaceDistanceArt
 import com.wattsup.app.ui.components.GhostTextButton
 import com.wattsup.app.ui.components.GlobeGlyph
@@ -95,7 +92,6 @@ import com.wattsup.app.ui.components.SegmentedControl
 import com.wattsup.app.ui.components.SettingRow
 import com.wattsup.app.ui.components.WattsCard
 import com.wattsup.app.ui.components.WattsBottomSheet
-import com.wattsup.app.ui.components.WattsDialog
 import com.wattsup.app.ui.components.WattsSwitch
 import com.wattsup.app.ui.components.WattsWordmark
 import com.wattsup.app.ui.theme.InterTight
@@ -103,12 +99,15 @@ import com.wattsup.app.ui.theme.JetBrainsMono
 import com.wattsup.app.ui.theme.WattsTheme
 import com.wattsup.app.ui.theme.WattsType
 import com.wattsup.app.ui.theme.FieldBlack
+import com.wattsup.app.ui.theme.WorkoutBg
 import com.wattsup.app.ui.theme.WorkoutDanger
 import com.wattsup.app.ui.theme.WorkoutDock
 import com.wattsup.app.ui.theme.WorkoutFaint
+import com.wattsup.app.ui.theme.WorkoutGlass
 import com.wattsup.app.ui.theme.WorkoutGlassBorder
 import com.wattsup.app.ui.theme.WorkoutMuted
 import com.wattsup.app.ui.theme.WorkoutText
+import com.wattsup.app.ui.theme.WorkoutVolt
 import com.wattsup.app.util.AppHaptics
 import com.wattsup.app.util.formatClockTime
 import com.wattsup.app.util.formatCount
@@ -123,6 +122,7 @@ private sealed interface SettingsDialog {
     data object Server : SettingsDialog
     data object ClearHistory : SettingsDialog
     data object ReminderTime : SettingsDialog
+    data object Telemetry : SettingsDialog
 }
 
 /**
@@ -157,6 +157,14 @@ fun SettingsScreen(
     onRestoreFromGoogleDrive: () -> Unit = {},
     onConfirmGoogleDriveRestore: () -> Unit = {},
     onCancelGoogleDriveRestore: () -> Unit = {},
+    onSetReviewOverlayEnabled: (Boolean) -> Unit = {},
+    onSetTelemetryRecordingEnabled: (Boolean) -> Unit = {},
+    telemetryState: TelemetryUiState = TelemetryUiState(),
+    telemetryMessage: String? = null,
+    onDismissTelemetryMessage: () -> Unit = {},
+    onStartReviewWorkout: () -> Unit = {},
+    onExportTelemetry: (String, Uri) -> Unit = { _, _ -> },
+    onDeleteTelemetrySessions: () -> Unit = {},
 ) {
     val colors = WattsTheme.colors
     val context = LocalContext.current
@@ -166,11 +174,19 @@ fun SettingsScreen(
     var notificationsBlocked by remember { mutableStateOf(false) }
     var advancedExpanded by remember { mutableStateOf(false) }
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingTelemetryExport by remember { mutableStateOf<String?>(null) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
         if (uri != null) onExportData(uri)
+    }
+    val telemetryExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        val fileName = pendingTelemetryExport
+        pendingTelemetryExport = null
+        if (uri != null && fileName != null) onExportTelemetry(fileName, uri)
     }
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -240,21 +256,7 @@ fun SettingsScreen(
                         .statusBarsPadding()
                         .padding(horizontal = 20.dp),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CircleIconButton(
-                            icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "back",
-                            onClick = onBack,
-                            size = 46.dp,
-                            iconSize = 22.dp,
-                        )
-                    }
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(22.dp))
                     Text(
                         text = "settings",
                         color = colors.ink,
@@ -343,7 +345,7 @@ fun SettingsScreen(
                         SettingsDivider()
                         SettingRow(
                             title = "haptic feedback",
-                            subtitle = "a soft pulse for every rep and hold",
+                            subtitle = "vibrations on some actions",
                             trailing = {
                                 WattsSwitch(
                                     checked = settings.hapticsEnabled,
@@ -613,7 +615,11 @@ fun SettingsScreen(
                     )
                     SettingRow(
                         title = "advanced",
-                        subtitle = "your data, exports and local reset",
+                        subtitle = if (BuildConfig.DETECTOR_REVIEW && BuildConfig.CAMERA_COUNTING) {
+                            "your data, exports and detector review"
+                        } else {
+                            "your data, exports and local reset"
+                        },
                         titleColor = WorkoutText,
                         subtitleColor = WorkoutMuted,
                         onClick = { advancedExpanded = !advancedExpanded },
@@ -677,6 +683,81 @@ fun SettingsScreen(
                                     Chevron(tint = if (hasLocalData) WorkoutDanger else WorkoutFaint)
                                 },
                             )
+                            if (BuildConfig.DETECTOR_REVIEW && BuildConfig.CAMERA_COUNTING) {
+                                DarkSettingsDivider()
+                                SettingRow(
+                                    title = "review overlay",
+                                    subtitle = "show live face scale, baseline and threshold checks during a workout.",
+                                    titleColor = WorkoutText,
+                                    subtitleColor = WorkoutMuted,
+                                    trailing = {
+                                        WattsSwitch(
+                                            checked = settings.reviewOverlayEnabled,
+                                            onCheckedChange = onSetReviewOverlayEnabled,
+                                            contentDescription = "review overlay",
+                                            onTrackColor = WorkoutVolt,
+                                            offTrackColor = WorkoutGlass,
+                                            onThumbColor = WorkoutBg,
+                                            offThumbColor = WorkoutMuted,
+                                            offBorderColor = WorkoutGlassBorder,
+                                        )
+                                    },
+                                )
+                                DarkSettingsDivider()
+                                SettingRow(
+                                    title = "record telemetry",
+                                    subtitle = "save per-frame samples and events for each workout. local only, never images.",
+                                    titleColor = WorkoutText,
+                                    subtitleColor = WorkoutMuted,
+                                    trailing = {
+                                        WattsSwitch(
+                                            checked = settings.telemetryRecordingEnabled,
+                                            onCheckedChange = onSetTelemetryRecordingEnabled,
+                                            contentDescription = "record telemetry",
+                                            onTrackColor = WorkoutVolt,
+                                            offTrackColor = WorkoutGlass,
+                                            onThumbColor = WorkoutBg,
+                                            offThumbColor = WorkoutMuted,
+                                            offBorderColor = WorkoutGlassBorder,
+                                        )
+                                    },
+                                )
+                                DarkSettingsDivider()
+                                SettingRow(
+                                    title = "start review workout",
+                                    subtitle = if (telemetryState.recording) {
+                                        "recording now · finish the workout to save the session."
+                                    } else {
+                                        "turn both on and start a workout with the review overlay."
+                                    },
+                                    titleColor = WorkoutText,
+                                    subtitleColor = WorkoutMuted,
+                                    onClick = onStartReviewWorkout,
+                                    trailing = { Chevron(tint = WorkoutMuted) },
+                                )
+                                DarkSettingsDivider()
+                                val latestSession = telemetryState.sessions.firstOrNull()
+                                SettingRow(
+                                    title = "recorded sessions",
+                                    subtitle = if (latestSession == null) {
+                                        "no sessions recorded yet."
+                                    } else {
+                                        "${telemetryState.sessions.size} saved · latest ${
+                                            formatLongDateTime(latestSession.savedAtMs, is24Hour = is24Hour)
+                                        }"
+                                    },
+                                    titleColor = WorkoutText,
+                                    subtitleColor = WorkoutMuted,
+                                    onClick = if (latestSession != null) {
+                                        { dialog = SettingsDialog.Telemetry }
+                                    } else {
+                                        null
+                                    },
+                                    trailing = {
+                                        Chevron(tint = if (latestSession != null) WorkoutMuted else WorkoutFaint)
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -754,14 +835,84 @@ fun SettingsScreen(
             },
         )
 
+        SettingsDialog.Telemetry -> WattsBottomSheet(
+            onDismissRequest = { dialog = null },
+            containerColor = WorkoutDock,
+            contentColor = WorkoutText,
+            handleColor = WorkoutMuted.copy(alpha = 0.55f),
+        ) {
+            Text(
+                text = "recorded sessions",
+                color = WorkoutText,
+                style = WattsType.dialogTitle,
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = "numeric face-scale telemetry only. no camera frames or images are saved.",
+                color = WorkoutMuted,
+                style = WattsType.body.copy(fontSize = 14.sp, lineHeight = 19.sp),
+            )
+            Spacer(Modifier.height(12.dp))
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                telemetryState.sessions.forEach { info ->
+                    val displayName = info.fileName
+                        .removePrefix("wattsup-telemetry-")
+                        .removeSuffix(".json")
+                    val kb = ((info.sizeBytes + 1023) / 1024).coerceAtLeast(1)
+                    SettingRow(
+                        title = displayName,
+                        subtitle = "${formatLongDateTime(info.savedAtMs, is24Hour = is24Hour)} · $kb KB",
+                        titleColor = WorkoutText,
+                        subtitleColor = WorkoutMuted,
+                        onClick = {
+                            pendingTelemetryExport = info.fileName
+                            dialog = null
+                            telemetryExportLauncher.launch(info.fileName)
+                        },
+                        trailing = { Chevron(tint = WorkoutMuted) },
+                    )
+                    DarkSettingsDivider()
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                PillButton(
+                    text = "clear all",
+                    onClick = {
+                        onDeleteTelemetrySessions()
+                        dialog = null
+                    },
+                    style = PillStyle.Glass,
+                    height = 52.dp,
+                    modifier = Modifier.weight(1f),
+                )
+                PillButton(
+                    text = "done",
+                    onClick = { dialog = null },
+                    height = 52.dp,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
         null -> Unit
     }
 
     pendingImportUri?.let { uri ->
-        WattsDialog(
-            onDismissRequest = { pendingImportUri = null },
-            title = "import backup?",
-        ) {
+        WattsBottomSheet(onDismissRequest = { pendingImportUri = null }) {
+            Text(
+                text = "import backup?",
+                style = WattsType.dialogTitle,
+                color = colors.ink,
+            )
+            Spacer(Modifier.height(10.dp))
             Text(
                 text = "this replaces your local history (${dashboard.workouts.size} saved) and sets your start date from the backup. imported workouts are not sent to the global count, and any unsent contributions are cleared.",
                 color = colors.inkMuted,
@@ -798,10 +949,13 @@ fun SettingsScreen(
         val modifiedLine = preview.modifiedAtMs?.let { modifiedAt ->
             " last modified ${formatLongDateTime(modifiedAt, is24Hour = is24Hour)}."
         }.orEmpty()
-        WattsDialog(
-            onDismissRequest = onCancelGoogleDriveRestore,
-            title = "restore from google drive?",
-        ) {
+        WattsBottomSheet(onDismissRequest = onCancelGoogleDriveRestore) {
+            Text(
+                text = "restore from google drive?",
+                style = WattsType.dialogTitle,
+                color = colors.ink,
+            )
+            Spacer(Modifier.height(10.dp))
             Text(
                 text = "this replaces your local history (${dashboard.workouts.size} saved) with ${preview.workoutCount} $noun (${formatCount(preview.totalReps)} reps) from google drive.$modifiedLine your history starts ${preview.trackingSince}. imported workouts are not sent to the global count, and any unsent contributions are cleared.",
                 color = colors.inkMuted,
@@ -830,10 +984,13 @@ fun SettingsScreen(
     }
 
     if (backupMessage != null) {
-        WattsDialog(
-            onDismissRequest = onDismissBackupMessage,
-            title = "backup",
-        ) {
+        WattsBottomSheet(onDismissRequest = onDismissBackupMessage) {
+            Text(
+                text = "backup",
+                style = WattsType.dialogTitle,
+                color = colors.ink,
+            )
+            Spacer(Modifier.height(10.dp))
             Text(
                 text = backupMessage,
                 color = colors.inkMuted,
@@ -843,6 +1000,29 @@ fun SettingsScreen(
             PillButton(
                 text = "ok",
                 onClick = onDismissBackupMessage,
+                modifier = Modifier.fillMaxWidth(),
+                height = 52.dp,
+            )
+        }
+    }
+
+    if (telemetryMessage != null) {
+        WattsBottomSheet(onDismissRequest = onDismissTelemetryMessage) {
+            Text(
+                text = "telemetry",
+                style = WattsType.dialogTitle,
+                color = colors.ink,
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = telemetryMessage,
+                color = colors.inkMuted,
+                style = WattsType.body.copy(fontSize = 15.sp, lineHeight = 21.sp),
+            )
+            Spacer(Modifier.height(20.dp))
+            PillButton(
+                text = "ok",
+                onClick = onDismissTelemetryMessage,
                 modifier = Modifier.fillMaxWidth(),
                 height = 52.dp,
             )
@@ -926,57 +1106,42 @@ private fun ReminderTimeDialog(
         initialMinute = (initialMinutes % 60).coerceIn(0, 59),
         is24Hour = DateFormat.is24HourFormat(context),
     )
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp),
-            shape = RoundedCornerShape(32.dp),
-            color = colors.surface,
-            contentColor = colors.ink,
+    WattsBottomSheet(onDismissRequest = onDismiss) {
+        Text(
+            text = "daily nudge",
+            color = colors.ink,
+            style = WattsType.dialogTitle,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "pick a time that fits your day.",
+            color = colors.inkMuted,
+            style = WattsType.settingSubtitle,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(12.dp))
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            TimePicker(state = timeState)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 22.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = "daily nudge",
-                    color = colors.ink,
-                    style = WattsType.dialogTitle,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "pick a time that fits your day.",
-                    color = colors.inkMuted,
-                    style = WattsType.settingSubtitle,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(12.dp))
-                TimePicker(state = timeState)
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    PillButton(
-                        text = "cancel",
-                        onClick = onDismiss,
-                        modifier = Modifier.weight(1f),
-                        style = PillStyle.Surface,
-                        height = 52.dp,
-                    )
-                    PillButton(
-                        text = "set time",
-                        onClick = { onConfirm(timeState.hour * 60 + timeState.minute) },
-                        modifier = Modifier.weight(1f),
-                        height = 52.dp,
-                    )
-                }
-            }
+            PillButton(
+                text = "cancel",
+                onClick = onDismiss,
+                modifier = Modifier.weight(1f),
+                style = PillStyle.Surface,
+                height = 52.dp,
+            )
+            PillButton(
+                text = "set time",
+                onClick = { onConfirm(timeState.hour * 60 + timeState.minute) },
+                modifier = Modifier.weight(1f),
+                height = 52.dp,
+            )
         }
     }
 }
@@ -1072,10 +1237,16 @@ private fun GuideTip(number: String, text: String) {
 @Composable
 private fun PrivacyDialog(onDismiss: () -> Unit) {
     val colors = WattsTheme.colors
-    WattsDialog(onDismissRequest = onDismiss, title = "privacy, plainly.") {
+    WattsBottomSheet(onDismissRequest = onDismiss) {
+        Text(
+            text = "privacy, plainly.",
+            style = WattsType.dialogTitle,
+            color = colors.ink,
+        )
+        Spacer(Modifier.height(18.dp))
         Column(
             modifier = Modifier
-                .heightIn(max = 560.dp)
+                .heightIn(max = 640.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
             PrivacyBlock(
@@ -1102,31 +1273,31 @@ private fun PrivacyDialog(onDismiss: () -> Unit) {
                 heading = "you're in control",
                 body = "switch off sharing at any time; queued unsent reps are deleted immediately. reps the server already accepted can't be un-counted.",
             )
-            Spacer(Modifier.height(16.dp))
-            PillButton(
-                text = "close",
-                onClick = onDismiss,
-                modifier = Modifier.fillMaxWidth(),
-                height = 52.dp,
-            )
         }
+        Spacer(Modifier.height(16.dp))
+        PillButton(
+            text = "close",
+            onClick = onDismiss,
+            modifier = Modifier.fillMaxWidth(),
+            height = 52.dp,
+        )
     }
 }
 
 @Composable
 private fun PrivacyBlock(heading: String, body: String) {
     val colors = WattsTheme.colors
-    Column(modifier = Modifier.padding(bottom = 13.dp)) {
+    Column(modifier = Modifier.padding(bottom = 18.dp)) {
         Text(
             text = heading,
             color = colors.ink,
-            style = WattsType.settingTitle.copy(fontSize = 15.sp, lineHeight = 19.sp),
+            style = WattsType.settingTitle.copy(fontSize = 15.sp, lineHeight = 20.sp),
         )
-        Spacer(Modifier.height(3.dp))
+        Spacer(Modifier.height(5.dp))
         Text(
             text = body,
             color = colors.inkMuted,
-            style = WattsType.settingSubtitle.copy(fontSize = 14.sp, lineHeight = 19.sp),
+            style = WattsType.settingSubtitle.copy(fontSize = 14.sp, lineHeight = 21.sp),
         )
     }
 }
@@ -1134,10 +1305,16 @@ private fun PrivacyBlock(heading: String, body: String) {
 @Composable
 private fun LicencesDialog(onDismiss: () -> Unit) {
     val colors = WattsTheme.colors
-    WattsDialog(onDismissRequest = onDismiss, title = "licences") {
+    WattsBottomSheet(onDismissRequest = onDismiss) {
+        Text(
+            text = "licences",
+            style = WattsType.dialogTitle,
+            color = colors.ink,
+        )
+        Spacer(Modifier.height(18.dp))
         Column(
             modifier = Modifier
-                .heightIn(max = 520.dp)
+                .heightIn(max = 600.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
             LicenceLine("watts up", "GPL-3.0")
@@ -1164,30 +1341,31 @@ private fun LicencesDialog(onDismiss: () -> Unit) {
                 color = colors.inkMuted,
                 style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
             )
-            Spacer(Modifier.height(16.dp))
-            PillButton(
-                text = "close",
-                onClick = onDismiss,
-                modifier = Modifier.fillMaxWidth(),
-                height = 52.dp,
-            )
         }
+        Spacer(Modifier.height(16.dp))
+        PillButton(
+            text = "close",
+            onClick = onDismiss,
+            modifier = Modifier.fillMaxWidth(),
+            height = 52.dp,
+        )
     }
 }
 
 @Composable
 private fun LicenceLine(name: String, licence: String) {
     val colors = WattsTheme.colors
-    Column(modifier = Modifier.padding(bottom = 11.dp)) {
+    Column(modifier = Modifier.padding(bottom = 16.dp)) {
         Text(
             text = name,
             color = colors.ink,
-            style = WattsType.settingTitle.copy(fontSize = 14.5.sp, lineHeight = 18.sp),
+            style = WattsType.settingTitle.copy(fontSize = 14.5.sp, lineHeight = 20.sp),
         )
+        Spacer(Modifier.height(2.dp))
         Text(
             text = licence,
             color = colors.inkMuted,
-            style = WattsType.caption.copy(fontFamily = JetBrainsMono, fontSize = 10.sp, lineHeight = 14.sp),
+            style = WattsType.caption.copy(fontFamily = JetBrainsMono, fontSize = 10.sp, lineHeight = 15.sp),
         )
     }
 }
@@ -1214,7 +1392,13 @@ private fun ServerDialog(
         }
     }
 
-    WattsDialog(onDismissRequest = onDismiss, title = "global counter server") {
+    WattsBottomSheet(onDismissRequest = onDismiss) {
+        Text(
+            text = "global counter server",
+            style = WattsType.dialogTitle,
+            color = colors.ink,
+        )
+        Spacer(Modifier.height(10.dp))
         Text(
             text = "point watts up at your own counter. the app streams the live total over Server-Sent Events and posts opt-in contributions here.",
             color = colors.inkMuted,

@@ -39,6 +39,24 @@ abstract class WorkoutDao {
 }
 
 @Dao
+interface StreakFreezeDao {
+    @Query("SELECT * FROM streak_freezes ORDER BY startDate DESC, createdAt DESC")
+    fun observeAll(): Flow<List<StreakFreezeEntity>>
+
+    @Query("SELECT * FROM streak_freezes ORDER BY startDate DESC, createdAt DESC")
+    suspend fun getAll(): List<StreakFreezeEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: StreakFreezeEntity)
+
+    @Query("DELETE FROM streak_freezes WHERE id = :id")
+    suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM streak_freezes")
+    suspend fun clear()
+}
+
+@Dao
 interface PendingContributionDao {
     @Query("SELECT * FROM pending_contributions ORDER BY completedAt ASC")
     suspend fun getAll(): List<PendingContributionEntity>

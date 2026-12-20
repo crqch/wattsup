@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.wattsup.app.domain.AchievementCalculator
 import com.wattsup.app.domain.ActiveWorkout
 import com.wattsup.app.domain.ConnectionState
 import com.wattsup.app.domain.DashboardCalculator
@@ -33,10 +34,13 @@ import com.wattsup.app.domain.TrackingState
 import com.wattsup.app.domain.Workout
 import com.wattsup.app.domain.WeekStart
 import com.wattsup.app.domain.WorkoutSummary
+import com.wattsup.app.domain.AchievementCelebration
+import com.wattsup.app.domain.AchievementUnlock
+import com.wattsup.app.ui.components.AchievementCelebrationOverlay
 import com.wattsup.app.ui.components.FaceDistanceArt
 import com.wattsup.app.ui.components.FakeCameraPreview
 import com.wattsup.app.ui.screens.HistoryDetailScreen
-import com.wattsup.app.ui.screens.HistoryScreen
+import com.wattsup.app.ui.screens.ProfileScreen
 import com.wattsup.app.ui.screens.HomeScreen
 import com.wattsup.app.ui.screens.OnboardingScreen
 import com.wattsup.app.ui.screens.SettingsScreen
@@ -205,13 +209,13 @@ class ScreenshotTest {
 
     @Test
     fun onboardingWelcome() {
-        setScreen { OnboardingScreen(onComplete = {}) }
+        setScreen { OnboardingScreen(onComplete = { _, _, _ -> }) }
         capture("01-onboarding-welcome")
     }
 
     @Test
     fun onboardingCounting() {
-        setScreen { OnboardingScreen(onComplete = {}) }
+        setScreen { OnboardingScreen(onComplete = { _, _, _ -> }) }
         composeRule.onNodeWithText("let's go").performClick()
         settle()
         capture("02-onboarding-counting")
@@ -219,7 +223,7 @@ class ScreenshotTest {
 
     @Test
     fun onboardingOptInSelected() {
-        setScreen { OnboardingScreen(onComplete = {}) }
+        setScreen { OnboardingScreen(onComplete = { _, _, _ -> }) }
         composeRule.onNodeWithText("let's go").performClick()
         settle()
         composeRule.onNodeWithText("got it").performClick()
@@ -227,6 +231,20 @@ class ScreenshotTest {
         composeRule.onNodeWithText("join the global count").performClick()
         settle()
         capture("03-onboarding-optin")
+    }
+
+    @Test
+    fun onboardingProfileSetup() {
+        setScreen { OnboardingScreen(onComplete = { _, _, _ -> }) }
+        composeRule.onNodeWithText("let's go").performClick()
+        settle()
+        composeRule.onNodeWithText("got it").performClick()
+        settle()
+        composeRule.onNodeWithText("join the global count").performClick()
+        settle()
+        composeRule.onNodeWithText("continue").performClick()
+        settle()
+        capture("23-onboarding-profile")
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -240,7 +258,9 @@ class ScreenshotTest {
                 dashboard = dashboard(),
                 global = liveGlobal(),
                 onStartWorkout = {},
+                onOpenProfile = {},
                 onOpenHistory = {},
+                onOpenProgress = {},
                 onOpenSettings = {},
                 heatmap = sampleHeatmap(),
             )
@@ -255,7 +275,9 @@ class ScreenshotTest {
                 dashboard = dashboard(),
                 global = liveGlobal(),
                 onStartWorkout = {},
+                onOpenProfile = {},
                 onOpenHistory = {},
+                onOpenProgress = {},
                 onOpenSettings = {},
                 heatmap = sampleHeatmap(),
             )
@@ -270,7 +292,9 @@ class ScreenshotTest {
                 dashboard = dashboard(),
                 global = offlineGlobal(),
                 onStartWorkout = {},
+                onOpenProfile = {},
                 onOpenHistory = {},
+                onOpenProgress = {},
                 onOpenSettings = {},
                 heatmap = sampleHeatmap(),
             )
@@ -442,21 +466,87 @@ class ScreenshotTest {
     @Config(qualifiers = "w412dp-h1600dp-xhdpi")
     fun historyPopulatedTall() {
         setScreen(dark = false) {
-            HistoryScreen(
+            ProfileScreen(
                 dashboard = dashboard(),
                 onBack = {},
                 onStartWorkout = {},
                 onOpenWorkout = {},
             )
         }
+        composeRule.onNodeWithText("history").performClick()
+        settle()
         capture("11-history")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1800dp-xhdpi")
+    fun profileAchievements() {
+        setScreen(dark = false) {
+            ProfileScreen(
+                dashboard = dashboard(),
+                onBack = {},
+                onStartWorkout = {},
+                onOpenWorkout = {},
+                profileName = "Alex",
+                profilePhoto = "",
+                trackingSince = LocalDate.of(2026, 11, 1),
+                weekStart = WeekStart.SUNDAY,
+                today = today,
+            )
+        }
+        capture("24-profile-achievements")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1050dp-xhdpi")
+    fun profileAchievementsDark() {
+        setScreen(dark = true) {
+            ProfileScreen(
+                dashboard = dashboard(),
+                onBack = {},
+                onStartWorkout = {},
+                onOpenWorkout = {},
+                profileName = "Jordan",
+                profilePhoto = "",
+                trackingSince = LocalDate.of(2026, 11, 1),
+                weekStart = WeekStart.SUNDAY,
+                today = today,
+            )
+        }
+        capture("25-profile-achievements-dark")
+    }
+
+    @Test
+    fun achievementCelebrationMajor() {
+        composeRule.mainClock.autoAdvance = false
+        setScreen(dark = true) {
+            AchievementCelebrationOverlay(
+                celebration = AchievementCelebration(
+                    unlock = AchievementUnlock(
+                        key = "lifetime_reps:10000",
+                        achievementId = "lifetime_reps",
+                        label = "ten thousand",
+                        description = "10,000 lifetime reps",
+                        emoji = "👑",
+                        date = today,
+                        major = true,
+                        threshold = 10_000,
+                        unit = "reps",
+                    ),
+                ),
+                onDismiss = {},
+            )
+        }
+        composeRule.mainClock.advanceTimeBy(650L)
+        composeRule.waitForIdle()
+        capture("26-achievement-celebration")
     }
 
     @Test
     @Config(qualifiers = "w412dp-h1050dp-xhdpi")
     fun historyHeatmap() {
         setScreen(dark = false) {
-            HistoryScreen(
+            ProfileScreen(
                 dashboard = dashboard(),
                 onBack = {},
                 onStartWorkout = {},
@@ -474,26 +564,35 @@ class ScreenshotTest {
     @Test
     fun historyEmpty() {
         setScreen(dark = false) {
-            HistoryScreen(
+            ProfileScreen(
                 dashboard = dashboard(empty = true),
                 onBack = {},
                 onStartWorkout = {},
                 onOpenWorkout = {},
             )
         }
+        composeRule.onNodeWithText("history").performClick()
+        settle()
         capture("12-history-empty")
     }
 
     @Test
     fun historyDetail() {
         val selected = sampleWorkouts().first { it.localDate == "2026-12-16" }
+        val summary = AchievementCalculator.compute(
+            workouts = sampleWorkouts(),
+            trackingSince = LocalDate.of(2026, 11, 1),
+            today = today,
+            weekStart = WeekStart.SUNDAY,
+            zoneId = ZoneOffset.UTC,
+        )
         setScreen(dark = false) {
             HistoryDetailScreen(
                 workout = selected,
                 isPersonalBest = false,
-                onBack = {},
                 onShare = {},
                 onDelete = {},
+                achievements = summary.achievementsForSession(selected.id),
             )
         }
         capture("13-history-detail")

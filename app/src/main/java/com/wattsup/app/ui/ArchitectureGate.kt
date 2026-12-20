@@ -41,6 +41,7 @@ import com.wattsup.app.domain.ArchitectureReport
 import com.wattsup.app.ui.components.MicroLabel
 import com.wattsup.app.ui.components.PillButton
 import com.wattsup.app.ui.components.RadialGlow
+import com.wattsup.app.ui.components.StartupLoadingScreen
 import com.wattsup.app.ui.theme.InterTight
 import com.wattsup.app.ui.theme.JetBrainsMono
 import com.wattsup.app.ui.theme.WattsTheme
@@ -48,33 +49,59 @@ import com.wattsup.app.ui.theme.WattsType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+private const val ARCHITECTURE_PREFS = "wattsup_architecture_gate"
+private const val KEY_CHECKED_UPDATE_TIME = "checked_update_time"
+private const val KEY_COMPATIBLE = "compatible"
+
 /**
- * Checks the installed APK's packaged ABIs against the device once at startup. Compatible builds
- * go straight into [WattsApp] (after one paper-coloured frame while the archive is inspected).
- * Mismatched builds get a clear explanation and a link to the releases page instead of crashing
- * later when native code loads.
+ * Checks the installed APK's packaged ABIs against the device once per install. Compatible
+ * builds are cached by package update time so later launches render [WattsApp] on the first frame
+ * without a blank paper flash or ZIP scan. Mismatched builds get a clear explanation and a link
+ * to the releases page instead of crashing later when native code loads.
  */
 @Composable
 fun ArchitectureGate(viewModel: MainViewModel) {
     val context = LocalContext.current
-    var report by remember { mutableStateOf<ArchitectureReport?>(null) }
-    LaunchedEffect(Unit) {
-        report = withContext(Dispatchers.IO) {
+    val updateTime = remember(context) {
+        runCatching { java.io.File(context.applicationInfo.sourceDir).lastModified() }.getOrDefault(0L)
+    }
+    var report by remember(context, updateTime) {
+        val prefs = context.getSharedPreferences(ARCHITECTURE_PREFS, Context.MODE_PRIVATE)
+        val cachedCompatible = prefs.getLong(KEY_CHECKED_UPDATE_TIME, -1L) == updateTime &&
+            prefs.getBoolean(KEY_COMPATIBLE, false)
+        mutableStateOf(
+            if (cachedCompatible) {
+                ArchitectureReport(
+                    deviceAbis = Build.SUPPORTED_ABIS.toList(),
+                    apkAbis = emptyList(),
+                )
+            } else {
+                null
+            },
+        )
+    }
+    LaunchedEffect(context, updateTime) {
+        if (report != null) return@LaunchedEffect
+        val inspected = withContext(Dispatchers.IO) {
             ApkArchitecture.inspect(
                 sourceDir = context.applicationInfo.sourceDir,
                 deviceAbis = Build.SUPPORTED_ABIS.toList(),
             )
         }
+        if (inspected.compatible) {
+            context.getSharedPreferences(ARCHITECTURE_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putLong(KEY_CHECKED_UPDATE_TIME, updateTime)
+                .putBoolean(KEY_COMPATIBLE, true)
+                .apply()
+        }
+        report = inspected
     }
 
     when (val current = report) {
         null -> {
             WattsTheme(darkTheme = isSystemInDarkTheme()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(WattsTheme.colors.paper),
-                )
+                StartupLoadingScreen()
             }
         }
 

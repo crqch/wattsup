@@ -14,10 +14,12 @@ import com.wattsup.app.domain.Settings
 import com.wattsup.app.domain.ThemeMode
 import com.wattsup.app.domain.WeekStart
 import java.io.IOException
+import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -47,6 +49,12 @@ class SettingsRepository(
         val CACHED_GLOBAL_TODAY = longPreferencesKey("cached_global_today")
         val CACHED_GLOBAL_WORKOUTS_TODAY = longPreferencesKey("cached_global_workouts_today")
         val CACHED_GLOBAL_AT = longPreferencesKey("cached_global_at")
+        val REVIEW_OVERLAY_ENABLED = booleanPreferencesKey("review_overlay_enabled")
+        val TELEMETRY_RECORDING_ENABLED = booleanPreferencesKey("telemetry_recording_enabled")
+        val PROFILE_NAME = stringPreferencesKey("profile_name")
+        val PROFILE_PHOTO = stringPreferencesKey("profile_photo")
+        val SHARED_WORKOUT_DATES = stringPreferencesKey("shared_workout_dates")
+        val ACHIEVEMENT_SEEN_KEYS = stringPreferencesKey("achievement_seen_keys")
     }
 
     init {
@@ -78,8 +86,26 @@ class SettingsRepository(
             cachedGlobalToday = this[Keys.CACHED_GLOBAL_TODAY],
             cachedGlobalWorkoutsToday = this[Keys.CACHED_GLOBAL_WORKOUTS_TODAY],
             cachedGlobalAt = this[Keys.CACHED_GLOBAL_AT],
+            reviewOverlayEnabled = this[Keys.REVIEW_OVERLAY_ENABLED] ?: false,
+            telemetryRecordingEnabled = this[Keys.TELEMETRY_RECORDING_ENABLED] ?: false,
+            profileName = this[Keys.PROFILE_NAME]?.trim().orEmpty(),
+            profilePhoto = this[Keys.PROFILE_PHOTO]?.trim().orEmpty(),
+            sharedWorkoutDates = parseDateList(this[Keys.SHARED_WORKOUT_DATES].orEmpty()),
+            achievementSeenKeys = parseKeySet(this[Keys.ACHIEVEMENT_SEEN_KEYS].orEmpty()),
         )
     }
+
+    private fun parseDateList(raw: String): List<LocalDate> =
+        if (raw.isBlank()) {
+            emptyList()
+        } else {
+            raw.split(',').mapNotNull { part ->
+                runCatching { LocalDate.parse(part.trim()) }.getOrNull()
+            }
+        }
+
+    private fun parseKeySet(raw: String): Set<String> =
+        if (raw.isBlank()) emptySet() else raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
 
     /**
      * Creates the random install ID, persists the default server URL and picks a locale-matching
@@ -87,6 +113,13 @@ class SettingsRepository(
      * see existing workouts, so upgrading from 0.1.0 keeps earlier history visible in the calendar.
      */
     suspend fun ensureDefaults() {
+        // Read first: on normal starts every default already exists, so skip the write transaction
+        // that would otherwise contend with the first settings read at launch.
+        val current = dataStore.data.first()
+        val needsDevice = current[Keys.DEVICE_ID].isNullOrBlank()
+        val needsServer = current[Keys.SERVER_URL].isNullOrBlank() && defaultServerUrl.isNotBlank()
+        val needsWeek = current[Keys.WEEK_START].isNullOrBlank()
+        if (!needsDevice && !needsServer && !needsWeek) return
         dataStore.edit { prefs ->
             if (prefs[Keys.DEVICE_ID].isNullOrBlank()) {
                 prefs[Keys.DEVICE_ID] = UUID.randomUUID().toString()
@@ -100,10 +133,42 @@ class SettingsRepository(
         }
     }
 
-    suspend fun completeOnboarding(optIn: Boolean) {
+    suspend fun completeOnboarding(optIn: Boolean, name: String = "", photo: String = "") {
         dataStore.edit { prefs ->
             prefs[Keys.ONBOARDED] = true
             prefs[Keys.GLOBAL_OPT_IN] = optIn
+            if (name.isNotBlank()) prefs[Keys.PROFILE_NAME] = name.trim()
+            if (photo.isNotBlank()) prefs[Keys.PROFILE_PHOTO] = photo.trim()
+        }
+    }
+
+    suspend fun setProfile(name: String, photo: String) {
+        dataStore.edit { prefs ->
+            prefs[Keys.PROFILE_NAME] = name.trim()
+            prefs[Keys.PROFILE_PHOTO] = photo.trim()
+        }
+    }
+
+    suspend fun markAchievementsSeen(keys: Set<String>) {
+        if (keys.isEmpty()) return
+        dataStore.edit { prefs ->
+            val merged = parseKeySet(prefs[Keys.ACHIEVEMENT_SEEN_KEYS].orEmpty()) + keys
+            prefs[Keys.ACHIEVEMENT_SEEN_KEYS] = merged.sorted().joinToString(",")
+        }
+    }
+
+    suspend fun clearAchievementsSeen() {
+        dataStore.edit { it.remove(Keys.ACHIEVEMENT_SEEN_KEYS) }
+    }
+
+    suspend fun recordSharedContribution(reps: Int, localDate: String) {
+        if (reps <= 0) return
+        dataStore.edit { prefs ->
+            prefs[Keys.SHARED_REPS] = ((prefs[Keys.SHARED_REPS] ?: 0) + reps).coerceAtLeast(0)
+            val existing = prefs[Keys.SHARED_WORKOUT_DATES].orEmpty()
+            if (localDate.isNotBlank()) {
+                prefs[Keys.SHARED_WORKOUT_DATES] = if (existing.isBlank()) localDate else "$existing,$localDate"
+            }
         }
     }
 
@@ -116,6 +181,11 @@ class SettingsRepository(
     suspend fun setWeekStart(value: WeekStart) = edit { it[Keys.WEEK_START] = value.storageValue }
 
     suspend fun setHapticsEnabled(enabled: Boolean) = edit { it[Keys.HAPTICS_ENABLED] = enabled }
+
+    suspend fun setReviewOverlayEnabled(enabled: Boolean) = edit { it[Keys.REVIEW_OVERLAY_ENABLED] = enabled }
+
+    suspend fun setTelemetryRecordingEnabled(enabled: Boolean) =
+        edit { it[Keys.TELEMETRY_RECORDING_ENABLED] = enabled }
 
     suspend fun setTrackingSince(isoDate: String) = edit { it[Keys.TRACKING_SINCE] = isoDate }
 

@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -49,15 +50,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wattsup.app.BuildConfig
+import com.wattsup.app.domain.ProfileDefaults
 import com.wattsup.app.ui.components.CircleIconButton
 import com.wattsup.app.ui.components.FaceDistanceArt
 import com.wattsup.app.ui.components.GlobeLockArt
@@ -79,18 +83,21 @@ private val OnboardingTitleStyle = TextStyle(
 )
 
 /**
- * Three-step first-run flow: welcome, how counting works, and the explicit opt-in choice for the
- * global counter. The picker starts with no selection so joining is always a deliberate choice.
+ * Four-step first-run flow: welcome, how counting works, the explicit opt-in choice for the
+ * global counter, and an optional profile name/photo. The picker starts with no selection so
+ * joining is always a deliberate choice.
  */
 @Composable
 fun OnboardingScreen(
-    onComplete: (optIn: Boolean) -> Unit,
+    onComplete: (optIn: Boolean, name: String, photo: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = WattsTheme.colors
     var page by rememberSaveable { mutableIntStateOf(0) }
     // null = nothing selected yet, true = join, false = keep it local.
     var selection by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var profileName by rememberSaveable { mutableStateOf("") }
+    var profilePhoto by rememberSaveable { mutableStateOf("") }
     var submitting by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(enabled = page > 0) { page -= 1 }
@@ -132,7 +139,7 @@ fun OnboardingScreen(
                 } else {
                     Spacer(Modifier.size(46.dp))
                 }
-                MicroLabel(text = "0${page + 1} / 03")
+                MicroLabel(text = "0${page + 1} / 04")
             }
 
             AnimatedContent(
@@ -151,15 +158,30 @@ fun OnboardingScreen(
                 when (currentPage) {
                     0 -> WelcomePage(onNext = { page = 1 })
                     1 -> CountingPage(onNext = { page = 2 })
-                    else -> OptInPage(
+                    2 -> OptInPage(
                         selection = selection,
                         submitting = submitting,
                         onSelect = { selection = it },
                         onComplete = {
-                            val choice = selection
-                            if (choice != null && !submitting) {
+                            if (selection != null && !submitting) page = 3
+                        },
+                    )
+                    else -> ProfileSetupPage(
+                        name = profileName,
+                        photo = profilePhoto,
+                        submitting = submitting,
+                        onNameChange = { profileName = it.take(ProfileDefaults.MAX_NAME_LENGTH) },
+                        onPhotoChange = { profilePhoto = it },
+                        onSkip = {
+                            if (!submitting) {
                                 submitting = true
-                                onComplete(choice)
+                                onComplete(selection ?: false, "", "")
+                            }
+                        },
+                        onComplete = {
+                            if (!submitting) {
+                                submitting = true
+                                onComplete(selection ?: false, profileName, profilePhoto)
                             }
                         },
                     )
@@ -305,7 +327,7 @@ private fun OptInPage(
 ) {
     val colors = WattsTheme.colors
     PageScaffold(
-        ctaText = "start moving",
+        ctaText = "continue",
         ctaEnabled = selection != null && !submitting,
         onCta = onComplete,
     ) {
@@ -376,6 +398,134 @@ private fun OptInPage(
             )
         }
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun ProfileSetupPage(
+    name: String,
+    photo: String,
+    submitting: Boolean,
+    onNameChange: (String) -> Unit,
+    onPhotoChange: (String) -> Unit,
+    onSkip: () -> Unit,
+    onComplete: () -> Unit,
+) {
+    val colors = WattsTheme.colors
+    Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+        ) {
+            Spacer(Modifier.height(6.dp))
+            MicroLabel(text = "MAKE IT YOURS")
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "make it yours.",
+                color = colors.ink,
+                style = OnboardingTitleStyle,
+            )
+            Spacer(Modifier.height(10.dp))
+            OnboardingBody(
+                strong = "pick a name and a profile photo.",
+                rest = " this is optional. skip and we'll pick a name for you.",
+            )
+            Spacer(Modifier.height(22.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(30.dp))
+                    .background(colors.surface)
+                    .padding(horizontal = 20.dp, vertical = 22.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    EditableProfilePhoto(
+                        photo = photo,
+                        name = name.trim(),
+                        size = 104.dp,
+                        onPhotoChange = onPhotoChange,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = name.trim().ifBlank { "your name" },
+                        color = if (name.isBlank()) colors.inkFaint else colors.ink,
+                        style = TextStyle(
+                            fontFamily = InterTight,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 25.sp,
+                            lineHeight = 28.sp,
+                            letterSpacing = (-0.6).sp,
+                        ),
+                    )
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            Text(
+                text = "name",
+                color = colors.inkMuted,
+                style = WattsType.label.copy(letterSpacing = 1.2.sp),
+            )
+            Spacer(Modifier.height(8.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(colors.surface)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            ) {
+                BasicTextField(
+                    value = name,
+                    onValueChange = onNameChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        fontFamily = InterTight,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 17.sp,
+                        lineHeight = 21.sp,
+                        color = colors.ink,
+                    ),
+                    cursorBrush = SolidColor(colors.ink),
+                    decorationBox = { inner ->
+                        if (name.isEmpty()) {
+                            Text(
+                                text = "your name",
+                                color = colors.inkFaint,
+                                style = TextStyle(
+                                    fontFamily = InterTight,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 17.sp,
+                                    lineHeight = 21.sp,
+                                ),
+                            )
+                        }
+                        inner()
+                    },
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        Spacer(Modifier.height(10.dp))
+        PillButton(
+            text = "start moving",
+            onClick = onComplete,
+            enabled = !submitting,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "skip for now",
+            color = colors.inkMuted,
+            style = WattsType.bodyStrong.copy(fontSize = 15.sp, lineHeight = 20.sp),
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = !submitting, onClick = onSkip)
+                .padding(vertical = 10.dp),
+        )
     }
 }
 

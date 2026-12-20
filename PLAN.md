@@ -9,6 +9,117 @@ data shapes and API contracts) lives here. No external artwork, screenshots, fon
 required; all graphics are original to this project (vector / Canvas drawings plus generated
 transparent counting-guide illustrations) and all typefaces are open source.
 
+> **0.4.15 revision note:** the achievement celebration is now a restrained ink/volt bloom with
+> hairline rings, a single landing ripple, spring-settled badge, rolling milestone number and
+> staggered type instead of shader rays/particles; it holds until accept and snaps under reduced
+> motion. Version is `0.4.15` / version code `26`.
+>
+> **0.4.14 revision note:** heatmap day-drawer workout log cards open their session detail (and
+> dismiss the drawer); the session detail header drops its top-left back circle and the Summary
+> screen drops its top-right `back home` X (system/predictive back and the bottom `done` button
+> still exit). Version is `0.4.14` / version code `25`.
+>
+> **0.4.13 revision note:** profile and settings drop the top-left circular back button (system and
+> predictive back still navigate); the `earned X out of Y available` numbers use neon/ink
+> highlights; detector thresholds rise to relaxed 1.44×/1.08×, balanced
+> 1.54×/1.12×, strict 1.66×/1.15× with a 480 ms descent dwell measured from descent onset and a
+> lower upward-drift ceiling, rejecting ~1.36× head-to-chest twists recorded at ~11 fps; the launch
+> website adds a profile/achievements section and refreshed app captures. Version is `0.4.13` /
+> version code `24`.
+>
+> **0.4.12 revision note:** the crop editor centers its title, circle, hint and action buttons
+> as one group with reserved vertical margins so dialog window insets cannot push the buttons off
+> screen. Version is `0.4.12` / version code `23`.
+>
+> **0.4.11 revision note:** the crop editor dialog forces a match-parent window height so its
+> bottom action row is never pushed below the display. Version is `0.4.11` / version code `22`.
+>
+> **0.4.10 revision note:** the profile photo crop editor sizes its circle from the available
+> safe-drawing bounds so the cancel/use-photo action row always stays on screen; profile tab drag
+> pointer input sits outside the translating graphics layer so drag deltas never flip direction.
+> Version is `0.4.10` / version code `21`.
+>
+> **0.4.9 revision note:** heatmap intensity is relative to the largest day in the tracked range
+> (quartiles of `maxDayReps`) instead of fixed rep buckets; profile drag switches faster via a lower
+> threshold, fling velocity and shorter 90/150 ms transitions; the unlocked count moves into the
+> achievements list as `earned X out of Y available` in lowercase Plus Jakarta Sans; picked profile
+> photos pass through a circular pinch/drag crop editor; privacy, licences and all remaining
+> dialog confirmations/time picker/server editor open as bottom drawers; theme switching blends
+> the palette in one composition instead of crossfading two copies of the app. Version is `0.4.9` /
+> version code `20`.
+>
+> **0.4.8 revision note:** segmented-selector tab changes use the same slide-in plus
+> velocity-blur transition as profile drag releases; the `X / Y UNLOCKED` meter appears only on
+> the achievements tab and its low-contrast progress bar is removed. Version is `0.4.8` /
+> version code `19`.
+>
+> **0.4.7 revision note:** the startup loading screen is the one-line `watts` wordmark with its
+> arrow badge filling bottom-up in neon, no extra copy. Version is `0.4.7` / version code `18`.
+>
+> **0.4.6 revision note:** heatmap day drawers list every achievement earned that day with
+> descriptions beneath each label/emoji; the branded loading screen has a finite progress bar and
+> minimum 700 ms dwell with fade into the app; profile pull-up reveal animations are removed and
+> replaced by finger-following tab dragging with velocity-driven horizontal blur/stretch and slide
+> transitions; profile photo editing is triggered by pressing the picture/camera badge (small X
+> removes it) instead of text buttons; rolling-number blur render effects are cached per quantized
+> radius; the finish-session drawer slides/drags like a real bottom sheet; detector thresholds rise
+> (balanced 1.28× down / 1.08× return) with a 380 ms DOWN dwell to reject quick head/chin dips.
+> Version is `0.4.6` / version code `17`.
+>
+> **0.4.5 revision note:** rolling-number hardware blur and trail fallback are restored; a branded
+> startup loading screen gates settings/Room/dashboard/global-cache/achievement warmup so Home's
+> launch animation runs alone, profile tabs support horizontal swipe, profile photos use an
+> in-memory bitmap cache to avoid placeholder flashes when returning from session detail, the
+> small dot beside `pushing since` is removed, and the workout detail screen lists the
+> achievements earned in that session. DataStore default writes and main-thread
+> `OkHttpClient` / PackageManager work are dropped from launch. Version is `0.4.5` / version
+> code `16`.
+>
+> **0.4.4 revision note:** Profile streak surfaces use the shared `Whatshot` flame icon, Profile
+> opening is lighter (one shared reveal timeline, static stat numbers, no per-checkpoint springs,
+> timed background achievement warmup), rolling numbers drop per-frame hardware blur/trails for
+> smooth launch animations, the finish-session confirmation is an in-window drawer instead of a
+> separate dialog window, and celebrations use a restrained ink/volt shader field that holds until
+> the user taps `accept` / `accept & next` (never auto-dismissing). Version is `0.4.4` / version
+> code `15`.
+>
+> **0.4.3 revision note:** profile scroll/tab/reveal state persists across workout detail
+> navigation, Home heatmap opens pre-scrolled to the newest week with no right-to-centre flash,
+> achievement math is lazy and only computed while the profile is visible, legacy-name writes and
+> historical seeding no longer block or crowd the launch frame, and the architecture gate caches
+> compatible installs. Day One is deduplicated and linked to the first first-day session. The
+> profile view gets a distill/bolder/delight pass (hero unlock meter, avatar edit badge, bolder
+> typography/stats, EARNED/LOCKED sections, earned-card volt treatment and press feedback);
+> haptic feedback copy is now `vibrations on some actions`. Version is `0.4.3` / version code `14`.
+>
+> **0.4.2 revision note:** earned achievements sort before locked ones, tapping an unlocked
+> achievement opens its producing workout directly (single session) or a session-log drawer listing
+> every associated workout and date, and every unlock gets its own queued celebration animation
+> driven by an AGSL `RuntimeShader` (rotating rays, shockwaves, particles, twinkle) with a Canvas
+> fallback and longer rare treatment for major milestones. Profile setup uses a native photo picker
+> stored privately plus neutral generated names; History/Progress share the staggered card reveal;
+> Home today pushes opens the profile on History and the progress card opens it on Progress; the
+> streak-restore callout only appears when missed days can actually be recovered. Startup
+> achievement math, unlock seeding and heatmap work run off the main thread. Version is `0.4.2` /
+> version code `13`.
+>
+> **0.4.1 revision note:** the history hub becomes a profile page with optional onboarding
+> name/photo (neutral generated fallbacks when skipped), a flat achievements list with
+> progressive streak/daily/lifetime checkpoints, repeatable `×N` records and hidden easter eggs,
+> private optional-reason streak freezes backed by Room migration 1 → 2, heatmap achievement pins,
+> and animated unlock celebrations (with a rare burst and rolling count for hard milestones such as
+> 10,000 lifetime reps).
+>
+> **0.4.0 revision note:** temporary detector-review tooling (`BuildConfig.DETECTOR_REVIEW`) adds a
+> live workout overlay with raw/smoothed face scale, baseline, thresholds and confirmation counters
+> plus an UP CHECK diagnosis, and records numeric per-frame telemetry and workout events to local
+> JSON sessions that can be exported and analyzed with `tools/analyze_detector_telemetry.py`
+> (see [`docs/DETECTOR_REVIEW.md`](docs/DETECTOR_REVIEW.md)). No camera frames or images are saved.
+> Telemetry-driven tuning lowers confirmation to time-gated low-frame-rate thresholds, preserves
+> pending confirmations across short face-loss gaps, caps baseline drift after gaps, adapts the
+> baseline symmetrically at calm tops and adds a peak-relative return fallback for stale baselines.
+> Version is `0.4.0` / version code `11`.
+>
 > **0.3.7 revision note:** the wider Plus Jakarta Sans replaces Inter Tight across the app and
 > widget renderer. Home and Settings use inverse bottom-radius panels over a black field. Workout
 > haptics use direct platform vibrator effects with a Settings toggle, and a first-launch camera
@@ -408,8 +519,8 @@ returning from a workout or changing settings.
 `paper` background with a soft volt radial glow top-right, no line artwork. Scrollable column,
 20 dp sides.
 
-- Top row: date (`FRI, DEC 18 · 4:17 PM`) left, right 46 dp circular `X` (`back home`) that
-  returns Home. There is no `WORKOUT COMPLETE` label.
+- Top row: date (`FRI, DEC 18 · 4:17 PM`) left; no header close/back circle. System/predictive
+  back and the bottom `done` action return Home. There is no `WORKOUT COMPLETE` label.
 - Hero: rolling total count (124 sp for 2 digits, shrinking with digit count, using the shared
   odometer) + `push-ups` label, with a 9 dp-gap `PERSONAL BEST` pill (volt, bolt glyph) when total
   reps are strictly greater than every earlier workout: the first saved workout is always a
@@ -429,7 +540,7 @@ returning from a workout or changing settings.
 
 ### 3.5 History
 
-- Header: 46 dp back circle and title `your history` (44 sp Black); a mono
+- Header: no back circle (system back returns home); title `your history` (44 sp Black)
   `${workouts.size} SAVED` count sits at the top-right when history is non-empty (the old
   `EVERY SET COUNTS` label is removed). Below the header, a sliding `SegmentedControl` switches
   between `list` and `progress`.
@@ -474,7 +585,7 @@ horizontal axis instead.
 
 ### 3.6 History detail
 
-Back circle top-left; the top `WORKOUT` label and top-right delete circle are removed. Hero
+No header back circle; the top `WORKOUT` label and top-right delete circle are removed. Hero
 rolling number, `push-ups`, human date line (`tuesday, dec 16 · 4:17 pm`), optional `PERSONAL BEST`
 pill. Reuses the Summary stats + sets card (all stats and set chips roll). Bottom: primary `share
 result`; text button `delete workout` in danger. Delete opens a confirm bottom drawer: title `delete
@@ -490,7 +601,7 @@ fading out).
 Black root background with a paper panel (`colors.paper`, 32 dp rounded bottom corners) over a
 black lower field. The whole page scrolls as a column: header and main settings cards live in the
 paper panel; the black lower field revealed below it holds the dark About section, credits and a
-collapsible Advanced section at the absolute bottom. Header: 44 dp back circle, title `settings`,
+collapsible Advanced section at the absolute bottom. Header: no back circle (system back returns home), title `settings`,
 subtitle `make the count fit your day.` (the old mono `MAKE IT YOURS` heading is gone). Section
 labels are lowercase Plus Jakarta Sans Bold 14.5 sp headings (`inkMuted`) above `surface` cards
 (28 dp radius) with internal dividers or dark `WorkoutDock` cards with `WorkoutGlassBorder`
@@ -500,7 +611,8 @@ hairline borders. Rows are 62 dp minimum height with title 17 sp SemiBold and se
 Paper panel sections, in order:
 
 1. **look & feel**: inset `surfaceAlt` segmented control `auto / light / dark`. Theme applies
-   immediately and persists, crossfading the palette over 300 ms. Below, `week starts on` with
+   immediately and persists, blending the palette over 300 ms inside one composition (no duplicate
+   tree, so the selector pill never double-exposes). Below, `week starts on` with
    subtitle `the first day of your week on home, history and your progress.` and a sliding segmented
    control `sunday / monday`; updates both progress views and weekday order together and persists.
 2. **how it counts**: full edition: `sensitivity` with subtitle `how far you dip before a rep
@@ -510,13 +622,13 @@ Paper panel sections, in order:
    are never saved or uploaded."* and a `got it` button. Lite edition: a single card reading
    `manual counting` / *"tap +1 after every rep. no camera, no detector, no extra permission
    needed."* with no sensitivity control or camera guide. Divider; `haptic feedback` switch with
-   subtitle `a soft pulse for every rep and hold`, exposing `haptic feedback` as its accessibility
+   subtitle `vibrations on some actions`, exposing `haptic feedback` as its accessibility
    label. Off disables rep ticks, control ticks and hold pulses while keeping controls usable.
    Switching it on plays a happy rising multi-pulse vibrator preview (like the hold-button pulse
    family) instead of a single flat buzz.
 3. **gentle nudges**: `daily nudge` switch with subtitle `one quiet local notification a day`; when
-   on, divider row `time` showing e.g. `7:00 AM` with chevron → custom Material 3 time picker dialog
-   in 12/24 h system format. Turning on from Android 13+ first requests `POST_NOTIFICATIONS`; if
+   on, divider row `time` showing e.g. `7:00 AM` with chevron → bottom drawer with the Material 3
+   time picker in 12/24 h system format. Turning on from Android 13+ first requests `POST_NOTIFICATIONS`; if
    denied (or notifications are disabled at OS level) the switch stays off and an inline note
    explains how to allow notifications in system settings with an `open settings` shortcut.
    Scheduling uses `AlarmManager` inexact repeating daily + boot re-schedule.
@@ -524,7 +636,7 @@ Paper panel sections, in order:
    added 84 reps to the world count."*; when off *"off · your reps never leave this phone."*
    Divider; `connection` row: leading globe tile, title `connection`, secondary
    `live · connected · wattsup.crqch.dev` (or `connecting…` / `offline · will retry`), trailing
-   chevron only (no status dot) → dialog titled `global counter server` with a `BasicTextField`,
+   chevron only (no status dot) → bottom drawer titled `global counter server` with a `BasicTextField`,
    helper text *"default: https://wattsup.crqch.dev (the hosted watts up counter)."* and cancel/save
    pills. Saving validates a full `http://` or `https://` URL with a non-empty host, otherwise
    shows `use a full http:// or https:// URL` in the danger colour; valid saves trim trailing
@@ -547,17 +659,18 @@ Black lower field, in order:
 
 6. **about** (dark themed even in light mode): section label in `WorkoutMuted`, then a rounded-28
    `WorkoutDock` card with a `WorkoutGlassBorder` hairline and `WorkoutText`/`WorkoutMuted` rows:
-   `version` (`0.3.7 (10)` full, `0.3.7-lite (10)` lite, read from `BuildConfig.APP_VERSION_LABEL`),
+   `version` (`0.4.15 (26)` full, `0.4.15-lite (26)` lite, read from `BuildConfig.APP_VERSION_LABEL`),
    `open source` (`GPL-3.0 · view the code on GitHub`), `privacy` (`what leaves your phone, in plain
-   words`, chevron → plain-language privacy dialog), `licences` (`open-source software and fonts`,
-   chevron → dialog listing Plus Jakarta Sans OFL, JetBrains Mono OFL, AndroidX, OkHttp, Kotlin,
-   kotlinx.serialization, and in the full edition ML Kit and CameraX).
+   words`, chevron → plain-language privacy bottom drawer), `licences` (`open-source software and
+   fonts`, chevron → bottom drawer listing Plus Jakarta Sans OFL, JetBrains Mono OFL, AndroidX,
+   OkHttp, Kotlin, kotlinx.serialization, and in the full edition ML Kit and CameraX).
 7. **credits**: centered 21 sp `watts` wordmark and `free & open source · made to move.` above the
    navigation-bar inset.
 8. **advanced** (animated collapsible accordion, absolute bottom): a dark card whose top row is
-   `advanced` with subtitle `your data, exports and local reset` and a rotating chevron; tapping
-   animates the rows open/closed with expand/shrink height plus fade over about 220-260 ms, and
-   reveals the dark `your data` rows:
+   `advanced` with subtitle `your data, exports and detector review` in full builds (or
+   `your data, exports and local reset` when detector review is unavailable) and a rotating
+   chevron; tapping animates the rows open/closed with expand/shrink height plus fade over about
+   220-260 ms, and reveals the dark `your data` rows plus optional detector-review controls:
    - `export data` (*"save a JSON backup of your workouts and start date."*) opens Android's
      CreateDocument file picker with a suggested JSON filename; writes a readable `wattsup-backup`
      schema v1 file containing every workout and the effective tracking start date. Result dialogs
@@ -578,7 +691,12 @@ Black lower field, in order:
      follow the Settings toggle). Completing the hold deletes workouts, clears unsent queue
      entries, resets the local shared-reps counter to 0 and sets the tracking start date to
      today; settings and opt-in choice stay intact.
-   - Backup result/failure messages open in a dialog with an `ok` action.
+   - Backup result/failure messages open in a bottom drawer with an `ok` action.
+   - When `BuildConfig.DETECTOR_REVIEW` is enabled in the full edition, dark divider-separated rows
+     inside the same accordion expose `review overlay` and `record telemetry` switches (volt/glass
+     dark styling), `start review workout`, and `recorded sessions` (opens the dark sessions sheet
+     with per-session export and clear all). Telemetry is local numeric data only; see
+     [`docs/DETECTOR_REVIEW.md`](docs/DETECTOR_REVIEW.md).
 
 `SegmentedControl` animates its ink pill with an interruptible spring and velocity-driven
 horizontal blur applied in a `graphicsLayer` render effect (sampled on every animated frame),
@@ -588,14 +706,13 @@ centre dot or indicator dot.
 
 ### 3.8 Dialogs & system UI
 
-Custom `WattsDialog`: full-width with 24 dp screen margins, 32 dp radius `surface`, 24 dp padding,
-title 24 sp Bold, body 15 sp `inkMuted`, two pill actions (primary `ink` fill, secondary ghost).
-Used for privacy, licences, server, time picker, backup result and destructive confirmations.
-
 Custom `WattsBottomSheet`: Material 3 modal bottom drawer with 32 dp top corners, scrim, drag
-handle and navigation-bar padding. Used by the heatmap day detail, the counting guide, workout
-deletion, clear-history confirmation and the finish-session confirmation (dark `WorkoutDock`
-surface). The day detail drawer opens at the partially-expanded anchor and can be swiped up to
+handle and navigation-bar padding. Every popup uses it: privacy, licences, counting guide,
+server editor, daily nudge time picker, restore-streak reason, backup/import/restore
+confirmations, backup/telemetry messages, workout deletion, clear-history confirmation,
+achievement sessions, edit profile, heatmap day detail and the finish-session confirmation
+(dark `WorkoutDock` surface where noted). The only `Dialog` left is the full-screen profile-photo
+crop editor; achievement celebrations and the finish drawer are in-window overlays. The day detail drawer opens at the partially-expanded anchor and can be swiped up to
 maximize to full screen, with status-bar top padding on the drag handle so the title clears the
 clock and status icons; the delete and clear-history drawers use normal expanded sheets (clear
 history's final button is a 1.5 second hold). `stop` never ends a session on tap; its drawer has
@@ -651,39 +768,53 @@ jitter. The largest detected face is used when ML Kit returns more than one.
   to that point, so an early outlier cannot pull it. The user is expected to be in the top/plank
   position while it calibrates (`calibrating · hold your plank`). Face-loss frames pause the
   calibration without throwing away samples already collected.
-- While in the **UP** phase, if the smoothed scale is below `B`, the baseline slowly follows it
-  down (`B += 0.06 * (scale - B)`). This makes the tracker tolerant of a user who starts closer to
-  the floor, or who drifts backward during a set. The baseline never drifts upward during UP.
+- While in the **UP** phase, the baseline slowly follows the smoothed scale down (`B += 0.06 *
+  (smoothed - B)`) and, when no down confirmation is pending and the smoothed ratio is still calm
+  below `upRatio + 0.10`, gently follows it upward (`B += 0.02 * (smoothed - B)`). This handles
+  users who start closer/farther from the phone or shift during a set without letting the baseline
+  chase an active descent. Drift uses a delta capped at
+  150 ms and is skipped on the first frame after a face-loss gap longer than 250 ms, so one low
+  post-gap reading cannot collapse the baseline.
+- A peak-relative return fallback (`smoothed` and raw both below 55 % of the deepest smoothed scale
+  seen in DOWN) closes a rep when the top baseline drifted low, then re-anchors the baseline
+  toward the return level.
 
 ### 4.3 State machine
 
 Sensitivity presets (ratios relative to baseline):
 
-| Preset | `downRatio` | `upRatio` | Confirm frames | Cooldown |
-| --- | --- | --- | --- | --- |
-| `relaxed` | 1.06 | 1.015 | 2 | 380 ms |
-| `balanced` (default) | 1.12 | 1.035 | 3 | 450 ms |
-| `strict` | 1.20 | 1.06 | 4 | 520 ms |
+| Preset | `downRatio` | `upRatio` | Confirm frames | Min confirm window | Cooldown |
+| --- | --- | --- | --- | --- | --- |
+| `relaxed` | 1.44 | 1.08 | 2 | 70 ms | 480 ms |
+| `balanced` (default) | 1.54 | 1.12 | 2 | 80 ms | 560 ms |
+| `strict` | 1.66 | 1.15 | 3 | 120 ms | 660 ms |
 
-"Confirm frames" is the number of consecutive frames for which **both** the smoothed value and
-the current raw sample must satisfy the threshold, plus a time window of
-`(confirmFrames - 1) * 50 ms` so high-frame-rate glitches cannot confirm a rep faster than the
-original 20 fps pacing (balanced needs about 100 ms of sustained motion). The raw-sample
-requirement rejects one- or two-frame face-box glitches before they can enter DOWN: the EMA tail
-from a spike still sits above the threshold for a few frames, but without matching raw frames the
-confirmation counter resets to zero.
+The DOWN transition requires `confirmFrames` valid frames for which **both** the smoothed value
+and the current raw sample clear `downRatio`, spanning at least the min confirm window. This
+still rejects one- and two-frame spikes at 20+ fps (two 50 ms frames span 50 ms, below 70 ms) while
+counting a real two-frame descent at ~10 fps (two 95 ms frames). Pending confirmations survive
+short face-loss gaps (up to 1 s) because ML Kit often loses the very close face at the bottom of a
+push-up. The UP transition accepts one valid frame where both smoothed and raw are below `upRatio`,
+or the peak-relative fallback triggers. A 480 ms minimum DOWN dwell is measured from descent onset
+(first smoothed or raw ratio above `upRatio + 0.06`) so quick head dips cancel while slow or
+low-FPS descents that clear the raised threshold late still count. This also rejects shallow
+~1.36× face-box bumps from twisting the head toward the chest, which telemetry showed can last
+about a second at ~11 fps.
 
 ```
 UP:
-  if smoothed > B * downRatio AND raw > B * downRatio for `confirm` consecutive frames
-     AND time since last rep >= cooldown:
-      → DOWN (reset up counter, depth = 1)
-  if smoothed < B: B slowly follows smoothed down (baseline drift)
+  if smoothed > B * downRatio AND raw > B * downRatio for `confirmFrames` valid frames
+     spanning >= confirmMinMs AND time since last rep >= cooldown:
+      → DOWN (reset up counter, depth = 1, peak = smoothed)
+  gently track B toward smoothed on normal frames (down always; up only at calm top)
   else: reset down counter
 
 DOWN:
-  if smoothed < B * upRatio AND raw < B * upRatio for `confirm` consecutive frames:
-      emit 1 rep; lastRepAt = now; → UP (depth falls back toward top level)
+  peak = max(peak, smoothed)
+  if (smoothed < B * upRatio AND raw < B * upRatio)
+     OR (smoothed < peak * 0.55 AND raw < peak * 0.55):
+      if time since descent onset < 480 ms: cancel → UP without counting
+      else: emit 1 rep; lastRepAt = now; → UP (re-anchor B if only the peak rule matched)
   else: reset up counter
 ```
 
@@ -693,8 +824,9 @@ clamped to 0..1. While DOWN the meter stays mostly filled until the rep returns 
 
 ### 4.4 Robustness
 
-- **No face for > 1.5 s:** drop confirmations; if in DOWN, return to UP without counting. Keep the
-  baseline; when the face returns, continue tracking. Status shows `find a spot for your phone`.
+- **No face for > 1.5 s:** drop confirmations; if in DOWN, return to UP without counting. Short
+  face-loss gaps (≤ 1 s) preserve pending confirmation counters. Keep the baseline; when the face
+  returns, continue tracking. Status shows `find a spot for your phone`.
 - **Paused / rest / camera off:** no samples are consumed; analyzer skips frames immediately and
   closes each `ImageProxy`. Resume resets to Calibrating.
 - **Performance:** CameraX delivers only the latest frame (`STRATEGY_KEEP_ONLY_LATEST`), and
@@ -1043,8 +1175,8 @@ res/drawable-nodpi/        counting_guide_light.png, counting_guide_dark.png (tr
                            widget_pushup_heatmap_preview.png (real renderer capture)
     Components.kt          Wordmark, PillButton, GhostTextButton, CircleIconButton,
                            SegmentedControl (spring + velocity blur), WattsSwitch (spring + blur,
-                           no thumb dot, equal 4 dp inset), WattsCard, SettingRow, WattsDialog,
-                           WattsBottomSheet (bottom drawers), StatCell, MicroLabel
+                           no thumb dot, equal 4 dp inset), WattsCard, SettingRow,
+                           WattsBottomSheet (all bottom drawers), StatCell, MicroLabel
     PushupHeatmap.kt       shared tappable scrollable progress grid centered on the current week,
                            lower-case wide-font month labels aligned to column cells, clamped
                            emoji badges and per-day accessibility nodes
@@ -1054,7 +1186,7 @@ res/drawable-nodpi/        counting_guide_light.png, counting_guide_dark.png (tr
   screens/                 OnboardingScreen, HomeScreen, WorkoutScreen (RestSheet),
                            SummaryScreen, HistoryScreen, HistoryDetailScreen, WorkoutDetailParts,
                            SettingsScreen (inverse panel + black credits reveal, haptics toggle,
-                           Google Drive, guide/privacy/licences/server/clear/time dialogs)
+                           Google Drive, guide/privacy/licences/server/clear/time drawers)
 full/java/...              CameraPreview.kt (CameraX + ML Kit), WorkoutRoute.kt (camera permission
                            host)
 lite/java/...              WorkoutRoute.kt (manual-only host, no camera permission)
@@ -1086,8 +1218,9 @@ util/AppHaptics.kt         platform Vibrator/VibratorManager rep ticks, control 
   tracked day or workout (capped at 520 weeks) and appends 7 trailing future columns
   (`FUTURE_TRAILING_WEEKS`) so a 15-column viewport centered by scrolling to the end puts the
   current week in the middle. Widgets keep the fixed 15-week window and show a recent subset via
-  `WidgetHeatmap.recentWeeks`. Fixed daily reps thresholds map to levels 0..4
-  (0, 1-9, 10-19, 20-34, 35+). It returns total reps, active days, best day, current streak, first
+  `WidgetHeatmap.recentWeeks`. Intensity maps to levels 0..4 relative to the largest day in the
+  tracked range (empty 0, then the 25/50/75/100% quartiles of `maxDayReps`, so the best day is
+  always full volt). It returns total reps, active days, best day, current streak, first
   day and a badge list; the first day emits the rotated `🐣` badge with `label = "day one"`. Days
   before tracking or after today stay empty, while future days remain faint placeholders.
   `workoutsForDay` and `badgesForDay` filter logs/achievements for the day drawer.
@@ -1250,7 +1383,7 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
   failure.
 - **Lite edition tests (`LiteEditionTest`, 3 tests in `src/testLite`):** manual-only onboarding copy
   and footer, settings with `manual counting` copy and no sensitivity/camera guide plus the
-  `0.3.7-lite (10)` version row, and `WorkoutRoute` reporting camera inactive with no camera controls
+  `0.4.15-lite (26)` version row, and `WorkoutRoute` reporting camera inactive with no camera controls
   while manual `+1` still fires.
 - **End-to-end wiring tests (6 tests):** `AppIntegrationTest` drives the real `WattsApp` +
   `MainViewModel` + `AppContainer` (DataStore, Room, repositories) through onboarding -> keep it
@@ -1352,9 +1485,9 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
 ### 7.3 Release checklist
 
 1. Release candidate work stays on the `dev` branch; merge to `main` and tag only after sign-off.
-   Version is `0.3.7` / version code `10` in `app/build.gradle.kts`; the version row reads
-   `BuildConfig.APP_VERSION_LABEL` per edition (`0.3.7 (10)` full, `0.3.7-lite (10)` lite). `main`
-   stays at the last published release (`0.2.0`) until sign-off; no `0.3.7` tag or GitHub release
+   Version is `0.4.15` / version code `26` in `app/build.gradle.kts`; the version row reads
+   `BuildConfig.APP_VERSION_LABEL` per edition (`0.4.15 (26)` full, `0.4.15-lite (26)` lite). `main`
+   stays at the last published release (`0.3.7`) until sign-off; no `0.4.15` tag or GitHub release
    is created beforehand.
 2. Confirm the default server URL points at the deployed HTTPS endpoint
    (`https://wattsup.crqch.dev`) or override with `-PwattsupServerUrl=https://...`.
@@ -1383,7 +1516,7 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
 
 ---
 
-## 8. Out of scope for 0.3.7 / next ideas
+## 8. Out of scope for 0.4.15 / next ideas
 
 - Saving additional heatmap achievement emojis from the UI beyond the first-day chick: the
   `(date, emoji, rotationDegrees, label)` badge list and day drawer already render any pinned

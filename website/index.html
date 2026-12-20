@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>watts up / push-ups, powered up.</title>
-  <meta name="description" content="watts up is an open-source Android push-up companion with hands-free on-device counting, rolling numbers, a 15-week push-up heatmap, a home-screen widget and private local backups.">
+  <meta name="description" content="watts up is an open-source Android push-up companion with hands-free on-device counting, profiles, achievements, streak freezes, a best-day-scaled progress heatmap, a home-screen widget and private local backups.">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#F4F3EE" id="theme-color">
   <meta property="og:title" content="watts up / push-ups, powered up.">
-  <meta property="og:description" content="An open-source Android push-up companion. Hands-free on-device counting, a push-up heatmap, a home-screen widget and private local backups.">
+  <meta property="og:description" content="An open-source Android push-up companion. Hands-free on-device counting, profiles and achievements, streak freezes, a progress heatmap, a home-screen widget and private local backups.">
   <meta property="og:type" content="website">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <script>
@@ -112,6 +112,7 @@
 
         <nav class="primary-nav" aria-label="Primary">
           <a class="nav-link" href="#counting">counting</a>
+          <a class="nav-link" href="#achievements">achievements</a>
           <a class="nav-link" href="#progress">progress</a>
           <a class="nav-link" href="#privacy">privacy</a>
         </nav>
@@ -137,6 +138,7 @@
 
       <nav class="mobile-nav" id="mobile-nav" aria-label="Mobile" hidden>
         <a class="mobile-link" href="#counting">counting</a>
+        <a class="mobile-link" href="#achievements">achievements</a>
         <a class="mobile-link" href="#progress">progress</a>
         <a class="mobile-link" href="#privacy">privacy</a>
         <a class="mobile-link" href="#download">download</a>
@@ -166,7 +168,7 @@
               <span class="title-line">push-ups,</span>
               <span class="title-line">powered up<span class="title-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#icon-chevron-up"/></svg></span><span class="sr-only">.</span></span>
             </h1>
-            <p class="hero-sub"><strong>watts up</strong> is a calm push-up companion that counts your reps hands-free on your phone, keeps your streak alive, and turns every session into a clean, private log.</p>
+            <p class="hero-sub"><strong>watts up</strong> is a calm push-up companion that counts your reps hands-free on your phone, keeps your streak alive with streak freezes and achievements to chase, and turns every session into a clean, private log.</p>
             <div class="hero-actions">
               <a class="btn btn-primary" data-download="full" href="https://github.com/crqch/wattsup/releases/download/v0.3.7/wattsup-0.3.7-full-universal.apk" target="_blank" rel="noopener noreferrer">
                 get watts up
@@ -183,6 +185,7 @@
               <span>Android 8.0+</span>
               <span>full + lite editions</span>
               <span>on-device counting</span>
+              <span>achievements + streak freezes</span>
             </p>
           </div>
 
@@ -190,7 +193,7 @@
             <figure class="hero-figure">
               <div class="phone phone--hero">
                 <div class="phone-screen">
-                  <img src="assets/img/home-light.png" width="824" height="1886" alt="watts up home screen in light mode: 28 push-ups today, 96 this week, 96 this month, 140 all time, a 15-week progress heatmap with month labels and a hatching chick on day one, the global push-up count and a start workout button." fetchpriority="high" decoding="async">
+                  <img src="assets/img/home-light.png" width="824" height="1886" alt="watts up home screen in light mode: 28 push-ups today, 96 this week, 96 this month, 140 all time, a 15-week progress heatmap with month labels and a hatching chick on day one, the global push-up count, a profile button and a start workout button." fetchpriority="high" decoding="async">
                 </div>
               </div>
             </figure>
@@ -226,15 +229,15 @@
               <div class="feature-copy" data-reveal>
                 <p class="feature-kicker">hands-free counting</p>
                 <h3 class="feature-title" id="counting-title">eyes on the floor.<br>reps on the screen.</h3>
-                <p class="feature-text">place your phone on the floor facing you. the front camera follows how close your face gets and counts clean reps on your device. a short get-ready countdown eases you in, hold the finish button for 1.5 seconds to end a set (so accidental touches do not cut it short), and +1 is always one tap away. frames never leave your phone.</p>
+                <p class="feature-text">place your phone on the floor facing you. the front camera follows how close your face gets and counts clean reps on your device, with relaxed, balanced or strict sensitivity so quick head dips do not count by mistake. a short get-ready countdown eases you in, hold finish for 1.5 seconds to end a set, and the confirmation drawer slides up and can be dragged away. +1 is always one tap away, and frames never leave your phone.</p>
                 <dl class="fact-row fact-row--two">
                   <div>
                     <dt>counting</dt>
                     <dd>hands-free or +1</dd>
                   </div>
                   <div>
-                    <dt>feedback</dt>
-                    <dd>haptic ticks + hold pulses</dd>
+                    <dt>sensitivity</dt>
+                    <dd>relaxed · balanced · strict</dd>
                   </div>
                 </dl>
               </div>
@@ -258,16 +261,41 @@
               </figcaption>
             </figure>
 
+            <article class="feature" id="achievements" aria-labelledby="achievements-title">
+              <div class="feature-copy" data-reveal>
+                <p class="feature-kicker">profile &amp; achievements</p>
+                <h3 class="feature-title" id="achievements-title">every rep<br>compounds.</h3>
+                <p class="feature-text">make watts up yours with a name and a profile photo that opens a circular pinch-and-drag crop before it is saved. the profile hub gathers your streak, total reps and active days behind three draggable tabs — achievements, history and progress. earned entries lead with “earned X out of Y available”, then compact streak, daily and lifetime track cards with a connected milestone rail, dense badge rows, hidden easter eggs and every session that unlocked them. rare unlocks get a full-screen celebration that waits for accept, and missed days can be restored with a private streak-freeze note.</p>
+                <dl class="fact-row fact-row--two">
+                  <div>
+                    <dt>achievements</dt>
+                    <dd>tiers, badges + hidden unlocks</dd>
+                  </div>
+                  <div>
+                    <dt>streak freezes</dt>
+                    <dd>restore missed days privately</dd>
+                  </div>
+                </dl>
+              </div>
+              <div class="feature-visual feature-visual--split" data-reveal>
+                <figure class="phone phone--feature">
+                  <div class="phone-screen">
+                    <img src="assets/img/profile-achievements.png" width="824" height="1886" alt="watts up profile achievements tab: Alex with an editable profile photo, 4 day streak, 140 total reps and 7 active days, earned 14 out of 46 available, compact streak, reps-in-a-day and lifetime-reps cards with connected milestone rails, a restore your streak prompt and dense earned badge rows." loading="lazy" decoding="async">
+                  </div>
+                </figure>
+              </div>
+            </article>
+
             <article class="feature feature--reverse" id="progress" aria-labelledby="progress-title">
               <div class="feature-copy" data-reveal>
                 <p class="feature-kicker">your progress</p>
                 <h3 class="feature-title" id="progress-title">every rep,<br>kept in view.</h3>
-                <p class="feature-text">see today, this week, this month and all-time totals at a glance. a 15-week heatmap shows active days; the hatching chick marks your first tracked day, and tapping any day opens its workouts, sets and achievements. the same heatmap sits on your home screen as a compact, wide or stacked widget, and history switches between a list and the progress heatmap. choose whether your week starts on Sunday or Monday.</p>
+                <p class="feature-text">see today, this week, this month and all-time totals at a glance. the 15-week heatmap scales its volt intensity to your best day, so your strongest day always glows brightest; the hatching chick marks day one, and tapping any day opens every achievement earned that date with its description, alongside workouts, sets and duration. the same heatmap sits on your home screen as a compact, wide or stacked widget, and history switches between a list and the progress heatmap. choose whether your week starts on Sunday or Monday.</p>
               </div>
               <div class="feature-visual feature-visual--split" data-reveal>
                 <figure class="phone phone--feature phone--heatmap">
                   <div class="phone-screen">
-                    <img src="assets/img/history-heatmap.png" width="824" height="2156" alt="watts up history screen in progress mode: a 15-week grid of active days with month labels and the hatching chick on the first tracking day, 116 reps, 6 active days and 28 as the best day." loading="lazy" decoding="async">
+                    <img src="assets/img/history-heatmap.png" width="824" height="2156" alt="watts up profile progress tab: Quinn with 4 day streak, 140 total reps and 7 active days, the progress tab selected, and a heatmap with milestone emoji pins showing 116 reps, 6 active days and best day 28." loading="lazy" decoding="async">
                   </div>
                 </figure>
                 <figure class="chick-callout">
@@ -287,7 +315,7 @@
               <div class="feature-copy" data-reveal>
                 <p class="feature-kicker">private by default / open source</p>
                 <h3 class="feature-title" id="privacy-title">yours to keep.<br>no account needed.</h3>
-                <p class="feature-text">camera frames are analysed on your phone and never stored or uploaded. workouts, streaks and settings stay stored locally on your device. export or import a readable JSON backup any time, or save one to your own Google Drive. sharing to the global counter is opt-in only, and turning it off clears anything unsent. free and open source under the GPL-3.0 licence.</p>
+                <p class="feature-text">camera frames are analysed on your phone and never stored or uploaded. workouts, streaks, profile name, cropped profile photo and settings stay stored locally on your device. export or import a readable JSON backup any time, or save one to your own Google Drive. sharing to the global counter is opt-in only, and turning it off clears anything unsent. free and open source under the GPL-3.0 licence.</p>
                 <details class="tech-details">
                   <summary>technical details</summary>
                   <div class="tech-details-panel">
@@ -335,18 +363,18 @@
       <header class="download-head" data-reveal>
         <p class="eyebrow eyebrow--on-dark">download</p>
         <h2 class="download-title" id="download-title">start moving.<br>it's free.</h2>
-        <p class="download-lede">choose the edition that fits your phone and how you like to train. each button downloads the universal APK for Android 8.0+ directly from GitHub Releases.</p>
+        <p class="download-lede">choose the edition that fits your phone and how you like to train. both include the profile hub, achievements, streak freezes, best-day-scaled heatmap, widgets and backups. each button downloads the universal APK for Android 8.0+ directly from GitHub Releases.</p>
       </header>
 
       <div class="edition-grid" data-reveal>
         <article class="edition-card edition-card--full">
           <p class="edition-tag">full edition</p>
           <h3 class="edition-title">hands-free counting.</h3>
-          <p class="edition-copy">uses your front camera to count clean reps on-device, with manual +1 always available.</p>
+          <p class="edition-copy">uses your front camera to count clean reps on-device with relaxed, balanced or strict sensitivity, plus manual +1 always available.</p>
           <ul class="edition-points">
-            <li>front camera rep counting</li>
-            <li>get-ready countdown and hold to finish</li>
-            <li>heatmap, history, widget and backups</li>
+            <li>front camera counting with sensitivity presets</li>
+            <li>get-ready countdown, hold to finish and draggable finish drawer</li>
+            <li>profile, achievements, streak freezes, heatmap, widget and backups</li>
           </ul>
           <p class="edition-meta">Android 8.0+ / ~41 MB</p>
           <a class="btn btn-volt edition-btn" data-download="full" href="https://github.com/crqch/wattsup/releases/download/v0.3.7/wattsup-0.3.7-full-universal.apk" target="_blank" rel="noopener noreferrer">
@@ -359,10 +387,11 @@
         <article class="edition-card">
           <p class="edition-tag">lite edition</p>
           <h3 class="edition-title">tap to count.</h3>
-          <p class="edition-copy">keeps the same progress, heatmap and backups with a manual +1 button and no camera permission.</p>
+          <p class="edition-copy">keeps the same profile, achievements, streak freezes, heatmap and backups with a manual +1 button and no camera permission.</p>
           <ul class="edition-points">
             <li>manual +1 counting</li>
             <li>no camera permission or camera libraries</li>
+            <li>profile, achievements, streak freezes and progress</li>
             <li>tiny universal APK</li>
           </ul>
           <p class="edition-meta">Android 8.0+ / ~2.9 MB</p>
@@ -401,6 +430,7 @@
             <h3>explore</h3>
             <ul>
               <li><a href="#counting">counting</a></li>
+              <li><a href="#achievements">achievements</a></li>
               <li><a href="#progress">progress</a></li>
               <li><a href="#privacy">privacy</a></li>
               <li><a href="#download">download</a></li>

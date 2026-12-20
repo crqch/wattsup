@@ -1,6 +1,7 @@
 package com.wattsup.app.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,12 +15,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -53,6 +59,8 @@ fun HeatmapDayDetailDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     is24Hour: Boolean = false,
+    achievementsForDay: List<HeatmapBadge> = emptyList(),
+    onOpenWorkout: (String) -> Unit = {},
 ) {
     val colors = WattsTheme.colors
     val locale = Locale.getDefault()
@@ -61,7 +69,8 @@ fun HeatmapDayDetailDialog(
     } else {
         HeatmapCalculator.workoutsForDay(workouts, day.date)
     }
-    val dayBadges = HeatmapCalculator.badgesForDay(badges, day.date)
+    val dayBadges = (achievementsForDay + HeatmapCalculator.badgesForDay(badges, day.date))
+        .distinctBy { it.label to it.emoji }
     val dateTitle = DateTimeFormatter.ofPattern("MMM d, yyyy", locale)
         .format(day.date)
         .lowercase(locale)
@@ -133,6 +142,8 @@ fun HeatmapDayDetailDialog(
 
             if (dayBadges.isNotEmpty()) {
                 Spacer(Modifier.height(16.dp))
+                MicroLabel(text = "ACHIEVEMENTS EARNED")
+                Spacer(Modifier.height(8.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     dayBadges.forEach { badge ->
                         HeatmapAchievementRow(badge = badge)
@@ -152,6 +163,7 @@ fun HeatmapDayDetailDialog(
                             workout = workout,
                             is24Hour = is24Hour,
                             locale = locale,
+                            onClick = { onOpenWorkout(workout.id) },
                         )
                     }
                 }
@@ -192,12 +204,21 @@ private fun HeatmapAchievementRow(badge: HeatmapBadge) {
             )
         }
         Spacer(Modifier.width(11.dp))
-        Text(
-            text = badge.label.ifBlank { "achievement" },
-            color = colors.ink,
-            style = WattsType.settingTitle.copy(fontSize = 15.sp, lineHeight = 19.sp),
-            modifier = Modifier.weight(1f),
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = badge.label.ifBlank { "achievement" },
+                color = colors.ink,
+                style = WattsType.settingTitle.copy(fontSize = 15.sp, lineHeight = 19.sp),
+            )
+            if (badge.description.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = badge.description,
+                    color = colors.inkMuted,
+                    style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
+                )
+            }
+        }
     }
 }
 
@@ -230,6 +251,7 @@ private fun HeatmapWorkoutLogCard(
     workout: Workout,
     is24Hour: Boolean,
     locale: Locale,
+    onClick: () -> Unit,
 ) {
     val colors = WattsTheme.colors
     val setCount = workout.sets.size
@@ -247,8 +269,10 @@ private fun HeatmapWorkoutLogCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .testTag("heatmapWorkoutLog-${workout.id}")
             .clip(RoundedCornerShape(20.dp))
             .background(colors.surfaceAlt)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(
@@ -283,6 +307,13 @@ private fun HeatmapWorkoutLogCard(
                     style = WattsType.caption.copy(fontSize = 10.sp, lineHeight = 12.sp),
                 )
             }
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = colors.inkMuted,
+                modifier = Modifier.size(18.dp),
+            )
         }
         Spacer(Modifier.height(5.dp))
         Text(

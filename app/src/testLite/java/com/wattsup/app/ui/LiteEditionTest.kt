@@ -60,7 +60,7 @@ class LiteEditionTest {
 
     @Test
     fun onboardingDescribesManualCounting() {
-        setContent { OnboardingScreen(onComplete = {}) }
+        setContent { OnboardingScreen(onComplete = { _, _, _ -> }) }
         composeRule.onNodeWithText("let's go").performClick()
         settle()
         composeRule.onNodeWithText("tap to count.").assertIsDisplayed()
@@ -93,7 +93,7 @@ class LiteEditionTest {
         composeRule.onNodeWithText("manual counting").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("sensitivity").assertDoesNotExist()
         composeRule.onNodeWithText("counting guide").assertDoesNotExist()
-        composeRule.onNodeWithText("0.3.7-lite (10)").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("0.4.15-lite (26)").performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithText("privacy").performScrollTo().performClick()
         composeRule.waitForIdle()

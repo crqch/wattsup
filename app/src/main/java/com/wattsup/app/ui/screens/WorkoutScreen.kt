@@ -3,6 +3,7 @@ package com.wattsup.app.ui.screens
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -15,6 +16,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,8 +46,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,6 +60,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -75,6 +81,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.unit.sp
 import com.wattsup.app.domain.ActiveWorkout
@@ -84,13 +92,13 @@ import com.wattsup.app.ui.components.CircleIconButton
 import com.wattsup.app.ui.components.GhostTextButton
 import com.wattsup.app.ui.components.PillButton
 import com.wattsup.app.ui.components.PillStyle
-import com.wattsup.app.ui.components.WattsBottomSheet
 import com.wattsup.app.ui.components.RadialGlow
 import com.wattsup.app.ui.components.RollingNumber
 import com.wattsup.app.ui.theme.InterTight
 import com.wattsup.app.ui.theme.JetBrainsMono
 import com.wattsup.app.ui.theme.WattsType
 import com.wattsup.app.ui.theme.WorkoutBg
+import com.wattsup.app.ui.theme.WorkoutDanger
 import com.wattsup.app.ui.theme.WorkoutDock
 import com.wattsup.app.ui.theme.WorkoutGlass
 import com.wattsup.app.ui.theme.WorkoutGlassBorder
@@ -105,12 +113,24 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Hold duration for finishing a set or confirming the end of a session. */
 const val HOLD_TO_FINISH_MS = 1_500L
+
+private val ReviewTextStyle = TextStyle(
+    fontFamily = JetBrainsMono,
+    fontWeight = FontWeight.Medium,
+    fontSize = 9.sp,
+    lineHeight = 12.sp,
+    letterSpacing = 0.1.sp,
+)
+
+private fun reviewFloat(value: Float, digits: Int): String =
+    String.format(Locale.US, "%.${digits}f", value)
 
 /**
  * Stateless full-screen workout UI. Sits on a fixed near-black palette so the camera preview,
@@ -137,13 +157,16 @@ fun WorkoutScreen(
     modifier: Modifier = Modifier,
     preview: (@Composable () -> Unit)? = null,
     hapticsEnabled: Boolean = true,
+    reviewOverlay: Boolean = false,
+    reviewRecording: Boolean = false,
+    reviewSampleCount: Int = 0,
 ) {
     val context = LocalContext.current
     val haptics = remember(context) { AppHaptics(context) }
     var showFinishDialog by rememberSaveable { mutableStateOf(false) }
-    // Navigating back while a session is active opens a confirmation modal instead of ending the
-    // workout. Finishing from the modal uses the short hold action, never a single tap.
-    BackHandler(enabled = true) { showFinishDialog = true }
+    // Navigating back while a session is active opens a confirmation overlay instead of ending
+    // the workout. Finishing from the overlay uses the hold action, never a single tap.
+    BackHandler(enabled = !showFinishDialog) { showFinishDialog = true }
     val requestFinish: () -> Unit = { showFinishDialog = true }
 
     LaunchedEffect(active.repPulse) {
@@ -270,18 +293,158 @@ fun WorkoutScreen(
                 )
             }
         }
-    }
 
-    if (showFinishDialog) {
-        FinishSessionDialog(
-            active = active,
-            onKeepGoing = { showFinishDialog = false },
-            onConfirmFinish = {
-                showFinishDialog = false
-                onFinishWorkout()
+        if (reviewOverlay) {
+            DetectorReviewOverlay(
+                active = active,
+                tracking = tracking,
+                recording = reviewRecording,
+                sampleCount = reviewSampleCount,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 62.dp, start = 12.dp, end = 12.dp),
+            )
+        }
+
+        if (showFinishDialog) {
+            FinishSessionOverlay(
+                active = active,
+                onKeepGoing = { showFinishDialog = false },
+                onConfirmFinish = {
+                    showFinishDialog = false
+                    onFinishWorkout()
+                },
+                hapticsEnabled = hapticsEnabled,
+            )
+        }
+    }
+}
+
+/**
+ * Temporary debug overlay showing the live face-scale signal, baseline, thresholds and
+ * confirmation counters. Makes it obvious why a return to the top position does or does not close
+ * a rep. Only shown when detector review is enabled in a debug build.
+ */
+@Composable
+private fun DetectorReviewOverlay(
+    active: ActiveWorkout,
+    tracking: TrackingState,
+    recording: Boolean,
+    sampleCount: Int,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    val phase = tracking.phase
+    val baseline = tracking.baseline
+    val fps = if (tracking.sampleDeltaMs > 0L) 1000f / tracking.sampleDeltaMs else 0f
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Color(0xD90A0C09), shape)
+            .border(1.dp, WorkoutGlassBorder, shape)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("DETECTOR REVIEW", color = WorkoutVolt, style = ReviewTextStyle)
+            Text(
+                text = if (recording) "● REC $sampleCount" else "OVERLAY ONLY",
+                color = if (recording) WorkoutVolt else WorkoutMuted,
+                style = ReviewTextStyle,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        val statusLine = when {
+            active.paused -> "paused · samples skipped"
+            active.resting -> "resting · samples skipped"
+            active.preparing -> "preparing · tracker idle"
+            phase == TrackingPhase.CALIBRATING ->
+                "calibrating ${(tracking.calibratingProgress * 100f).toInt()}% · samples ${tracking.calibrationSamples}" +
+                    if (tracking.faceFound) "" else " · no face"
+            !tracking.faceFound -> "phase ${phase.name} · NO FACE · confirmations reset"
+            else -> "phase ${phase.name} · face · ${reviewFloat(fps, 1)} fps · dt ${tracking.sampleDeltaMs}ms"
+        }
+        Text(
+            text = statusLine,
+            color = when {
+                !tracking.faceFound && phase != TrackingPhase.CALIBRATING -> WorkoutDanger
+                phase == TrackingPhase.UP -> WorkoutVolt
+                else -> WorkoutText
             },
-            hapticsEnabled = hapticsEnabled,
+            style = ReviewTextStyle,
         )
+        if (phase != TrackingPhase.CALIBRATING && baseline > 0f) {
+            Text(
+                text = "raw ${reviewFloat(tracking.rawScale, 5)}  smooth ${reviewFloat(tracking.smoothedScale, 5)}  base ${reviewFloat(baseline, 5)}",
+                color = WorkoutMuted,
+                style = ReviewTextStyle,
+            )
+            Text(
+                text = "ratio ${reviewFloat(tracking.smoothedRatio, 4)}x  raw ${reviewFloat(tracking.rawRatio, 4)}x  down>${reviewFloat(tracking.downRatio, 3)}x  up<${reviewFloat(tracking.upRatio, 3)}x",
+                color = WorkoutMuted,
+                style = ReviewTextStyle,
+            )
+        }
+        if (!active.paused && !active.resting && !active.preparing) {
+            when (phase) {
+                TrackingPhase.DOWN -> {
+                    val smoothOk = tracking.faceFound && tracking.smoothedRatio > 0f &&
+                        tracking.smoothedRatio < tracking.upRatio
+                    val rawOk = tracking.faceFound && tracking.rawRatio > 0f &&
+                        tracking.rawRatio < tracking.upRatio
+                    Text(
+                        text = "UP CHECK  smooth ${if (smoothOk) "ok" else "FAIL"}  raw ${if (rawOk) "ok" else "FAIL"}  upConf ${tracking.upConfirm}/${tracking.confirmFrames}",
+                        color = if (smoothOk && rawOk) WorkoutVolt else WorkoutDanger,
+                        style = ReviewTextStyle,
+                    )
+                    when {
+                        !tracking.faceFound -> Text(
+                            text = "face lost: confirmations reset; 1.5s without face cancels DOWN",
+                            color = WorkoutDanger,
+                            style = ReviewTextStyle,
+                        )
+                        !smoothOk || !rawOk -> {
+                            val over = maxOf(tracking.smoothedRatio, tracking.rawRatio) - tracking.upRatio
+                            Text(
+                                text = "above up line by ${reviewFloat(over, 4)}x: both smooth and raw must be < ${reviewFloat(tracking.upRatio, 3)}x",
+                                color = WorkoutDanger,
+                                style = ReviewTextStyle,
+                            )
+                            Text(
+                                text = "baseline never drifts up; if your top reading is above baseline this rep stays open",
+                                color = WorkoutMuted,
+                                style = ReviewTextStyle,
+                            )
+                        }
+                        tracking.upConfirm < tracking.confirmFrames -> Text(
+                            text = "in range: hold top to confirm ${tracking.upConfirm}/${tracking.confirmFrames}",
+                            color = WorkoutMuted,
+                            style = ReviewTextStyle,
+                        )
+                        else -> Text(
+                            text = "confirming rep return…",
+                            color = WorkoutVolt,
+                            style = ReviewTextStyle,
+                        )
+                    }
+                }
+                TrackingPhase.UP -> {
+                    val smoothOk = tracking.faceFound && tracking.smoothedRatio > tracking.downRatio
+                    val rawOk = tracking.faceFound && tracking.rawRatio > tracking.downRatio
+                    Text(
+                        text = "DOWN CHECK smooth ${if (smoothOk) "ok" else "—"} raw ${if (rawOk) "ok" else "—"}  downConf ${tracking.downConfirm}/${tracking.confirmFrames} (${tracking.confirmMinMs}ms)  depth ${reviewFloat(tracking.depth, 2)}",
+                        color = if (smoothOk && rawOk) WorkoutVolt else WorkoutMuted,
+                        style = ReviewTextStyle,
+                    )
+                }
+                else -> Unit
+            }
+        }
     }
 }
 
@@ -1165,13 +1328,54 @@ private fun DrawScope.drawFluidHoldFill(progress: Float, fill: Color) {
     )
 }
 
+/**
+ * In-window finish-session drawer. Composed inside the workout screen instead of a separate
+ * ModalBottomSheet/Dialog window so opening it reuses the existing composition and window with
+ * no first-frame window setup lag behind the camera preview.
+ */
 @Composable
-private fun FinishSessionDialog(
+private fun FinishSessionOverlay(
     active: ActiveWorkout,
     onKeepGoing: () -> Unit,
     onConfirmFinish: () -> Unit,
     hapticsEnabled: Boolean = true,
+    modifier: Modifier = Modifier,
 ) {
+    val scope = rememberCoroutineScope()
+    // 0 = fully open, 1 = fully below the screen edge. Drives both sheet slide and scrim fade.
+    var sheetFraction by remember { mutableFloatStateOf(1f) }
+    val sheetJob = remember { mutableStateOf<Job?>(null) }
+    val scrimInteraction = remember { MutableInteractionSource() }
+
+    fun animateSheet(target: Float, spec: androidx.compose.animation.core.AnimationSpec<Float>, then: (() -> Unit)? = null) {
+        sheetJob.value?.cancel()
+        sheetJob.value = scope.launch {
+            animate(
+                initialValue = sheetFraction,
+                targetValue = target,
+                animationSpec = spec,
+            ) { value, _ -> sheetFraction = value }
+            sheetFraction = target
+            if (target >= 1f) then?.invoke()
+        }
+    }
+
+    val closeSheet: (() -> Unit) -> Unit = { after ->
+        animateSheet(
+            target = 1f,
+            spec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
+            then = after,
+        )
+    }
+    val dismiss: () -> Unit = { closeSheet(onKeepGoing) }
+
+    LaunchedEffect(Unit) {
+        animateSheet(
+            target = 0f,
+            spec = spring(dampingRatio = 0.88f, stiffness = 420f),
+        )
+    }
+
     val setCount = active.completedSets.size + if (active.currentReps > 0) 1 else 0
     val body = if (active.totalReps > 0) {
         val noun = if (active.totalReps == 1) "push-up" else "push-ups"
@@ -1180,55 +1384,121 @@ private fun FinishSessionDialog(
     } else {
         "nothing has been counted yet. hold finish to head home, or keep going."
     }
-    WattsBottomSheet(
-        onDismissRequest = onKeepGoing,
-        containerColor = WorkoutDock,
-        contentColor = WorkoutText,
-        handleColor = WorkoutMuted.copy(alpha = 0.55f),
-    ) {
-        Text(
-            text = if (active.totalReps > 0) "finish this session?" else "leave without a workout?",
-            color = WorkoutText,
-            style = TextStyle(
-                fontFamily = InterTight,
-                fontWeight = FontWeight.Bold,
-                fontSize = 26.sp,
-                lineHeight = 29.sp,
-                letterSpacing = (-0.7).sp,
-            ),
+    Box(modifier = modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = (1f - sheetFraction).coerceIn(0f, 1f) }
+                .background(Color.Black.copy(alpha = 0.58f))
+                .clickable(
+                    interactionSource = scrimInteraction,
+                    indication = null,
+                    onClickLabel = "keep going",
+                    onClick = dismiss,
+                ),
         )
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = body,
-            color = WorkoutMuted,
-            style = TextStyle(
-                fontFamily = InterTight,
-                fontWeight = FontWeight.Medium,
-                fontSize = 15.sp,
-                lineHeight = 21.sp,
-            ),
-        )
-        Spacer(Modifier.height(20.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        BackHandler(enabled = true) { dismiss() }
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .graphicsLayer {
+                    translationY = sheetFraction * size.height
+                }
+                .pointerInput(Unit) {
+                    val velocityTracker = VelocityTracker()
+                    detectVerticalDragGestures(
+                        onDragStart = { offset ->
+                            sheetJob.value?.cancel()
+                            velocityTracker.resetTracking()
+                            velocityTracker.addPosition(0L, offset)
+                        },
+                        onVerticalDrag = { change, dragAmount ->
+                            velocityTracker.addPosition(change.uptimeMillis, change.position)
+                            val heightPx = size.height.toFloat().coerceAtLeast(1f)
+                            sheetFraction = (sheetFraction + dragAmount / heightPx).coerceIn(0f, 1f)
+                        },
+                        onDragEnd = {
+                            val heightPx = size.height.toFloat().coerceAtLeast(1f)
+                            val velocityFraction = runCatching {
+                                velocityTracker.calculateVelocity().y / heightPx
+                            }.getOrDefault(0f)
+                            if (sheetFraction > 0.24f || velocityFraction > 1.1f) {
+                                closeSheet(onKeepGoing)
+                            } else {
+                                animateSheet(
+                                    target = 0f,
+                                    spec = spring(dampingRatio = 0.9f, stiffness = 420f),
+                                )
+                            }
+                        },
+                        onDragCancel = {
+                            animateSheet(
+                                target = 0f,
+                                spec = spring(dampingRatio = 0.9f, stiffness = 420f),
+                            )
+                        },
+                    )
+                }
+                .testTag("finishSessionDrawer")
+                .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
+                .background(WorkoutDock)
+                .navigationBarsPadding()
+                .padding(horizontal = 22.dp)
+                .padding(top = 10.dp, bottom = 24.dp),
         ) {
-            PillButton(
-                text = "keep going",
-                onClick = onKeepGoing,
-                style = PillStyle.Glass,
-                height = 54.dp,
-                modifier = Modifier.weight(1f),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(bottom = 12.dp)
+                    .width(40.dp)
+                    .height(4.dp)
+                    .background(WorkoutMuted.copy(alpha = 0.55f), RoundedCornerShape(percent = 50)),
             )
-            HoldPillButton(
-                text = "finish",
-                onComplete = onConfirmFinish,
-                holdMillis = HOLD_TO_FINISH_MS,
-                height = 54.dp,
-                modifier = Modifier.weight(1f),
-                hapticsEnabled = hapticsEnabled,
+            Text(
+                text = if (active.totalReps > 0) "finish this session?" else "leave without a workout?",
+                color = WorkoutText,
+                style = TextStyle(
+                    fontFamily = InterTight,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 26.sp,
+                    lineHeight = 29.sp,
+                    letterSpacing = (-0.7).sp,
+                ),
             )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = body,
+                color = WorkoutMuted,
+                style = TextStyle(
+                    fontFamily = InterTight,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 15.sp,
+                    lineHeight = 21.sp,
+                ),
+            )
+            Spacer(Modifier.height(20.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                PillButton(
+                    text = "keep going",
+                    onClick = dismiss,
+                    style = PillStyle.Glass,
+                    height = 54.dp,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                )
+                HoldPillButton(
+                    text = "finish",
+                    onComplete = { closeSheet(onConfirmFinish) },
+                    holdMillis = HOLD_TO_FINISH_MS,
+                    height = 54.dp,
+                    modifier = Modifier.weight(1f),
+                    hapticsEnabled = hapticsEnabled,
+                )
+            }
         }
     }
 }

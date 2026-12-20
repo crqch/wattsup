@@ -6,6 +6,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import com.wattsup.app.domain.ActiveWorkout
+import com.wattsup.app.domain.FaceFrameInfo
 import com.wattsup.app.domain.TrackingState
 
 /**
@@ -27,6 +28,10 @@ fun WorkoutRoute(
     onFinishWorkout: () -> Unit,
     onSkipPrepare: () -> Unit = {},
     hapticsEnabled: Boolean = true,
+    @Suppress("UNUSED_PARAMETER") onFaceFrame: (FaceFrameInfo) -> Unit = {},
+    reviewOverlay: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") reviewRecording: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") reviewSampleCount: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     LaunchedEffect(Unit) {
@@ -59,6 +64,7 @@ fun WorkoutRoute(
         onFinishWorkout = onFinishWorkout,
         onSkipPrepare = onSkipPrepare,
         hapticsEnabled = hapticsEnabled,
+        reviewOverlay = reviewOverlay,
         preview = null,
         modifier = modifier,
     )

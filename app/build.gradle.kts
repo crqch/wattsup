@@ -33,8 +33,8 @@ val wattsupServerUrl: String = (
         ?: "https://wattsup.crqch.dev"
     ).trim().trimEnd('/')
 
-val appVersionName = "0.3.7"
-val appVersionCode = 10
+val appVersionName = "0.4.15"
+val appVersionCode = 26
 
 // Optional ABI filter for single-architecture review builds, e.g. `-PwattsupAbi=arm64-v8a`.
 // Unset (the default) keeps the full edition as one universal APK with every packaged ABI.
@@ -79,6 +79,9 @@ android {
         vectorDrawables {
             useSupportLibrary = true
         }
+        // Temporary detector review tools (live overlay + telemetry recording/export). Enabled in
+        // the 0.4.0 review builds; set to false or remove when tuning is finished.
+        buildConfigField("boolean", "DETECTOR_REVIEW", "true")
     }
 
     // Two editions share the same application ID and signing key, so moving between them keeps
