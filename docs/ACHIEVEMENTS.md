@@ -93,16 +93,17 @@ The Room table `streak_freezes` (database version 2, migration 1 → 2 creates i
 `MainViewModel` compares newly calculated unlock keys against the locally persisted seen-key set
 after each finished workout or added freeze, marking them seen and queueing one
 `AchievementCelebration` per unlock. Queued celebrations play back-to-back, one animation per
-achievement (never combined), but never auto-dismiss: the finite shader entrance settles and holds
-until the user taps `accept` (or `accept & next` when more unlocks are queued).
+achievement (never combined), but never auto-dismiss: the finite entrance settles and holds until
+the user taps `accept` (or `accept & next` when more unlocks are queued).
 
-`AchievementCelebrationOverlay` drives a timeline through a full-screen AGSL `RuntimeShader` on
-Android 13+: a deep ink backdrop with a restrained localized volt bloom, thin expanding shockwave
-rings, soft rotating rays, sparse twinkling dust and vignette, with an equivalent Canvas fallback on
-older releases. The badge pops in with a wobbling rotating energy ring, the milestone number rolls
-in, and major milestones (100/250/500-day streaks, 100/200-rep days, 5,000/10,000 lifetime reps,
-etc.) run longer and brighter. Existing unlocks are seeded once off the main thread so upgrades do
-not replay old popups.
+`AchievementCelebrationOverlay` plays a restrained, app-native medallion sequence on a deep ink
+field: a soft radial volt bloom, fine concentric hairlines, one quiet hairline ripple carrying the
+badge landing outward, a spring-settled badge with a subtle tilt, the milestone number rolling in
+the app's odometer style, and staggered copy plus the accept pill. Major milestones
+(100/250/500-day streaks, 100/200-rep days, 5,000/10,000 lifetime reps, etc.) run slightly longer
+with a second ripple. It respects the system animator scale: with animations off it snaps to the
+settled frame. Existing unlocks are seeded once off the main thread so upgrades do not replay old
+popups.
 
 ## Profile defaults and photos
 

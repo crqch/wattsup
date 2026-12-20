@@ -9,6 +9,11 @@ data shapes and API contracts) lives here. No external artwork, screenshots, fon
 required; all graphics are original to this project (vector / Canvas drawings plus generated
 transparent counting-guide illustrations) and all typefaces are open source.
 
+> **0.4.15 revision note:** the achievement celebration is now a restrained ink/volt bloom with
+> hairline rings, a single landing ripple, spring-settled badge, rolling milestone number and
+> staggered type instead of shader rays/particles; it holds until accept and snaps under reduced
+> motion. Version is `0.4.15` / version code `26`.
+>
 > **0.4.14 revision note:** heatmap day-drawer workout log cards open their session detail (and
 > dismiss the drawer); the session detail header drops its top-left back circle and the Summary
 > screen drops its top-right `back home` X (system/predictive back and the bottom `done` button
@@ -654,7 +659,7 @@ Black lower field, in order:
 
 6. **about** (dark themed even in light mode): section label in `WorkoutMuted`, then a rounded-28
    `WorkoutDock` card with a `WorkoutGlassBorder` hairline and `WorkoutText`/`WorkoutMuted` rows:
-   `version` (`0.4.14 (25)` full, `0.4.14-lite (25)` lite, read from `BuildConfig.APP_VERSION_LABEL`),
+   `version` (`0.4.15 (26)` full, `0.4.15-lite (26)` lite, read from `BuildConfig.APP_VERSION_LABEL`),
    `open source` (`GPL-3.0 · view the code on GitHub`), `privacy` (`what leaves your phone, in plain
    words`, chevron → plain-language privacy bottom drawer), `licences` (`open-source software and
    fonts`, chevron → bottom drawer listing Plus Jakarta Sans OFL, JetBrains Mono OFL, AndroidX,
@@ -1378,7 +1383,7 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
   failure.
 - **Lite edition tests (`LiteEditionTest`, 3 tests in `src/testLite`):** manual-only onboarding copy
   and footer, settings with `manual counting` copy and no sensitivity/camera guide plus the
-  `0.4.14-lite (25)` version row, and `WorkoutRoute` reporting camera inactive with no camera controls
+  `0.4.15-lite (26)` version row, and `WorkoutRoute` reporting camera inactive with no camera controls
   while manual `+1` still fires.
 - **End-to-end wiring tests (6 tests):** `AppIntegrationTest` drives the real `WattsApp` +
   `MainViewModel` + `AppContainer` (DataStore, Room, repositories) through onboarding -> keep it
@@ -1480,9 +1485,9 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
 ### 7.3 Release checklist
 
 1. Release candidate work stays on the `dev` branch; merge to `main` and tag only after sign-off.
-   Version is `0.4.14` / version code `25` in `app/build.gradle.kts`; the version row reads
-   `BuildConfig.APP_VERSION_LABEL` per edition (`0.4.14 (25)` full, `0.4.14-lite (25)` lite). `main`
-   stays at the last published release (`0.3.7`) until sign-off; no `0.4.14` tag or GitHub release
+   Version is `0.4.15` / version code `26` in `app/build.gradle.kts`; the version row reads
+   `BuildConfig.APP_VERSION_LABEL` per edition (`0.4.15 (26)` full, `0.4.15-lite (26)` lite). `main`
+   stays at the last published release (`0.3.7`) until sign-off; no `0.4.15` tag or GitHub release
    is created beforehand.
 2. Confirm the default server URL points at the deployed HTTPS endpoint
    (`https://wattsup.crqch.dev`) or override with `-PwattsupServerUrl=https://...`.
@@ -1511,7 +1516,7 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
 
 ---
 
-## 8. Out of scope for 0.4.14 / next ideas
+## 8. Out of scope for 0.4.15 / next ideas
 
 - Saving additional heatmap achievement emojis from the UI beyond the first-day chick: the
   `(date, emoji, rotationDegrees, label)` badge list and day drawer already render any pinned

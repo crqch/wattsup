@@ -2,6 +2,11 @@
 
 What changed in each version of watts up. APK downloads are on the [Releases page](https://github.com/crqch/wattsup/releases).
 
+## 0.4.15
+
+- **Classier achievement celebration:** replaced the shader rays and particles with a quiet ink field, soft radial volt bloom, fine concentric hairlines, one restrained landing ripple, a spring-settled medallion, the app-style rolling milestone number and staggered copy/accept button. Plays once and holds; reduced-motion / animator scale 0 snaps to the settled frame.
+- **Version:** bumped to 0.4.15 (versionCode 26); full suite 208 tests, lite suite 211 tests, lint 0 errors.
+
 ## 0.4.14
 
 - **Heatmap day logs open sessions:** each workout log card in the heatmap day drawer is now tappable (with a chevron affordance), dismisses the drawer and opens that session detail from both Home and Profile.
