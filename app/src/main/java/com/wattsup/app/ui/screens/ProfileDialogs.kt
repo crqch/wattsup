@@ -343,32 +343,36 @@ internal fun ProfilePhotoCropDialog(
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 22.dp),
         ) {
-            // Leave a fixed budget for the header, hint and action buttons so the crop circle
-            // shrinks on short screens and the buttons always stay above the navigation bar.
+            // Reserve generous vertical breathing room around the centered content. Compose
+            // dialog windows can sit below the status bar while still measuring full-screen
+            // height, so anchoring actions to the very bottom pushes them past the display edge.
             val viewportSize = minOf(
                 300.dp,
                 maxWidth,
-                (maxHeight - 220.dp).coerceAtLeast(112.dp),
+                (maxHeight - 360.dp).coerceAtLeast(120.dp),
             )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopStart)
+                    .padding(top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircleIconButton(
+                    icon = Icons.Rounded.Close,
+                    contentDescription = "close photo crop",
+                    onClick = close,
+                    size = 46.dp,
+                    iconSize = 22.dp,
+                )
+            }
             Column(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.Center)
+                    .padding(vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CircleIconButton(
-                        icon = Icons.Rounded.Close,
-                        contentDescription = "close photo crop",
-                        onClick = close,
-                        size = 46.dp,
-                        iconSize = 22.dp,
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
                 Text(
                     text = "crop photo",
                     color = colors.ink,
@@ -474,11 +478,9 @@ internal fun ProfilePhotoCropDialog(
                         lineHeight = 17.sp,
                     ),
                 )
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.height(20.dp))
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 12.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     PillButton(

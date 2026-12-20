@@ -2,6 +2,11 @@
 
 What changed in each version of watts up. APK downloads are on the [Releases page](https://github.com/crqch/wattsup/releases).
 
+## 0.4.12
+
+- **Crop editor actions always visible:** the crop circle, title, hint and `cancel` / `use photo` buttons now form a vertically centered group with reserved bottom breathing room instead of anchoring actions to the window bottom (which dialog windows can place past the display edge).
+- **Version:** bumped to 0.4.12 (versionCode 23); full suite 207 tests, lite suite 210 tests, lint 0 errors.
+
 ## 0.4.11
 
 - **Crop dialog window height:** the crop editor dialog now forces its window to match-parent height instead of wrapping content, so the `cancel` / `use photo` action row stays inside the display above the gesture bar.
