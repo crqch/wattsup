@@ -15,7 +15,9 @@ transparent counting-guide illustrations) and all typefaces are open source.
 > replaced by finger-following tab dragging with velocity-driven horizontal blur/stretch and slide
 > transitions; profile photo editing is triggered by pressing the picture/camera badge (small X
 > removes it) instead of text buttons; rolling-number blur render effects are cached per quantized
-> radius. Version is `0.4.6` / version code `17`.
+> radius; the finish-session drawer slides/drags like a real bottom sheet; detector thresholds rise
+> (balanced 1.28× down / 1.08× return) with a 380 ms DOWN dwell to reject quick head/chin dips.
+> Version is `0.4.6` / version code `17`.
 >
 > **0.4.5 revision note:** rolling-number hardware blur and trail fallback are restored; a branded
 > startup loading screen gates settings/Room/dashboard/global-cache/achievement warmup so Home's

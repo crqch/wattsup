@@ -9,7 +9,9 @@ What changed in each version of watts up. APK downloads are on the [Releases pag
 - **Interactive profile tab drag:** removed the old pull-up stagger reveal entirely. Profile tab content now follows the finger while dragging, applies velocity-driven horizontal blur/stretch like the segmented selector pill, resists at the first/last tab, snaps back below threshold, and slides out/in when switching tabs.
 - **Photo picker on the picture itself:** removed the `change photo` / `remove` text buttons from the edit-profile sheet and onboarding. Pressing the profile picture (or its camera badge) opens the native picker; a small X badge removes the photo when one is set.
 - **RollingNumber blur cache:** restored blur render effects reuse quantized `BlurEffect` instances across frames instead of allocating a new blur every frame, reducing residual launch animation cost while keeping the blur.
-- **Version:** bumped to 0.4.6 (versionCode 17); full suite 202 tests, lite suite 205 tests, lint 0 errors.
+- **Finish-session drawer:** now slides in with a spring + fading scrim instead of popping, follows vertical drag gestures from the handle/sheet, dismisses on drag past threshold or downward velocity, snaps back otherwise, and animates out before keep-going/finish callbacks.
+- **Detector less sensitive:** raised `relaxed` / `balanced` / `strict` thresholds (balanced now 1.28× down / 1.08× return vs 1.12× / 1.035×), raw samples build confirmation counts so ~10 fps reps still register, and a 380 ms minimum DOWN dwell cancels quick chin/head dips instead of counting them.
+- **Version:** bumped to 0.4.6 (versionCode 17); full suite 204 tests, lite suite 207 tests, lint 0 errors.
 
 ## 0.4.5
 

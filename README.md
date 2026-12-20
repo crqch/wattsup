@@ -101,8 +101,8 @@ To point a debug build at your local server, pass `-PwattsupServerUrl=http://10.
 ### Tests
 
 ```bash
-./gradlew :app:testFullDebugUnitTest   # 202 tests
-./gradlew :app:testLiteDebugUnitTest   # 205 tests
+./gradlew :app:testFullDebugUnitTest   # 204 tests
+./gradlew :app:testLiteDebugUnitTest   # 207 tests
 cd server && bun test                  # 16 tests
 ```
 
