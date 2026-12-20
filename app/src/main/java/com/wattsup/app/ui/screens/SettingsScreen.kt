@@ -82,6 +82,7 @@ import com.wattsup.app.domain.GoogleDriveAction
 import com.wattsup.app.domain.GoogleDriveState
 import com.wattsup.app.domain.Sensitivity
 import com.wattsup.app.domain.Settings
+import com.wattsup.app.domain.TelemetryUiState
 import com.wattsup.app.domain.ThemeMode
 import com.wattsup.app.domain.WeekStart
 import com.wattsup.app.ui.components.CircleIconButton
@@ -103,12 +104,15 @@ import com.wattsup.app.ui.theme.JetBrainsMono
 import com.wattsup.app.ui.theme.WattsTheme
 import com.wattsup.app.ui.theme.WattsType
 import com.wattsup.app.ui.theme.FieldBlack
+import com.wattsup.app.ui.theme.WorkoutBg
 import com.wattsup.app.ui.theme.WorkoutDanger
 import com.wattsup.app.ui.theme.WorkoutDock
 import com.wattsup.app.ui.theme.WorkoutFaint
+import com.wattsup.app.ui.theme.WorkoutGlass
 import com.wattsup.app.ui.theme.WorkoutGlassBorder
 import com.wattsup.app.ui.theme.WorkoutMuted
 import com.wattsup.app.ui.theme.WorkoutText
+import com.wattsup.app.ui.theme.WorkoutVolt
 import com.wattsup.app.util.AppHaptics
 import com.wattsup.app.util.formatClockTime
 import com.wattsup.app.util.formatCount
@@ -123,6 +127,7 @@ private sealed interface SettingsDialog {
     data object Server : SettingsDialog
     data object ClearHistory : SettingsDialog
     data object ReminderTime : SettingsDialog
+    data object Telemetry : SettingsDialog
 }
 
 /**
@@ -157,6 +162,14 @@ fun SettingsScreen(
     onRestoreFromGoogleDrive: () -> Unit = {},
     onConfirmGoogleDriveRestore: () -> Unit = {},
     onCancelGoogleDriveRestore: () -> Unit = {},
+    onSetReviewOverlayEnabled: (Boolean) -> Unit = {},
+    onSetTelemetryRecordingEnabled: (Boolean) -> Unit = {},
+    telemetryState: TelemetryUiState = TelemetryUiState(),
+    telemetryMessage: String? = null,
+    onDismissTelemetryMessage: () -> Unit = {},
+    onStartReviewWorkout: () -> Unit = {},
+    onExportTelemetry: (String, Uri) -> Unit = { _, _ -> },
+    onDeleteTelemetrySessions: () -> Unit = {},
 ) {
     val colors = WattsTheme.colors
     val context = LocalContext.current
@@ -166,11 +179,19 @@ fun SettingsScreen(
     var notificationsBlocked by remember { mutableStateOf(false) }
     var advancedExpanded by remember { mutableStateOf(false) }
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingTelemetryExport by remember { mutableStateOf<String?>(null) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
         if (uri != null) onExportData(uri)
+    }
+    val telemetryExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        val fileName = pendingTelemetryExport
+        pendingTelemetryExport = null
+        if (uri != null && fileName != null) onExportTelemetry(fileName, uri)
     }
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -613,7 +634,11 @@ fun SettingsScreen(
                     )
                     SettingRow(
                         title = "advanced",
-                        subtitle = "your data, exports and local reset",
+                        subtitle = if (BuildConfig.DETECTOR_REVIEW && BuildConfig.CAMERA_COUNTING) {
+                            "your data, exports and detector review"
+                        } else {
+                            "your data, exports and local reset"
+                        },
                         titleColor = WorkoutText,
                         subtitleColor = WorkoutMuted,
                         onClick = { advancedExpanded = !advancedExpanded },
@@ -677,6 +702,81 @@ fun SettingsScreen(
                                     Chevron(tint = if (hasLocalData) WorkoutDanger else WorkoutFaint)
                                 },
                             )
+                            if (BuildConfig.DETECTOR_REVIEW && BuildConfig.CAMERA_COUNTING) {
+                                DarkSettingsDivider()
+                                SettingRow(
+                                    title = "review overlay",
+                                    subtitle = "show live face scale, baseline and threshold checks during a workout.",
+                                    titleColor = WorkoutText,
+                                    subtitleColor = WorkoutMuted,
+                                    trailing = {
+                                        WattsSwitch(
+                                            checked = settings.reviewOverlayEnabled,
+                                            onCheckedChange = onSetReviewOverlayEnabled,
+                                            contentDescription = "review overlay",
+                                            onTrackColor = WorkoutVolt,
+                                            offTrackColor = WorkoutGlass,
+                                            onThumbColor = WorkoutBg,
+                                            offThumbColor = WorkoutMuted,
+                                            offBorderColor = WorkoutGlassBorder,
+                                        )
+                                    },
+                                )
+                                DarkSettingsDivider()
+                                SettingRow(
+                                    title = "record telemetry",
+                                    subtitle = "save per-frame samples and events for each workout. local only, never images.",
+                                    titleColor = WorkoutText,
+                                    subtitleColor = WorkoutMuted,
+                                    trailing = {
+                                        WattsSwitch(
+                                            checked = settings.telemetryRecordingEnabled,
+                                            onCheckedChange = onSetTelemetryRecordingEnabled,
+                                            contentDescription = "record telemetry",
+                                            onTrackColor = WorkoutVolt,
+                                            offTrackColor = WorkoutGlass,
+                                            onThumbColor = WorkoutBg,
+                                            offThumbColor = WorkoutMuted,
+                                            offBorderColor = WorkoutGlassBorder,
+                                        )
+                                    },
+                                )
+                                DarkSettingsDivider()
+                                SettingRow(
+                                    title = "start review workout",
+                                    subtitle = if (telemetryState.recording) {
+                                        "recording now · finish the workout to save the session."
+                                    } else {
+                                        "turn both on and start a workout with the review overlay."
+                                    },
+                                    titleColor = WorkoutText,
+                                    subtitleColor = WorkoutMuted,
+                                    onClick = onStartReviewWorkout,
+                                    trailing = { Chevron(tint = WorkoutMuted) },
+                                )
+                                DarkSettingsDivider()
+                                val latestSession = telemetryState.sessions.firstOrNull()
+                                SettingRow(
+                                    title = "recorded sessions",
+                                    subtitle = if (latestSession == null) {
+                                        "no sessions recorded yet."
+                                    } else {
+                                        "${telemetryState.sessions.size} saved · latest ${
+                                            formatLongDateTime(latestSession.savedAtMs, is24Hour = is24Hour)
+                                        }"
+                                    },
+                                    titleColor = WorkoutText,
+                                    subtitleColor = WorkoutMuted,
+                                    onClick = if (latestSession != null) {
+                                        { dialog = SettingsDialog.Telemetry }
+                                    } else {
+                                        null
+                                    },
+                                    trailing = {
+                                        Chevron(tint = if (latestSession != null) WorkoutMuted else WorkoutFaint)
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -753,6 +853,73 @@ fun SettingsScreen(
                 dialog = null
             },
         )
+
+        SettingsDialog.Telemetry -> WattsBottomSheet(
+            onDismissRequest = { dialog = null },
+            containerColor = WorkoutDock,
+            contentColor = WorkoutText,
+            handleColor = WorkoutMuted.copy(alpha = 0.55f),
+        ) {
+            Text(
+                text = "recorded sessions",
+                color = WorkoutText,
+                style = WattsType.dialogTitle,
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = "numeric face-scale telemetry only. no camera frames or images are saved.",
+                color = WorkoutMuted,
+                style = WattsType.body.copy(fontSize = 14.sp, lineHeight = 19.sp),
+            )
+            Spacer(Modifier.height(12.dp))
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                telemetryState.sessions.forEach { info ->
+                    val displayName = info.fileName
+                        .removePrefix("wattsup-telemetry-")
+                        .removeSuffix(".json")
+                    val kb = ((info.sizeBytes + 1023) / 1024).coerceAtLeast(1)
+                    SettingRow(
+                        title = displayName,
+                        subtitle = "${formatLongDateTime(info.savedAtMs, is24Hour = is24Hour)} · $kb KB",
+                        titleColor = WorkoutText,
+                        subtitleColor = WorkoutMuted,
+                        onClick = {
+                            pendingTelemetryExport = info.fileName
+                            dialog = null
+                            telemetryExportLauncher.launch(info.fileName)
+                        },
+                        trailing = { Chevron(tint = WorkoutMuted) },
+                    )
+                    DarkSettingsDivider()
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                PillButton(
+                    text = "clear all",
+                    onClick = {
+                        onDeleteTelemetrySessions()
+                        dialog = null
+                    },
+                    style = PillStyle.Glass,
+                    height = 52.dp,
+                    modifier = Modifier.weight(1f),
+                )
+                PillButton(
+                    text = "done",
+                    onClick = { dialog = null },
+                    height = 52.dp,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
 
         null -> Unit
     }
@@ -843,6 +1010,26 @@ fun SettingsScreen(
             PillButton(
                 text = "ok",
                 onClick = onDismissBackupMessage,
+                modifier = Modifier.fillMaxWidth(),
+                height = 52.dp,
+            )
+        }
+    }
+
+    if (telemetryMessage != null) {
+        WattsDialog(
+            onDismissRequest = onDismissTelemetryMessage,
+            title = "telemetry",
+        ) {
+            Text(
+                text = telemetryMessage,
+                color = colors.inkMuted,
+                style = WattsType.body.copy(fontSize = 15.sp, lineHeight = 21.sp),
+            )
+            Spacer(Modifier.height(20.dp))
+            PillButton(
+                text = "ok",
+                onClick = onDismissTelemetryMessage,
                 modifier = Modifier.fillMaxWidth(),
                 height = 52.dp,
             )

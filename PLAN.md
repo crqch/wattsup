@@ -9,6 +9,16 @@ data shapes and API contracts) lives here. No external artwork, screenshots, fon
 required; all graphics are original to this project (vector / Canvas drawings plus generated
 transparent counting-guide illustrations) and all typefaces are open source.
 
+> **0.4.0 revision note:** temporary detector-review tooling (`BuildConfig.DETECTOR_REVIEW`) adds a
+> live workout overlay with raw/smoothed face scale, baseline, thresholds and confirmation counters
+> plus an UP CHECK diagnosis, and records numeric per-frame telemetry and workout events to local
+> JSON sessions that can be exported and analyzed with `tools/analyze_detector_telemetry.py`
+> (see [`docs/DETECTOR_REVIEW.md`](docs/DETECTOR_REVIEW.md)). No camera frames or images are saved.
+> Telemetry-driven tuning lowers confirmation to time-gated low-frame-rate thresholds, preserves
+> pending confirmations across short face-loss gaps, caps baseline drift after gaps, adapts the
+> baseline symmetrically at calm tops and adds a peak-relative return fallback for stale baselines.
+> Version is `0.4.0` / version code `11`.
+>
 > **0.3.7 revision note:** the wider Plus Jakarta Sans replaces Inter Tight across the app and
 > widget renderer. Home and Settings use inverse bottom-radius panels over a black field. Workout
 > haptics use direct platform vibrator effects with a Settings toggle, and a first-launch camera
@@ -547,7 +557,7 @@ Black lower field, in order:
 
 6. **about** (dark themed even in light mode): section label in `WorkoutMuted`, then a rounded-28
    `WorkoutDock` card with a `WorkoutGlassBorder` hairline and `WorkoutText`/`WorkoutMuted` rows:
-   `version` (`0.3.7 (10)` full, `0.3.7-lite (10)` lite, read from `BuildConfig.APP_VERSION_LABEL`),
+   `version` (`0.4.0 (11)` full, `0.4.0-lite (11)` lite, read from `BuildConfig.APP_VERSION_LABEL`),
    `open source` (`GPL-3.0 · view the code on GitHub`), `privacy` (`what leaves your phone, in plain
    words`, chevron → plain-language privacy dialog), `licences` (`open-source software and fonts`,
    chevron → dialog listing Plus Jakarta Sans OFL, JetBrains Mono OFL, AndroidX, OkHttp, Kotlin,
@@ -555,9 +565,10 @@ Black lower field, in order:
 7. **credits**: centered 21 sp `watts` wordmark and `free & open source · made to move.` above the
    navigation-bar inset.
 8. **advanced** (animated collapsible accordion, absolute bottom): a dark card whose top row is
-   `advanced` with subtitle `your data, exports and local reset` and a rotating chevron; tapping
-   animates the rows open/closed with expand/shrink height plus fade over about 220-260 ms, and
-   reveals the dark `your data` rows:
+   `advanced` with subtitle `your data, exports and detector review` in full builds (or
+   `your data, exports and local reset` when detector review is unavailable) and a rotating
+   chevron; tapping animates the rows open/closed with expand/shrink height plus fade over about
+   220-260 ms, and reveals the dark `your data` rows plus optional detector-review controls:
    - `export data` (*"save a JSON backup of your workouts and start date."*) opens Android's
      CreateDocument file picker with a suggested JSON filename; writes a readable `wattsup-backup`
      schema v1 file containing every workout and the effective tracking start date. Result dialogs
@@ -579,6 +590,11 @@ Black lower field, in order:
      entries, resets the local shared-reps counter to 0 and sets the tracking start date to
      today; settings and opt-in choice stay intact.
    - Backup result/failure messages open in a dialog with an `ok` action.
+   - When `BuildConfig.DETECTOR_REVIEW` is enabled in the full edition, dark divider-separated rows
+     inside the same accordion expose `review overlay` and `record telemetry` switches (volt/glass
+     dark styling), `start review workout`, and `recorded sessions` (opens the dark sessions sheet
+     with per-session export and clear all). Telemetry is local numeric data only; see
+     [`docs/DETECTOR_REVIEW.md`](docs/DETECTOR_REVIEW.md).
 
 `SegmentedControl` animates its ink pill with an interruptible spring and velocity-driven
 horizontal blur applied in a `graphicsLayer` render effect (sampled on every animated frame),
@@ -651,39 +667,47 @@ jitter. The largest detected face is used when ML Kit returns more than one.
   to that point, so an early outlier cannot pull it. The user is expected to be in the top/plank
   position while it calibrates (`calibrating · hold your plank`). Face-loss frames pause the
   calibration without throwing away samples already collected.
-- While in the **UP** phase, if the smoothed scale is below `B`, the baseline slowly follows it
-  down (`B += 0.06 * (scale - B)`). This makes the tracker tolerant of a user who starts closer to
-  the floor, or who drifts backward during a set. The baseline never drifts upward during UP.
+- While in the **UP** phase, the baseline slowly follows the smoothed scale down (`B += 0.06 *
+  (smoothed - B)`) and, when no down confirmation is pending and the signal is still calm below
+  `downRatio - 0.02`, gently follows it upward (`B += 0.02 * (smoothed - B)`). This handles users
+  who start closer/farther from the phone or shift during a set. Drift uses a delta capped at
+  150 ms and is skipped on the first frame after a face-loss gap longer than 250 ms, so one low
+  post-gap reading cannot collapse the baseline.
+- A peak-relative return fallback (`smoothed` and raw both below 55 % of the deepest smoothed scale
+  seen in DOWN) closes a rep when the top baseline drifted low, then re-anchors the baseline
+  toward the return level.
 
 ### 4.3 State machine
 
 Sensitivity presets (ratios relative to baseline):
 
-| Preset | `downRatio` | `upRatio` | Confirm frames | Cooldown |
-| --- | --- | --- | --- | --- |
-| `relaxed` | 1.06 | 1.015 | 2 | 380 ms |
-| `balanced` (default) | 1.12 | 1.035 | 3 | 450 ms |
-| `strict` | 1.20 | 1.06 | 4 | 520 ms |
+| Preset | `downRatio` | `upRatio` | Confirm frames | Min confirm window | Cooldown |
+| --- | --- | --- | --- | --- | --- |
+| `relaxed` | 1.06 | 1.015 | 2 | 60 ms | 380 ms |
+| `balanced` (default) | 1.12 | 1.035 | 2 | 70 ms | 450 ms |
+| `strict` | 1.20 | 1.06 | 3 | 100 ms | 520 ms |
 
-"Confirm frames" is the number of consecutive frames for which **both** the smoothed value and
-the current raw sample must satisfy the threshold, plus a time window of
-`(confirmFrames - 1) * 50 ms` so high-frame-rate glitches cannot confirm a rep faster than the
-original 20 fps pacing (balanced needs about 100 ms of sustained motion). The raw-sample
-requirement rejects one- or two-frame face-box glitches before they can enter DOWN: the EMA tail
-from a spike still sits above the threshold for a few frames, but without matching raw frames the
-confirmation counter resets to zero.
+The DOWN transition requires `confirmFrames` valid frames for which **both** the smoothed value
+and the current raw sample clear `downRatio`, spanning at least the min confirm window. This
+still rejects one- and two-frame spikes at 20+ fps (two 50 ms frames span 50 ms, below 70 ms) while
+counting a real two-frame descent at ~10 fps (two 95 ms frames). Pending confirmations survive
+short face-loss gaps (up to 1 s) because ML Kit often loses the very close face at the bottom of a
+push-up. The UP transition accepts one valid frame where both smoothed and raw are below `upRatio`,
+or the peak-relative fallback triggers.
 
 ```
 UP:
-  if smoothed > B * downRatio AND raw > B * downRatio for `confirm` consecutive frames
-     AND time since last rep >= cooldown:
-      → DOWN (reset up counter, depth = 1)
-  if smoothed < B: B slowly follows smoothed down (baseline drift)
+  if smoothed > B * downRatio AND raw > B * downRatio for `confirmFrames` valid frames
+     spanning >= confirmMinMs AND time since last rep >= cooldown:
+      → DOWN (reset up counter, depth = 1, peak = smoothed)
+  gently track B toward smoothed on normal frames (down always; up only at calm top)
   else: reset down counter
 
 DOWN:
-  if smoothed < B * upRatio AND raw < B * upRatio for `confirm` consecutive frames:
-      emit 1 rep; lastRepAt = now; → UP (depth falls back toward top level)
+  peak = max(peak, smoothed)
+  if (smoothed < B * upRatio AND raw < B * upRatio)
+     OR (smoothed < peak * 0.55 AND raw < peak * 0.55):
+      emit 1 rep; lastRepAt = now; → UP (re-anchor B if only the peak rule matched)
   else: reset up counter
 ```
 
@@ -693,8 +717,9 @@ clamped to 0..1. While DOWN the meter stays mostly filled until the rep returns 
 
 ### 4.4 Robustness
 
-- **No face for > 1.5 s:** drop confirmations; if in DOWN, return to UP without counting. Keep the
-  baseline; when the face returns, continue tracking. Status shows `find a spot for your phone`.
+- **No face for > 1.5 s:** drop confirmations; if in DOWN, return to UP without counting. Short
+  face-loss gaps (≤ 1 s) preserve pending confirmation counters. Keep the baseline; when the face
+  returns, continue tracking. Status shows `find a spot for your phone`.
 - **Paused / rest / camera off:** no samples are consumed; analyzer skips frames immediately and
   closes each `ImageProxy`. Resume resets to Calibrating.
 - **Performance:** CameraX delivers only the latest frame (`STRATEGY_KEEP_ONLY_LATEST`), and
@@ -1250,7 +1275,7 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
   failure.
 - **Lite edition tests (`LiteEditionTest`, 3 tests in `src/testLite`):** manual-only onboarding copy
   and footer, settings with `manual counting` copy and no sensitivity/camera guide plus the
-  `0.3.7-lite (10)` version row, and `WorkoutRoute` reporting camera inactive with no camera controls
+  `0.4.0-lite (11)` version row, and `WorkoutRoute` reporting camera inactive with no camera controls
   while manual `+1` still fires.
 - **End-to-end wiring tests (6 tests):** `AppIntegrationTest` drives the real `WattsApp` +
   `MainViewModel` + `AppContainer` (DataStore, Room, repositories) through onboarding -> keep it
@@ -1352,9 +1377,9 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
 ### 7.3 Release checklist
 
 1. Release candidate work stays on the `dev` branch; merge to `main` and tag only after sign-off.
-   Version is `0.3.7` / version code `10` in `app/build.gradle.kts`; the version row reads
-   `BuildConfig.APP_VERSION_LABEL` per edition (`0.3.7 (10)` full, `0.3.7-lite (10)` lite). `main`
-   stays at the last published release (`0.2.0`) until sign-off; no `0.3.7` tag or GitHub release
+   Version is `0.4.0` / version code `11` in `app/build.gradle.kts`; the version row reads
+   `BuildConfig.APP_VERSION_LABEL` per edition (`0.4.0 (11)` full, `0.4.0-lite (11)` lite). `main`
+   stays at the last published release (`0.3.7`) until sign-off; no `0.4.0` tag or GitHub release
    is created beforehand.
 2. Confirm the default server URL points at the deployed HTTPS endpoint
    (`https://wattsup.crqch.dev`) or override with `-PwattsupServerUrl=https://...`.
@@ -1383,7 +1408,7 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
 
 ---
 
-## 8. Out of scope for 0.3.7 / next ideas
+## 8. Out of scope for 0.4.0 / next ideas
 
 - Saving additional heatmap achievement emojis from the UI beyond the first-day chick: the
   `(date, emoji, rotationDegrees, label)` badge list and day drawer already render any pinned

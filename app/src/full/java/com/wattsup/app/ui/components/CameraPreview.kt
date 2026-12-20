@@ -36,6 +36,7 @@ import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetector
 import com.google.mlkit.vision.face.FaceDetectorOptions
 import com.wattsup.app.data.CameraPerformanceProbe
+import com.wattsup.app.domain.FaceFrameInfo
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -49,6 +50,7 @@ import kotlin.math.sqrt
 class FaceAnalyzer(
     private val isActive: () -> Boolean,
     private val onSample: (faceFound: Boolean, faceScale: Float, timestampMs: Long) -> Unit,
+    private val onFaceFrame: (FaceFrameInfo) -> Unit = {},
 ) : ImageAnalysis.Analyzer {
 
     private companion object {
@@ -136,6 +138,8 @@ class FaceAnalyzer(
             detector().process(input)
                 .addOnSuccessListener { faces ->
                     if (!closed) {
+                        val completedAt = SystemClock.elapsedRealtime()
+                        val detectLatencyMs = (completedAt - startedAt).coerceAtLeast(0L)
                         // Pick the largest face so a person in the background cannot replace the
                         // user's own face as the primary tracking target.
                         val face = faces.maxByOrNull { candidate ->
@@ -145,6 +149,18 @@ class FaceAnalyzer(
                         }
                         val box = face?.boundingBox
                         if (box == null || frameWidth <= 0f || frameHeight <= 0f) {
+                            onFaceFrame(
+                                FaceFrameInfo(
+                                    timestampMs = startedAt,
+                                    faceFound = false,
+                                    faceScale = 0f,
+                                    frameWidth = frameWidth.toInt(),
+                                    frameHeight = frameHeight.toInt(),
+                                    rotationDegrees = rotation,
+                                    faceCount = faces.size,
+                                    detectLatencyMs = detectLatencyMs,
+                                ),
+                            )
                             onSample(false, 0f, startedAt)
                         } else {
                             // sqrt(box area / frame area) is rotation-invariant: swapping width and
@@ -152,12 +168,52 @@ class FaceAnalyzer(
                             val area = box.width().coerceAtLeast(0).toFloat() *
                                 box.height().coerceAtLeast(0).toFloat()
                             val scale = sqrt(area / (frameWidth * frameHeight))
-                            onSample(true, if (scale.isFinite()) scale else 0f, startedAt)
+                            val safeScale = if (scale.isFinite()) scale else 0f
+                            // ML Kit returns boxes in the upright (rotated) image coordinate space.
+                            val swapped = rotation == 90 || rotation == 270
+                            val uprightWidth = if (swapped) frameHeight else frameWidth
+                            val uprightHeight = if (swapped) frameWidth else frameHeight
+                            val boxLeft = (box.left / uprightWidth).coerceIn(0f, 1f)
+                            val boxTop = (box.top / uprightHeight).coerceIn(0f, 1f)
+                            val boxRight = (box.right / uprightWidth).coerceIn(0f, 1f)
+                            val boxBottom = (box.bottom / uprightHeight).coerceIn(0f, 1f)
+                            onFaceFrame(
+                                FaceFrameInfo(
+                                    timestampMs = startedAt,
+                                    faceFound = true,
+                                    faceScale = safeScale,
+                                    frameWidth = frameWidth.toInt(),
+                                    frameHeight = frameHeight.toInt(),
+                                    rotationDegrees = rotation,
+                                    faceCount = faces.size,
+                                    boxLeft = boxLeft,
+                                    boxTop = boxTop,
+                                    boxRight = boxRight,
+                                    boxBottom = boxBottom,
+                                    detectLatencyMs = detectLatencyMs,
+                                ),
+                            )
+                            onSample(true, safeScale, startedAt)
                         }
                     }
                 }
                 .addOnFailureListener {
-                    if (!closed) onSample(false, 0f, startedAt)
+                    if (!closed) {
+                        val completedAt = SystemClock.elapsedRealtime()
+                        onFaceFrame(
+                            FaceFrameInfo(
+                                timestampMs = startedAt,
+                                faceFound = false,
+                                faceScale = 0f,
+                                frameWidth = frameWidth.toInt(),
+                                frameHeight = frameHeight.toInt(),
+                                rotationDegrees = rotation,
+                                faceCount = 0,
+                                detectLatencyMs = (completedAt - startedAt).coerceAtLeast(0L),
+                            ),
+                        )
+                        onSample(false, 0f, startedAt)
+                    }
                 }
                 .addOnCompleteListener {
                     processing.set(false)
@@ -168,7 +224,17 @@ class FaceAnalyzer(
             // native library the same as a failed frame so counting falls back to manual +1.
             processing.set(false)
             imageProxy.close()
-            if (!closed) onSample(false, 0f, startedAt)
+            if (!closed) {
+                onFaceFrame(
+                    FaceFrameInfo(
+                        timestampMs = startedAt,
+                        faceFound = false,
+                        faceScale = 0f,
+                        detectLatencyMs = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L),
+                    ),
+                )
+                onSample(false, 0f, startedAt)
+            }
         }
     }
 }
@@ -187,12 +253,14 @@ fun WorkoutCameraPreview(
     isAnalyzing: Boolean,
     onSample: (faceFound: Boolean, faceScale: Float, timestampMs: Long) -> Unit,
     onCameraError: () -> Unit,
+    onFaceFrame: (FaceFrameInfo) -> Unit = {},
     modifier: Modifier = Modifier,
     lifecycleOwner: LifecycleOwner = LocalLifecycleOwner.current,
 ) {
     val context = LocalContext.current
     val latestOnSample = rememberUpdatedState(onSample)
     val latestOnError = rememberUpdatedState(onCameraError)
+    val latestOnFaceFrame = rememberUpdatedState(onFaceFrame)
     val analyzingFlag = remember { AtomicBoolean(isAnalyzing) }
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     val analyzer = remember {
@@ -200,6 +268,9 @@ fun WorkoutCameraPreview(
             isActive = { analyzingFlag.get() },
             onSample = { found, scale, timestamp ->
                 latestOnSample.value(found, scale, timestamp)
+            },
+            onFaceFrame = { frame ->
+                latestOnFaceFrame.value(frame)
             },
         )
     }

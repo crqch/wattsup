@@ -13,8 +13,11 @@ import org.junit.Test
  */
 class RepCounterTest {
 
-    private class Driver(val preset: Sensitivity = Sensitivity.BALANCED) {
-        val counter = RepCounter(preset)
+    private class Driver(
+        val preset: Sensitivity = Sensitivity.BALANCED,
+        diagnostics: Boolean = false,
+    ) {
+        val counter = RepCounter(preset).also { it.setDiagnosticsEnabled(diagnostics) }
         var timeMs = 0L
         val phase: TrackingPhase get() = counter.state.value.phase
         val state: TrackingState get() = counter.state.value
@@ -39,6 +42,11 @@ class RepCounterTest {
                 total += result
             }
             return total
+        }
+
+        fun detailedSample(scale: Float, stepMs: Long = 50L): CounterSample {
+            timeMs += stepMs
+            return counter.onSampleDetailed(isFaceFound = true, faceScale = scale, timestampMs = timeMs)
         }
 
         fun ramp(from: Float, to: Float, frames: Int, stepMs: Long = 50L): Int {
@@ -358,6 +366,94 @@ class RepCounterTest {
         driver.calibrate(0.20f)
         assertTrue(driver.state.enabled)
         assertEquals(1, driver.repCycle())
+    }
+
+    @Test
+    fun tenFpsQuickRepsWithFaceLossAtBottomAllCount() {
+        val driver = Driver(Sensitivity.BALANCED)
+        driver.calibrate(0.35f, stepMs = 95L)
+        var total = 0
+        repeat(4) {
+            // Two-frame descent enters DOWN despite the slow ~10 fps stream.
+            assertEquals(0, driver.sample(0.48f, stepMs = 95L))
+            assertEquals(0, driver.sample(0.62f, stepMs = 95L))
+            assertEquals(TrackingPhase.DOWN, driver.phase)
+            // ML Kit loses the close face at the bottom for ~0.6 s.
+            assertEquals(0, driver.absent(frames = 6, stepMs = 95L))
+            assertEquals(TrackingPhase.DOWN, driver.phase)
+            // A single valid top frame is enough to close the rep.
+            val reps = driver.sample(0.32f, stepMs = 95L) + driver.sample(0.34f, stepMs = 95L)
+            assertEquals("rep ${it + 1}", 1, reps)
+            assertEquals(TrackingPhase.UP, driver.phase)
+            total += reps
+            // Brief top plateau before the next quick rep (also clears the 450 ms cooldown).
+            assertEquals(0, driver.sample(0.35f, frames = 5, stepMs = 95L))
+        }
+        assertEquals(4, total)
+    }
+
+    @Test
+    fun shortFaceLossKeepsPartialDownConfirmation() {
+        val driver = Driver(Sensitivity.BALANCED, diagnostics = true)
+        driver.calibrate(0.20f)
+        assertEquals(0, driver.sample(0.27f))
+        assertEquals(1, driver.state.downConfirm)
+        assertEquals(0, driver.absent(frames = 4, stepMs = 50L))
+        // Preserved partial evidence resumes across the short gap and enters DOWN.
+        assertEquals(0, driver.sample(0.27f))
+        assertEquals(TrackingPhase.DOWN, driver.phase)
+        assertEquals(1, driver.ramp(0.27f, 0.20f, frames = 6) + driver.sample(0.20f, frames = 4))
+    }
+
+    @Test
+    fun postGapLowOutlierDoesNotCollapseBaseline() {
+        val driver = Driver(Sensitivity.BALANCED)
+        driver.calibrate(0.20f)
+        val before = driver.state.baseline
+        driver.absent(frames = 7, stepMs = 100L)
+        val outlier = driver.detailedSample(0.14f, stepMs = 100L)
+        assertEquals(before, outlier.baseline, 0.0001f)
+        val next = driver.detailedSample(0.20f, stepMs = 100L)
+        assertTrue("baseline should stay near the top, was ${next.baseline}", next.baseline > before * 0.97f)
+    }
+
+    @Test
+    fun baselineDriftsUpwardAtCalmTop() {
+        val driver = Driver(Sensitivity.BALANCED)
+        driver.calibrate(0.20f)
+        // Top moves ~9 % closer, still below the down-confirmation zone (1.12x - 0.02 margin).
+        assertEquals(0, driver.sample(0.218f, frames = 80))
+        assertEquals(TrackingPhase.UP, driver.phase)
+        assertTrue("baseline should follow upward, was ${driver.state.baseline}", driver.state.baseline > 0.214f)
+    }
+
+    @Test
+    fun deepReturnAboveUpRatioCountsViaPeakFallback() {
+        val driver = Driver(Sensitivity.BALANCED)
+        driver.calibrate(0.20f)
+        assertEquals(0, driver.ramp(0.20f, 0.45f, frames = 6) + driver.sample(0.45f, frames = 4))
+        assertEquals(TrackingPhase.DOWN, driver.phase)
+        // Return only to 1.15x baseline (above the 1.035x up line), but far below the 0.45 peak.
+        var reps = 0
+        for (value in listOf(0.40f, 0.32f, 0.25f, 0.23f)) {
+            reps += driver.sample(value, frames = 1)
+        }
+        reps += driver.sample(0.23f, frames = 8)
+        assertEquals(1, reps)
+        assertEquals(TrackingPhase.UP, driver.phase)
+        assertTrue("peak fallback should re-anchor the baseline, was ${driver.state.baseline}", driver.state.baseline > 0.205f)
+    }
+
+    @Test
+    fun singleLowGlitchDuringDownDoesNotFinishRep() {
+        val driver = Driver(Sensitivity.BALANCED)
+        driver.calibrate(0.20f)
+        assertEquals(0, driver.ramp(0.20f, 0.30f, frames = 6) + driver.sample(0.30f, frames = 4))
+        assertEquals(TrackingPhase.DOWN, driver.phase)
+        assertEquals(0, driver.sample(0.14f, frames = 1))
+        assertEquals(TrackingPhase.DOWN, driver.phase)
+        assertEquals(0, driver.sample(0.30f, frames = 4))
+        assertEquals(1, driver.ramp(0.30f, 0.20f, frames = 6) + driver.sample(0.20f, frames = 4))
     }
 
     @Test

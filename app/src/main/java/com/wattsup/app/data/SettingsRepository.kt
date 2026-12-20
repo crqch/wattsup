@@ -47,6 +47,8 @@ class SettingsRepository(
         val CACHED_GLOBAL_TODAY = longPreferencesKey("cached_global_today")
         val CACHED_GLOBAL_WORKOUTS_TODAY = longPreferencesKey("cached_global_workouts_today")
         val CACHED_GLOBAL_AT = longPreferencesKey("cached_global_at")
+        val REVIEW_OVERLAY_ENABLED = booleanPreferencesKey("review_overlay_enabled")
+        val TELEMETRY_RECORDING_ENABLED = booleanPreferencesKey("telemetry_recording_enabled")
     }
 
     init {
@@ -78,6 +80,8 @@ class SettingsRepository(
             cachedGlobalToday = this[Keys.CACHED_GLOBAL_TODAY],
             cachedGlobalWorkoutsToday = this[Keys.CACHED_GLOBAL_WORKOUTS_TODAY],
             cachedGlobalAt = this[Keys.CACHED_GLOBAL_AT],
+            reviewOverlayEnabled = this[Keys.REVIEW_OVERLAY_ENABLED] ?: false,
+            telemetryRecordingEnabled = this[Keys.TELEMETRY_RECORDING_ENABLED] ?: false,
         )
     }
 
@@ -116,6 +120,11 @@ class SettingsRepository(
     suspend fun setWeekStart(value: WeekStart) = edit { it[Keys.WEEK_START] = value.storageValue }
 
     suspend fun setHapticsEnabled(enabled: Boolean) = edit { it[Keys.HAPTICS_ENABLED] = enabled }
+
+    suspend fun setReviewOverlayEnabled(enabled: Boolean) = edit { it[Keys.REVIEW_OVERLAY_ENABLED] = enabled }
+
+    suspend fun setTelemetryRecordingEnabled(enabled: Boolean) =
+        edit { it[Keys.TELEMETRY_RECORDING_ENABLED] = enabled }
 
     suspend fun setTrackingSince(isoDate: String) = edit { it[Keys.TRACKING_SINCE] = isoDate }
 

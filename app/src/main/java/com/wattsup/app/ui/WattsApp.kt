@@ -80,6 +80,10 @@ fun WattsApp(viewModel: MainViewModel) {
     val backupMessage by viewModel.backupMessage.collectAsStateWithLifecycle()
     val googleDriveState by viewModel.googleDriveState.collectAsStateWithLifecycle()
     val googleDriveAuthIntent by viewModel.googleDriveAuthIntent.collectAsStateWithLifecycle()
+    val telemetryState by viewModel.telemetryState.collectAsStateWithLifecycle()
+    val telemetryMessage by viewModel.telemetryMessage.collectAsStateWithLifecycle()
+    val reviewOverlay by viewModel.reviewOverlayEnabled.collectAsStateWithLifecycle()
+    val reviewSampleCount by viewModel.recordingSampleCount.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     val driveAuthLauncher = rememberLauncherForActivityResult(
@@ -186,6 +190,10 @@ fun WattsApp(viewModel: MainViewModel) {
                                     onFinishWorkout = viewModel::finishWorkout,
                                     onSkipPrepare = viewModel::skipPrepare,
                                     hapticsEnabled = settings.hapticsEnabled,
+                                    onFaceFrame = viewModel::onFaceFrame,
+                                    reviewOverlay = reviewOverlay,
+                                    reviewRecording = telemetryState.recording,
+                                    reviewSampleCount = reviewSampleCount,
                                 )
                             } else {
                                 // The session just ended; this exiting screen fades out while
@@ -255,6 +263,14 @@ fun WattsApp(viewModel: MainViewModel) {
                             onConfirmGoogleDriveRestore = viewModel::confirmGoogleDriveRestore,
                             onCancelGoogleDriveRestore = viewModel::cancelGoogleDriveRestore,
                             onSetHapticsEnabled = viewModel::setHapticsEnabled,
+                            onSetReviewOverlayEnabled = viewModel::setReviewOverlayEnabled,
+                            onSetTelemetryRecordingEnabled = viewModel::setTelemetryRecordingEnabled,
+                            telemetryState = telemetryState,
+                            telemetryMessage = telemetryMessage,
+                            onDismissTelemetryMessage = viewModel::clearTelemetryMessage,
+                            onStartReviewWorkout = viewModel::startReviewWorkout,
+                            onExportTelemetry = viewModel::exportTelemetry,
+                            onDeleteTelemetrySessions = viewModel::deleteTelemetrySessions,
                         )
                     }
             }

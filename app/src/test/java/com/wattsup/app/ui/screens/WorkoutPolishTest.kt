@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.wattsup.app.domain.ActiveWorkout
+import com.wattsup.app.domain.TrackingPhase
 import com.wattsup.app.domain.TrackingState
 import com.wattsup.app.domain.Workout
 import com.wattsup.app.ui.theme.WattsTheme
@@ -83,6 +84,56 @@ class WorkoutPolishTest {
         composeRule.onNodeWithContentDescription("SET 02").assertExists()
         composeRule.onNodeWithContentDescription("01:32").assertExists()
         composeRule.onNodeWithContentDescription("14").assertExists()
+    }
+
+    @Test
+    fun reviewOverlayShowsWhyReturnToTopIsNotCounting() {
+        setContent {
+            WorkoutScreen(
+                active = activeWorkout(),
+                tracking = TrackingState(
+                    enabled = true,
+                    phase = TrackingPhase.DOWN,
+                    faceFound = true,
+                    depth = 0.8f,
+                    baseline = 0.20f,
+                    rawScale = 0.22f,
+                    smoothedScale = 0.22f,
+                    smoothedRatio = 1.10f,
+                    rawRatio = 1.10f,
+                    downConfirm = 0,
+                    upConfirm = 0,
+                    sampleDeltaMs = 50L,
+                    downRatio = 1.12f,
+                    upRatio = 1.035f,
+                    confirmFrames = 3,
+                ),
+                cameraActive = true,
+                showCameraNudge = false,
+                nudgeText = "",
+                nudgeActionLabel = null,
+                onNudgeAction = {},
+                onToggleCamera = {},
+                onTogglePause = {},
+                onAddRep = {},
+                onFinishSet = {},
+                onAddRest = {},
+                onSkipRest = {},
+                onFinishWorkout = {},
+                hapticsEnabled = false,
+                reviewOverlay = true,
+                reviewRecording = true,
+                reviewSampleCount = 42,
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("DETECTOR REVIEW").assertExists()
+        composeRule.onNodeWithText("● REC 42").assertExists()
+        composeRule.onNodeWithText("UP CHECK  smooth FAIL  raw FAIL  upConf 0/3").assertExists()
+        composeRule.onNodeWithText(
+            "above up line by 0.0650x: both smooth and raw must be < 1.035x",
+        ).assertExists()
     }
 
     @Test

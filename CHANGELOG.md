@@ -2,6 +2,12 @@
 
 What changed in each version of watts up. APK downloads are on the [Releases page](https://github.com/crqch/wattsup/releases).
 
+## 0.4.0
+
+- **Detector review tooling (optional, in Settings → advanced):** added a live workout overlay showing face scale, smoothed value, baseline, thresholds, ratios, confirmation counters and an explicit UP CHECK diagnosis when a rep does not close. Added per-frame telemetry recording with local JSON session storage, export through the document picker, and a `tools/analyze_detector_telemetry.py` session analyzer. Controls (`review overlay`, `record telemetry`, `start review workout`, `recorded sessions`) live inside the Advanced accordion in Settings and are enabled via `BuildConfig.DETECTOR_REVIEW`; numeric telemetry only, no camera frames or images are saved.
+- **Detection tuning from telemetry:** lowered DOWN confirmation to time-gated 2 frames (balanced: 2 frames over ≥70 ms) so rapid reps at ~10 fps no longer reset every confirmation; the UP transition accepts one confirmed return frame; pending confirmations survive short face-loss gaps (≤1 s); baseline drift is delta-capped and skipped after gaps so a low post-gap reading cannot collapse it; baseline adapts upward at calm tops and re-anchors via a peak-relative return fallback. Replaying the recorded 61 s session now counts 26 reps instead of 8.
+- **Version:** bumped to 0.4.0 (versionCode 11); full suite 169 tests, lite suite 172 tests, lint 0 errors.
+
 ## 0.3.7
 
 - **Dark inverse panel contrast:** lifted the dark theme paper/panel and card surfaces to a slightly lighter charcoal and switched Home/Settings lower fields to pure black (`FieldBlack`), so the inverse bottom-radius paper panel over the black field is clearly visible in dark theme just like in light theme.

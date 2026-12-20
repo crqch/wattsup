@@ -91,6 +91,7 @@ import com.wattsup.app.ui.theme.InterTight
 import com.wattsup.app.ui.theme.JetBrainsMono
 import com.wattsup.app.ui.theme.WattsType
 import com.wattsup.app.ui.theme.WorkoutBg
+import com.wattsup.app.ui.theme.WorkoutDanger
 import com.wattsup.app.ui.theme.WorkoutDock
 import com.wattsup.app.ui.theme.WorkoutGlass
 import com.wattsup.app.ui.theme.WorkoutGlassBorder
@@ -111,6 +112,17 @@ import kotlinx.coroutines.launch
 
 /** Hold duration for finishing a set or confirming the end of a session. */
 const val HOLD_TO_FINISH_MS = 1_500L
+
+private val ReviewTextStyle = TextStyle(
+    fontFamily = JetBrainsMono,
+    fontWeight = FontWeight.Medium,
+    fontSize = 9.sp,
+    lineHeight = 12.sp,
+    letterSpacing = 0.1.sp,
+)
+
+private fun reviewFloat(value: Float, digits: Int): String =
+    String.format(Locale.US, "%.${digits}f", value)
 
 /**
  * Stateless full-screen workout UI. Sits on a fixed near-black palette so the camera preview,
@@ -137,6 +149,9 @@ fun WorkoutScreen(
     modifier: Modifier = Modifier,
     preview: (@Composable () -> Unit)? = null,
     hapticsEnabled: Boolean = true,
+    reviewOverlay: Boolean = false,
+    reviewRecording: Boolean = false,
+    reviewSampleCount: Int = 0,
 ) {
     val context = LocalContext.current
     val haptics = remember(context) { AppHaptics(context) }
@@ -270,6 +285,19 @@ fun WorkoutScreen(
                 )
             }
         }
+
+        if (reviewOverlay) {
+            DetectorReviewOverlay(
+                active = active,
+                tracking = tracking,
+                recording = reviewRecording,
+                sampleCount = reviewSampleCount,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 62.dp, start = 12.dp, end = 12.dp),
+            )
+        }
     }
 
     if (showFinishDialog) {
@@ -282,6 +310,133 @@ fun WorkoutScreen(
             },
             hapticsEnabled = hapticsEnabled,
         )
+    }
+}
+
+/**
+ * Temporary debug overlay showing the live face-scale signal, baseline, thresholds and
+ * confirmation counters. Makes it obvious why a return to the top position does or does not close
+ * a rep. Only shown when detector review is enabled in a debug build.
+ */
+@Composable
+private fun DetectorReviewOverlay(
+    active: ActiveWorkout,
+    tracking: TrackingState,
+    recording: Boolean,
+    sampleCount: Int,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    val phase = tracking.phase
+    val baseline = tracking.baseline
+    val fps = if (tracking.sampleDeltaMs > 0L) 1000f / tracking.sampleDeltaMs else 0f
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Color(0xD90A0C09), shape)
+            .border(1.dp, WorkoutGlassBorder, shape)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("DETECTOR REVIEW", color = WorkoutVolt, style = ReviewTextStyle)
+            Text(
+                text = if (recording) "● REC $sampleCount" else "OVERLAY ONLY",
+                color = if (recording) WorkoutVolt else WorkoutMuted,
+                style = ReviewTextStyle,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        val statusLine = when {
+            active.paused -> "paused · samples skipped"
+            active.resting -> "resting · samples skipped"
+            active.preparing -> "preparing · tracker idle"
+            phase == TrackingPhase.CALIBRATING ->
+                "calibrating ${(tracking.calibratingProgress * 100f).toInt()}% · samples ${tracking.calibrationSamples}" +
+                    if (tracking.faceFound) "" else " · no face"
+            !tracking.faceFound -> "phase ${phase.name} · NO FACE · confirmations reset"
+            else -> "phase ${phase.name} · face · ${reviewFloat(fps, 1)} fps · dt ${tracking.sampleDeltaMs}ms"
+        }
+        Text(
+            text = statusLine,
+            color = when {
+                !tracking.faceFound && phase != TrackingPhase.CALIBRATING -> WorkoutDanger
+                phase == TrackingPhase.UP -> WorkoutVolt
+                else -> WorkoutText
+            },
+            style = ReviewTextStyle,
+        )
+        if (phase != TrackingPhase.CALIBRATING && baseline > 0f) {
+            Text(
+                text = "raw ${reviewFloat(tracking.rawScale, 5)}  smooth ${reviewFloat(tracking.smoothedScale, 5)}  base ${reviewFloat(baseline, 5)}",
+                color = WorkoutMuted,
+                style = ReviewTextStyle,
+            )
+            Text(
+                text = "ratio ${reviewFloat(tracking.smoothedRatio, 4)}x  raw ${reviewFloat(tracking.rawRatio, 4)}x  down>${reviewFloat(tracking.downRatio, 3)}x  up<${reviewFloat(tracking.upRatio, 3)}x",
+                color = WorkoutMuted,
+                style = ReviewTextStyle,
+            )
+        }
+        if (!active.paused && !active.resting && !active.preparing) {
+            when (phase) {
+                TrackingPhase.DOWN -> {
+                    val smoothOk = tracking.faceFound && tracking.smoothedRatio > 0f &&
+                        tracking.smoothedRatio < tracking.upRatio
+                    val rawOk = tracking.faceFound && tracking.rawRatio > 0f &&
+                        tracking.rawRatio < tracking.upRatio
+                    Text(
+                        text = "UP CHECK  smooth ${if (smoothOk) "ok" else "FAIL"}  raw ${if (rawOk) "ok" else "FAIL"}  upConf ${tracking.upConfirm}/${tracking.confirmFrames}",
+                        color = if (smoothOk && rawOk) WorkoutVolt else WorkoutDanger,
+                        style = ReviewTextStyle,
+                    )
+                    when {
+                        !tracking.faceFound -> Text(
+                            text = "face lost: confirmations reset; 1.5s without face cancels DOWN",
+                            color = WorkoutDanger,
+                            style = ReviewTextStyle,
+                        )
+                        !smoothOk || !rawOk -> {
+                            val over = maxOf(tracking.smoothedRatio, tracking.rawRatio) - tracking.upRatio
+                            Text(
+                                text = "above up line by ${reviewFloat(over, 4)}x: both smooth and raw must be < ${reviewFloat(tracking.upRatio, 3)}x",
+                                color = WorkoutDanger,
+                                style = ReviewTextStyle,
+                            )
+                            Text(
+                                text = "baseline never drifts up; if your top reading is above baseline this rep stays open",
+                                color = WorkoutMuted,
+                                style = ReviewTextStyle,
+                            )
+                        }
+                        tracking.upConfirm < tracking.confirmFrames -> Text(
+                            text = "in range: hold top to confirm ${tracking.upConfirm}/${tracking.confirmFrames}",
+                            color = WorkoutMuted,
+                            style = ReviewTextStyle,
+                        )
+                        else -> Text(
+                            text = "confirming rep return…",
+                            color = WorkoutVolt,
+                            style = ReviewTextStyle,
+                        )
+                    }
+                }
+                TrackingPhase.UP -> {
+                    val smoothOk = tracking.faceFound && tracking.smoothedRatio > tracking.downRatio
+                    val rawOk = tracking.faceFound && tracking.rawRatio > tracking.downRatio
+                    Text(
+                        text = "DOWN CHECK smooth ${if (smoothOk) "ok" else "—"} raw ${if (rawOk) "ok" else "—"}  downConf ${tracking.downConfirm}/${tracking.confirmFrames} (${tracking.confirmMinMs}ms)  depth ${reviewFloat(tracking.depth, 2)}",
+                        color = if (smoothOk && rawOk) WorkoutVolt else WorkoutMuted,
+                        style = ReviewTextStyle,
+                    )
+                }
+                else -> Unit
+            }
+        }
     }
 }
 

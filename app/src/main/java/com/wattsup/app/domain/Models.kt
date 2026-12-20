@@ -26,11 +26,12 @@ enum class Sensitivity(
     val downRatio: Float,
     val upRatio: Float,
     val confirmFrames: Int,
+    val confirmMinMs: Long,
     val cooldownMs: Long,
 ) {
-    RELAXED("relaxed", "relaxed", 1.06f, 1.015f, 2, 380L),
-    BALANCED("balanced", "balanced", 1.12f, 1.035f, 3, 450L),
-    STRICT("strict", "strict", 1.20f, 1.06f, 4, 520L);
+    RELAXED("relaxed", "relaxed", 1.06f, 1.015f, 2, 60L, 380L),
+    BALANCED("balanced", "balanced", 1.12f, 1.035f, 2, 70L, 450L),
+    STRICT("strict", "strict", 1.20f, 1.06f, 3, 100L, 520L);
 
     companion object {
         fun from(value: String?): Sensitivity = entries.firstOrNull { it.storageValue == value } ?: BALANCED
@@ -70,6 +71,10 @@ data class Settings(
     val cachedGlobalToday: Long? = null,
     val cachedGlobalWorkoutsToday: Long? = null,
     val cachedGlobalAt: Long? = null,
+    /** Temporary detector review overlay (BuildConfig.DETECTOR_REVIEW). */
+    val reviewOverlayEnabled: Boolean = false,
+    /** Temporary telemetry recording for workout detector sessions. */
+    val telemetryRecordingEnabled: Boolean = false,
 )
 
 data class Workout(

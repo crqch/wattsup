@@ -467,6 +467,11 @@ fun WattsSwitch(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     contentDescription: String? = null,
+    onTrackColor: Color? = null,
+    offTrackColor: Color? = null,
+    onThumbColor: Color? = null,
+    offThumbColor: Color? = null,
+    offBorderColor: Color? = null,
 ) {
     val colors = WattsTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
@@ -478,17 +483,17 @@ fun WattsSwitch(
         )
     }
     val trackColor by animateColorAsState(
-        targetValue = if (checked) colors.ink else colors.surfaceAlt,
+        targetValue = if (checked) onTrackColor ?: colors.ink else offTrackColor ?: colors.surfaceAlt,
         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
         label = "switchTrack",
     )
     val borderColor by animateColorAsState(
-        targetValue = if (checked) Color.Transparent else colors.hairline,
+        targetValue = if (checked) Color.Transparent else offBorderColor ?: colors.hairline,
         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
         label = "switchBorder",
     )
     val thumbColor by animateColorAsState(
-        targetValue = if (checked) colors.onInk else colors.inkFaint,
+        targetValue = if (checked) onThumbColor ?: colors.onInk else offThumbColor ?: colors.inkFaint,
         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
         label = "switchThumbColor",
     )

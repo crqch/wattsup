@@ -4,15 +4,18 @@ import android.app.Activity
 import android.content.Intent
 import android.content.IntentSender
 import android.net.Uri
+import android.os.Build
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.wattsup.app.data.CameraPerformanceProbe
 import com.wattsup.app.data.DriveApiResult
 import com.wattsup.app.data.DriveAuthOutcome
 import com.wattsup.app.data.GoogleDriveRestore
 import com.wattsup.app.data.ReminderScheduler
 import com.wattsup.app.data.SettingsRepository
+import com.wattsup.app.data.TelemetryStore
 import com.wattsup.app.data.WorkoutRepository
 import com.wattsup.app.widget.PushupHeatmapWidgetProvider
 import com.wattsup.app.domain.ActiveWorkout
@@ -21,6 +24,8 @@ import com.wattsup.app.domain.BackupException
 import com.wattsup.app.domain.ConnectionState
 import com.wattsup.app.domain.DashboardCalculator
 import com.wattsup.app.domain.DashboardData
+import com.wattsup.app.domain.DetectorTelemetryRecorder
+import com.wattsup.app.domain.FaceFrameInfo
 import com.wattsup.app.domain.GlobalUiState
 import com.wattsup.app.domain.GoogleDriveAction
 import com.wattsup.app.domain.GoogleDriveRestorePreview
@@ -30,6 +35,8 @@ import com.wattsup.app.domain.Screen
 import com.wattsup.app.domain.Sensitivity
 import com.wattsup.app.domain.Settings
 import com.wattsup.app.domain.ThemeMode
+import com.wattsup.app.domain.TelemetrySessionMeta
+import com.wattsup.app.domain.TelemetryUiState
 import com.wattsup.app.domain.TrackingState
 import com.wattsup.app.domain.WeekStart
 import com.wattsup.app.ui.components.RollingNumberSession
@@ -73,6 +80,8 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     private val googleDrive = container.googleDrive
 
     private val repCounter = RepCounter()
+    private val telemetryRecorder = DetectorTelemetryRecorder()
+    private var lastFaceFrame: FaceFrameInfo? = null
 
     private val _today = MutableStateFlow(LocalDate.now())
     private val _navStack = MutableStateFlow<List<Screen>>(emptyList())
@@ -81,6 +90,11 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     private val _backupMessage = MutableStateFlow<String?>(null)
     private val _googleDriveState = MutableStateFlow(GoogleDriveState())
     private val _googleDriveAuthIntent = MutableStateFlow<IntentSender?>(null)
+    private val _telemetryState = MutableStateFlow(TelemetryUiState())
+    private val _telemetryMessage = MutableStateFlow<String?>(null)
+    private val _reviewOverlayEnabled = MutableStateFlow(false)
+    private val _telemetryRecordEnabled = MutableStateFlow(false)
+    private val _recordingSampleCount = MutableStateFlow(0)
 
     private var lastTickRealtime = 0L
     private var pendingGoogleDriveAction: GoogleDriveAction? = null
@@ -130,6 +144,11 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     val trackingState: StateFlow<TrackingState> = repCounter.state
     val backupMessage: StateFlow<String?> = _backupMessage.asStateFlow()
     val googleDriveState: StateFlow<GoogleDriveState> = _googleDriveState.asStateFlow()
+    val telemetryState: StateFlow<TelemetryUiState> = _telemetryState.asStateFlow()
+    val telemetryMessage: StateFlow<String?> = _telemetryMessage.asStateFlow()
+    val reviewOverlayEnabled: StateFlow<Boolean> = _reviewOverlayEnabled.asStateFlow()
+    val telemetryRecordEnabled: StateFlow<Boolean> = _telemetryRecordEnabled.asStateFlow()
+    val recordingSampleCount: StateFlow<Int> = _recordingSampleCount.asStateFlow()
 
     /** One-shot consent IntentSender that the UI launches; cleared by [onGoogleDriveAuthIntentLaunched]. */
     val googleDriveAuthIntent: StateFlow<IntentSender?> = _googleDriveAuthIntent.asStateFlow()
@@ -138,7 +157,16 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             val initial = settingsRepository.settings.first()
             repCounter.setSensitivity(initial.sensitivity)
+            _reviewOverlayEnabled.value = BuildConfig.DETECTOR_REVIEW && initial.reviewOverlayEnabled
+            _telemetryRecordEnabled.value = BuildConfig.DETECTOR_REVIEW && initial.telemetryRecordingEnabled
+            repCounter.setDiagnosticsEnabled(BuildConfig.DETECTOR_REVIEW && initial.reviewOverlayEnabled)
             setNavStack(listOf(if (initial.onboarded) Screen.Home else Screen.Onboarding))
+        }
+        viewModelScope.launch {
+            val sessions = withContext(Dispatchers.IO) {
+                runCatching { TelemetryStore.listSessions(container.appContext) }.getOrDefault(emptyList())
+            }
+            _telemetryState.update { it.copy(sessions = sessions) }
         }
         viewModelScope.launch {
             // Fresh installs start tracking today. Upgrading from a pre-calendar build has no saved
@@ -222,7 +250,72 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setSensitivity(value: Sensitivity) {
         repCounter.setSensitivity(value)
+        recordTelemetryEvent("sensitivity_changed", "sensitivity=${value.storageValue}")
         viewModelScope.launch { settingsRepository.setSensitivity(value) }
+    }
+
+    /** Temporary detector-review controls. Debug builds only. */
+    fun setReviewOverlayEnabled(enabled: Boolean) {
+        _reviewOverlayEnabled.value = enabled
+        repCounter.setDiagnosticsEnabled(enabled)
+        viewModelScope.launch { settingsRepository.setReviewOverlayEnabled(enabled) }
+    }
+
+    fun setTelemetryRecordingEnabled(enabled: Boolean) {
+        _telemetryRecordEnabled.value = enabled
+        viewModelScope.launch { settingsRepository.setTelemetryRecordingEnabled(enabled) }
+    }
+
+    /** Enables the review overlay and telemetry recording, then starts a workout immediately. */
+    fun startReviewWorkout() {
+        if (!BuildConfig.DETECTOR_REVIEW) return
+        setReviewOverlayEnabled(true)
+        setTelemetryRecordingEnabled(true)
+        startWorkout()
+    }
+
+    fun clearTelemetryMessage() {
+        _telemetryMessage.value = null
+    }
+
+    fun exportTelemetry(sessionFileName: String, uri: Uri) {
+        viewModelScope.launch {
+            _telemetryMessage.value = null
+            val message = try {
+                val text = withContext(Dispatchers.IO) {
+                    TelemetryStore.readSession(container.appContext, sessionFileName)
+                        ?: throw IllegalStateException("session not found")
+                }
+                withContext(Dispatchers.IO) {
+                    val resolver = container.appContext.contentResolver
+                    val stream = try {
+                        resolver.openOutputStream(uri, "wt")
+                    } catch (_: Exception) {
+                        resolver.openOutputStream(uri, "w")
+                    } ?: throw IllegalStateException("couldn't open the selected file")
+                    stream.use { output ->
+                        output.write(text.toByteArray(Charsets.UTF_8))
+                        output.flush()
+                    }
+                }
+                "telemetry exported: $sessionFileName"
+            } catch (error: Exception) {
+                "couldn't export telemetry: ${error.message ?: "unknown error"}"
+            }
+            _telemetryMessage.value = message
+        }
+    }
+
+    fun deleteTelemetrySessions() {
+        viewModelScope.launch {
+            val sessions = withContext(Dispatchers.IO) {
+                runCatching {
+                    TelemetryStore.deleteAll(container.appContext)
+                    TelemetryStore.listSessions(container.appContext)
+                }.getOrDefault(emptyList())
+            }
+            _telemetryState.update { it.copy(sessions = sessions, lastSavedFileName = null) }
+        }
     }
 
     fun setWeekStart(value: WeekStart) {
@@ -538,13 +631,16 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         repCounter.setSensitivity(settings.value.sensitivity)
         repCounter.reset()
         lastTickRealtime = SystemClock.elapsedRealtime()
+        lastFaceFrame = null
         _summary.value = null
-        _active.value = ActiveWorkout(
+        val session = ActiveWorkout(
             id = UUID.randomUUID().toString(),
             startedAt = System.currentTimeMillis(),
             preparing = true,
             prepareRemainingMs = PREPARE_DURATION_MS,
         )
+        _active.value = session
+        startTelemetryLocked(session, settings.value.sensitivity)
         updateNavStack { stack ->
             if (stack.lastOrNull() == Screen.Workout) stack else stack + Screen.Workout
         }
@@ -558,9 +654,11 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             _active.value = session.copy(paused = false)
             lastTickRealtime = SystemClock.elapsedRealtime()
             repCounter.reset()
+            recordTelemetryEvent("resumed", "calibration_reset")
         } else {
             _active.value = session.copy(paused = true)
             repCounter.reset()
+            recordTelemetryEvent("paused", "calibration_reset")
         }
     }
 
@@ -572,6 +670,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         _active.value = session.copy(preparing = false, prepareRemainingMs = 0L)
         lastTickRealtime = SystemClock.elapsedRealtime()
         repCounter.reset()
+        recordTelemetryEvent("prepare_skipped", "calibration_reset")
     }
 
     /** Camera preview/pipeline availability changed (permission, toggle, binding failure). */
@@ -579,12 +678,21 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     fun setCameraEnabled(enabled: Boolean) {
         if (!enabled) {
             repCounter.disable()
+            recordTelemetryEvent("camera_off")
             return
         }
         val session = _active.value
+        recordTelemetryEvent("camera_on")
         if (session != null && !session.paused && !session.resting && !session.preparing) {
             repCounter.reset()
+            recordTelemetryEvent("calibration_reset", "camera_on")
         }
+    }
+
+    /** Called from the full-edition camera analyzer with numeric frame metadata. */
+    @Synchronized
+    fun onFaceFrame(frame: FaceFrameInfo) {
+        lastFaceFrame = frame
     }
 
     /** Called from the camera analyzer (ML Kit success/failure listener on the main thread). */
@@ -592,14 +700,36 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     fun onFaceSample(faceFound: Boolean, scale: Float, timestampMs: Long) {
         val session = _active.value ?: return
         if (session.paused || session.resting || session.preparing) return
-        val counted = repCounter.onSample(faceFound, scale, timestampMs)
-        if (counted > 0) incrementRepsLocked(counted)
+        val sample = repCounter.onSampleDetailed(faceFound, scale, timestampMs)
+        if (sample.repCounted) incrementRepsLocked(1)
+        if (telemetryRecorder.isRecording) {
+            val updated = _active.value ?: session
+            val frame = lastFaceFrame?.takeIf { it.timestampMs == timestampMs }
+            telemetryRecorder.recordSample(sample, frame, updated.setNumber, updated.currentReps)
+            if (sample.repCounted) {
+                telemetryRecorder.recordEvent(
+                    type = "rep_counted",
+                    timestampMs = timestampMs,
+                    detail = "set=${updated.setNumber};currentReps=${updated.currentReps};" +
+                        "baseline=${sample.baseline};smoothedRatio=${sample.smoothedRatio};rawRatio=${sample.rawRatio}",
+                )
+            }
+            if (_reviewOverlayEnabled.value) {
+                _recordingSampleCount.value = telemetryRecorder.sampleCount
+            }
+        }
     }
 
     /** Manual "+1". Allowed while paused; ignored during rest or when no workout is active. */
     @Synchronized
     fun addManualRep() {
         incrementRepsLocked(1)
+        _active.value?.let { session ->
+            recordTelemetryEvent(
+                "manual_rep",
+                "set=${session.setNumber};currentReps=${session.currentReps}",
+            )
+        }
     }
 
     @Synchronized
@@ -616,6 +746,10 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     fun finishSet() {
         val session = _active.value ?: return
         if (session.resting || session.paused || session.preparing || session.currentReps <= 0) return
+        recordTelemetryEvent(
+            "set_finished",
+            "set=${session.setNumber};reps=${session.currentReps}",
+        )
         _active.value = session.copy(
             completedSets = session.completedSets + session.currentReps,
             currentReps = 0,
@@ -624,6 +758,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             restRemainingMs = REST_DURATION_MS,
         )
         repCounter.reset()
+        recordTelemetryEvent("calibration_reset", "restarted_after_set")
     }
 
     @Synchronized
@@ -631,12 +766,14 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         val session = _active.value ?: return
         if (!session.resting) return
         _active.value = session.copy(restRemainingMs = session.restRemainingMs + REST_DURATION_MS)
+        recordTelemetryEvent("rest_extended", "restRemainingMs=${session.restRemainingMs + REST_DURATION_MS}")
     }
 
     @Synchronized
     fun skipRest() {
         val session = _active.value ?: return
         if (!session.resting) return
+        recordTelemetryEvent("rest_skipped", "restMs=${session.restMs}")
         beginNextSetLocked(session, session.restMs)
     }
 
@@ -651,6 +788,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         )
         lastTickRealtime = SystemClock.elapsedRealtime()
         repCounter.reset()
+        recordTelemetryEvent("next_set_started", "set=${session.setNumber};calibration_reset")
     }
 
     @Synchronized
@@ -668,6 +806,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             if (remaining == 0L) {
                 _active.value = session.copy(preparing = false, prepareRemainingMs = 0L)
                 repCounter.reset()
+                recordTelemetryEvent("counting_started", "calibration_reset")
             } else {
                 _active.value = session.copy(prepareRemainingMs = remaining)
             }
@@ -678,6 +817,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             val restMs = session.restMs + delta
             val remaining = (session.restRemainingMs - delta).coerceAtLeast(0L)
             if (remaining == 0L) {
+                recordTelemetryEvent("rest_finished", "restMs=$restMs")
                 beginNextSetLocked(session, restMs)
             } else {
                 _active.value = session.copy(restRemainingMs = remaining, restMs = restMs)
@@ -698,6 +838,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             if (session.currentReps > 0) add(session.currentReps)
         }
         val totalReps = sets.sum()
+        finishTelemetryLocked("user_finish", totalReps)
         _active.value = null
         repCounter.disable()
         _summary.value = null
@@ -731,6 +872,63 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             workoutRepository.saveWorkout(workout, queueContribution = optIn)
             refreshHeatmapWidget()
             if (optIn) globalRepository.requestDrain()
+        }
+    }
+
+    private fun startTelemetryLocked(session: ActiveWorkout, sensitivity: Sensitivity) {
+        if (!BuildConfig.DETECTOR_REVIEW || !_telemetryRecordEnabled.value) return
+        val context = container.appContext
+        val profile = runCatching { CameraPerformanceProbe.preferredProfile(context) }.getOrNull()
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val meta = TelemetrySessionMeta(
+            sessionId = session.id,
+            startedAtWallMs = System.currentTimeMillis(),
+            startedAtElapsedMs = nowElapsed,
+            appVersion = BuildConfig.APP_VERSION_LABEL,
+            deviceManufacturer = Build.MANUFACTURER.orEmpty(),
+            deviceModel = Build.MODEL.orEmpty(),
+            androidSdk = Build.VERSION.SDK_INT,
+            sensitivity = sensitivity.storageValue,
+            downRatio = sensitivity.downRatio,
+            upRatio = sensitivity.upRatio,
+            confirmFrames = sensitivity.confirmFrames,
+            confirmMinMs = sensitivity.confirmMinMs,
+            cooldownMs = sensitivity.cooldownMs,
+            analysisWidth = profile?.analysisWidth ?: 0,
+            analysisHeight = profile?.analysisHeight ?: 0,
+            probeSamplesPerSecond = profile?.samplesPerSecond ?: 0f,
+        )
+        if (telemetryRecorder.start(meta)) {
+            telemetryRecorder.recordEvent("workout_started", nowElapsed, "sensitivity=${sensitivity.storageValue}")
+            _telemetryState.update { it.copy(recording = true) }
+            _recordingSampleCount.value = 0
+        }
+    }
+
+    private fun recordTelemetryEvent(type: String, detail: String = "") {
+        if (telemetryRecorder.isRecording) {
+            telemetryRecorder.recordEvent(type, SystemClock.elapsedRealtime(), detail)
+        }
+    }
+
+    private fun finishTelemetryLocked(reason: String, totalReps: Int) {
+        if (!telemetryRecorder.isRecording) return
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val nowWall = System.currentTimeMillis()
+        telemetryRecorder.recordEvent("workout_finished", nowElapsed, "reason=$reason;totalReps=$totalReps")
+        val completed = telemetryRecorder.stop(nowElapsed, nowWall) ?: return
+        _telemetryState.update { it.copy(recording = false) }
+        _recordingSampleCount.value = 0
+        val context = container.appContext
+        viewModelScope.launch(Dispatchers.IO) {
+            val saved = runCatching { TelemetryStore.saveSession(context, completed) }.getOrNull()
+            val sessions = runCatching { TelemetryStore.listSessions(context) }.getOrDefault(emptyList())
+            _telemetryState.update { state ->
+                state.copy(
+                    sessions = sessions,
+                    lastSavedFileName = saved?.fileName ?: state.lastSavedFileName,
+                )
+            }
         }
     }
 

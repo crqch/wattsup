@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.wattsup.app.domain.ActiveWorkout
+import com.wattsup.app.domain.FaceFrameInfo
 import com.wattsup.app.domain.TrackingState
 import com.wattsup.app.ui.components.WorkoutCameraPreview
 
@@ -48,6 +49,10 @@ fun WorkoutRoute(
     onFinishWorkout: () -> Unit,
     onSkipPrepare: () -> Unit = {},
     hapticsEnabled: Boolean = true,
+    onFaceFrame: (FaceFrameInfo) -> Unit = {},
+    reviewOverlay: Boolean = false,
+    reviewRecording: Boolean = false,
+    reviewSampleCount: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -113,6 +118,7 @@ fun WorkoutRoute(
                 modifier = Modifier.fillMaxSize(),
                 isAnalyzing = !active.paused && !active.resting && !active.preparing,
                 onSample = onFaceSample,
+                onFaceFrame = onFaceFrame,
                 onCameraError = {
                     cameraUnavailable = true
                     cameraOn = false
@@ -165,6 +171,9 @@ fun WorkoutRoute(
         onFinishWorkout = onFinishWorkout,
         onSkipPrepare = onSkipPrepare,
         hapticsEnabled = hapticsEnabled,
+        reviewOverlay = reviewOverlay,
+        reviewRecording = reviewRecording,
+        reviewSampleCount = reviewSampleCount,
         preview = preview,
         modifier = modifier,
     )
