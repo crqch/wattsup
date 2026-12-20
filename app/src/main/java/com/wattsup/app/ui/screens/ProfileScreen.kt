@@ -4,7 +4,6 @@ import android.os.Build
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
@@ -61,6 +60,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -194,6 +194,7 @@ fun ProfileScreen(
     // pill, then snaps or slides to the next tab.
     var dragPx by remember { mutableFloatStateOf(0f) }
     var dragVelocity by remember { mutableFloatStateOf(0f) }
+    var tabContentWidthPx by remember { mutableFloatStateOf(0f) }
     val dragJob = remember { mutableStateOf<Job?>(null) }
     val useRenderEffect = remember { Build.VERSION.SDK_INT >= 31 }
     val tabBlurCache = remember { TabDragBlurCache() }
@@ -210,6 +211,31 @@ fun ProfileScreen(
                 dragVelocity = velocity
             }
             dragPx = target
+            dragVelocity = 0f
+        }
+    }
+
+    // Selector taps use the same slide + velocity-blur language as a drag release: switch
+    // immediately, enter from the matching side, then settle crisply.
+    fun switchTabWithTransition(target: Int) {
+        if (target == state.tabIndex) return
+        dragJob.value?.cancel()
+        val widthPx = tabContentWidthPx.coerceAtLeast(1f)
+        val enterFrom = if (target > state.tabIndex) widthPx * 0.55f else -widthPx * 0.55f
+        dragPx = enterFrom
+        dragVelocity = 0f
+        state.tabIndex = target
+        scope.launch { state.scrollState.scrollTo(0) }
+        dragJob.value = scope.launch {
+            animate(
+                initialValue = dragPx,
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+            ) { value, velocity ->
+                dragPx = value
+                dragVelocity = velocity
+            }
+            dragPx = 0f
             dragVelocity = 0f
         }
     }
@@ -306,10 +332,12 @@ fun ProfileScreen(
                     size = 46.dp,
                     iconSize = 22.dp,
                 )
-                ProfileUnlockedMeter(
-                    earned = achievements.earnedTotal,
-                    total = achievements.total,
-                )
+                if (currentTab == ProfileTab.ACHIEVEMENTS) {
+                    ProfileUnlockedMeter(
+                        earned = achievements.earnedTotal,
+                        total = achievements.total,
+                    )
+                }
             }
             Spacer(Modifier.height(14.dp))
             Row(
@@ -376,15 +404,7 @@ fun ProfileScreen(
             SegmentedControl(
                 options = ProfileTab.entries.map { it.label },
                 selectedIndex = tabIndex,
-                onSelect = { selected ->
-                    if (selected != state.tabIndex) {
-                        dragJob.value?.cancel()
-                        dragPx = 0f
-                        dragVelocity = 0f
-                        state.tabIndex = selected
-                        scope.launch { state.scrollState.scrollTo(0) }
-                    }
-                },
+                onSelect = { selected -> switchTabWithTransition(selected) },
             )
             Spacer(Modifier.height(16.dp))
 
@@ -392,6 +412,7 @@ fun ProfileScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("profileTabContent")
+                    .onSizeChanged { tabContentWidthPx = it.width.toFloat() }
                     .graphicsLayer {
                         val width = size.width.coerceAtLeast(1f)
                         translationX = dragPx
@@ -605,12 +626,6 @@ private fun TabContent(
 @Composable
 private fun ProfileUnlockedMeter(earned: Int, total: Int) {
     val colors = WattsTheme.colors
-    val target = if (total <= 0) 0f else (earned.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-    val fraction by animateFloatAsState(
-        targetValue = target,
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = 170f),
-        label = "profileUnlockedMeter",
-    )
     Column(horizontalAlignment = Alignment.End) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
@@ -639,24 +654,6 @@ private fun ProfileUnlockedMeter(earned: Int, total: Int) {
         }
         Spacer(Modifier.height(1.dp))
         MicroLabel(text = "UNLOCKED")
-        Spacer(Modifier.height(6.dp))
-        Box(
-            modifier = Modifier
-                .width(88.dp)
-                .height(4.dp)
-                .clip(RoundedCornerShape(percent = 50))
-                .background(colors.surfaceAlt),
-        ) {
-            if (fraction > 0f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(fraction)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(percent = 50))
-                        .background(if (earned >= total && total > 0) colors.volt else colors.ink),
-                )
-            }
-        }
     }
 }
 
