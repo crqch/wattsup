@@ -36,7 +36,7 @@ import com.wattsup.app.domain.WorkoutSummary
 import com.wattsup.app.ui.components.FaceDistanceArt
 import com.wattsup.app.ui.components.FakeCameraPreview
 import com.wattsup.app.ui.screens.HistoryDetailScreen
-import com.wattsup.app.ui.screens.HistoryScreen
+import com.wattsup.app.ui.screens.ProfileScreen
 import com.wattsup.app.ui.screens.HomeScreen
 import com.wattsup.app.ui.screens.OnboardingScreen
 import com.wattsup.app.ui.screens.SettingsScreen
@@ -205,13 +205,13 @@ class ScreenshotTest {
 
     @Test
     fun onboardingWelcome() {
-        setScreen { OnboardingScreen(onComplete = {}) }
+        setScreen { OnboardingScreen(onComplete = { _, _, _ -> }) }
         capture("01-onboarding-welcome")
     }
 
     @Test
     fun onboardingCounting() {
-        setScreen { OnboardingScreen(onComplete = {}) }
+        setScreen { OnboardingScreen(onComplete = { _, _, _ -> }) }
         composeRule.onNodeWithText("let's go").performClick()
         settle()
         capture("02-onboarding-counting")
@@ -219,7 +219,7 @@ class ScreenshotTest {
 
     @Test
     fun onboardingOptInSelected() {
-        setScreen { OnboardingScreen(onComplete = {}) }
+        setScreen { OnboardingScreen(onComplete = { _, _, _ -> }) }
         composeRule.onNodeWithText("let's go").performClick()
         settle()
         composeRule.onNodeWithText("got it").performClick()
@@ -442,13 +442,15 @@ class ScreenshotTest {
     @Config(qualifiers = "w412dp-h1600dp-xhdpi")
     fun historyPopulatedTall() {
         setScreen(dark = false) {
-            HistoryScreen(
+            ProfileScreen(
                 dashboard = dashboard(),
                 onBack = {},
                 onStartWorkout = {},
                 onOpenWorkout = {},
             )
         }
+        composeRule.onNodeWithText("history").performClick()
+        settle()
         capture("11-history")
     }
 
@@ -456,7 +458,7 @@ class ScreenshotTest {
     @Config(qualifiers = "w412dp-h1050dp-xhdpi")
     fun historyHeatmap() {
         setScreen(dark = false) {
-            HistoryScreen(
+            ProfileScreen(
                 dashboard = dashboard(),
                 onBack = {},
                 onStartWorkout = {},
@@ -474,13 +476,15 @@ class ScreenshotTest {
     @Test
     fun historyEmpty() {
         setScreen(dark = false) {
-            HistoryScreen(
+            ProfileScreen(
                 dashboard = dashboard(empty = true),
                 onBack = {},
                 onStartWorkout = {},
                 onOpenWorkout = {},
             )
         }
+        composeRule.onNodeWithText("history").performClick()
+        settle()
         capture("12-history-empty")
     }
 

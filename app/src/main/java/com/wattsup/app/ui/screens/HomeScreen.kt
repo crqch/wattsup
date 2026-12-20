@@ -18,7 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.Icon
@@ -151,8 +151,8 @@ fun HomeScreen(
                     style = PillStyle.Volt,
                 )
                 CircleIconButton(
-                    icon = Icons.Rounded.History,
-                    contentDescription = "your history",
+                    icon = Icons.Rounded.Person,
+                    contentDescription = "your profile",
                     onClick = onOpenHistory,
                     size = 58.dp,
                     iconSize = 23.dp,

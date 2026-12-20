@@ -1,0 +1,1324 @@
+package com.wattsup.app.ui.screens
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Whatshot
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.wattsup.app.domain.AchievementBadge
+import com.wattsup.app.domain.AchievementCalculator
+import com.wattsup.app.domain.AchievementCheckpoint
+import com.wattsup.app.domain.AchievementListEntry
+import com.wattsup.app.domain.AchievementSummary
+import com.wattsup.app.domain.DashboardData
+import com.wattsup.app.domain.DayBar
+import com.wattsup.app.domain.HeatmapCalculator
+import com.wattsup.app.domain.HeatmapDay
+import com.wattsup.app.domain.ProfileDefaults
+import com.wattsup.app.domain.ProgressiveAchievement
+import com.wattsup.app.domain.PushupHeatmap
+import com.wattsup.app.domain.StreakCalculator
+import com.wattsup.app.domain.StreakFreeze
+import com.wattsup.app.domain.WeekStart
+import com.wattsup.app.domain.Workout
+import com.wattsup.app.ui.components.CircleIconButton
+import com.wattsup.app.ui.components.GhostTextButton
+import com.wattsup.app.ui.components.HeatmapDayDetailDialog
+import com.wattsup.app.ui.components.MicroLabel
+import com.wattsup.app.ui.components.PillButton
+import com.wattsup.app.ui.components.PushupHeatmapGrid
+import com.wattsup.app.ui.components.RadialGlow
+import com.wattsup.app.ui.components.RollingNumber
+import com.wattsup.app.ui.components.SegmentedControl
+import com.wattsup.app.ui.components.WattsCard
+import com.wattsup.app.ui.theme.InterTight
+import com.wattsup.app.ui.theme.JetBrainsMono
+import com.wattsup.app.ui.theme.WattsTheme
+import com.wattsup.app.ui.theme.WattsType
+import com.wattsup.app.util.formatCompactCount
+import com.wattsup.app.util.formatCount
+import com.wattsup.app.util.formatDuration
+import com.wattsup.app.util.formatShortDuration
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.abs
+
+private enum class ProfileTab(val label: String) {
+    ACHIEVEMENTS("achievements"),
+    HISTORY("history"),
+    PROGRESS("progress"),
+}
+
+/**
+ * Profile hub: optional name/avatar header, streak stats, a flat achievements list (progressive
+ * streak / daily / lifetime rows, repeatable badges with counts, hidden easter eggs), workout
+ * history, and the scrollable heatmap — all behind the single Home profile button.
+ */
+@Composable
+fun ProfileScreen(
+    dashboard: DashboardData,
+    onBack: () -> Unit,
+    onStartWorkout: () -> Unit,
+    onOpenWorkout: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    profileName: String = "",
+    profileAvatar: String = "",
+    freezes: List<StreakFreeze> = emptyList(),
+    onUpdateProfile: (String, String) -> Unit = { _, _ -> },
+    onAddFreeze: (LocalDate, LocalDate, String) -> Unit = { _, _, _ -> },
+    onRemoveFreeze: (String) -> Unit = {},
+    trackingSince: LocalDate = LocalDate.now(),
+    weekStart: WeekStart = WeekStart.SUNDAY,
+    today: LocalDate = LocalDate.now(),
+    sharedWorkoutDates: List<LocalDate> = emptyList(),
+) {
+    val colors = WattsTheme.colors
+    val effectiveSince = if (trackingSince.isAfter(today)) today else trackingSince
+    val locale = Locale.getDefault()
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var selectedDay by remember { mutableStateOf<HeatmapDay?>(null) }
+    var showEditProfile by remember { mutableStateOf(false) }
+    var showFreezeSheet by remember { mutableStateOf(false) }
+
+    val fallbackSeed = abs(effectiveSince.toEpochDay().toInt())
+    val displayName = profileName.ifBlank { ProfileDefaults.names[fallbackSeed % ProfileDefaults.names.size] }
+    val displayAvatar = profileAvatar.ifBlank { ProfileDefaults.avatars[fallbackSeed % ProfileDefaults.avatars.size] }
+
+    val achievements = remember(
+        dashboard.workouts,
+        freezes,
+        effectiveSince,
+        today,
+        weekStart,
+        sharedWorkoutDates,
+    ) {
+        AchievementCalculator.compute(
+            workouts = dashboard.workouts,
+            freezes = freezes,
+            trackingSince = effectiveSince,
+            today = today,
+            weekStart = weekStart,
+            sharedWorkoutDates = sharedWorkoutDates,
+        )
+    }
+    val heatmap = remember(
+        dashboard.workouts,
+        today,
+        weekStart,
+        effectiveSince,
+        freezes,
+        achievements,
+    ) {
+        HeatmapCalculator.compute(
+            workouts = dashboard.workouts,
+            today = today,
+            weeks = HeatmapCalculator.DEFAULT_WEEKS,
+            weekStart = weekStart,
+            trackingSince = effectiveSince,
+            scrollableHistory = true,
+            frozenDates = StreakCalculator.frozenDates(freezes),
+            extraBadges = achievements.heatmapBadges(),
+        )
+    }
+    val gaps = remember(dashboard.workouts, freezes, effectiveSince, today) {
+        StreakCalculator.missedDayGaps(dashboard.workouts, freezes, effectiveSince, today)
+    }
+    val startedLabel = remember(effectiveSince, locale) {
+        "pushing since " + DateTimeFormatter.ofPattern("MMM d, yyyy", locale)
+            .format(effectiveSince)
+            .lowercase(locale)
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.paper),
+    ) {
+        RadialGlow(
+            modifier = Modifier.matchParentSize(),
+            color = colors.volt,
+            alpha = if (colors.isDark) 0.13f else 0.24f,
+            centerXFraction = 0.94f,
+            centerYFraction = 0.0f,
+            radiusFraction = 0.78f,
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                CircleIconButton(
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "back",
+                    onClick = onBack,
+                    size = 46.dp,
+                    iconSize = 22.dp,
+                )
+                MicroLabel(text = "${achievements.earnedTotal} / ${achievements.total} UNLOCKED")
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(CircleShape)
+                        .background(colors.surface)
+                        .border(1.dp, colors.hairline, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = displayAvatar,
+                        style = TextStyle(fontSize = 36.sp, lineHeight = 40.sp),
+                    )
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    MicroLabel(text = "YOUR PROFILE")
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = displayName,
+                        color = colors.ink,
+                        style = TextStyle(
+                            fontFamily = InterTight,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 30.sp,
+                            lineHeight = 32.sp,
+                            letterSpacing = (-1.0).sp,
+                        ),
+                        maxLines = 2,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = startedLabel,
+                        color = colors.inkMuted,
+                        style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 16.sp),
+                    )
+                }
+                GhostTextButton(
+                    text = "edit",
+                    onClick = { showEditProfile = true },
+                    color = colors.ink,
+                    fontSize = 13.sp,
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            ProfileStatsStrip(achievements)
+            Spacer(Modifier.height(16.dp))
+            SegmentedControl(
+                options = ProfileTab.entries.map { it.label },
+                selectedIndex = tab,
+                onSelect = { tab = it },
+            )
+            Spacer(Modifier.height(16.dp))
+
+            when (ProfileTab.entries[tab.coerceIn(0, ProfileTab.entries.lastIndex)]) {
+                ProfileTab.ACHIEVEMENTS -> AchievementsList(
+                    summary = achievements,
+                    freezeCount = freezes.size,
+                    onOpenFreeze = { showFreezeSheet = true },
+                )
+                ProfileTab.HISTORY -> {
+                    if (dashboard.workouts.isEmpty()) {
+                        ProfileEmpty(onStartWorkout = onStartWorkout)
+                    } else {
+                        Last7DaysCard(dashboard)
+                        dashboard.groups.forEach { group ->
+                            Spacer(Modifier.height(20.dp))
+                            MicroLabel(text = group.label)
+                            Spacer(Modifier.height(9.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                group.workouts.forEach { workout ->
+                                    HistoryWorkoutCard(
+                                        workout = workout,
+                                        onClick = { onOpenWorkout(workout.id) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                ProfileTab.PROGRESS -> {
+                    HistoryHeatmapCard(
+                        heatmap = heatmap,
+                        startedLabel = startedLabel,
+                        onDayClick = { selectedDay = it },
+                    )
+                }
+            }
+            Spacer(Modifier.height(28.dp))
+        }
+    }
+
+    selectedDay?.let { day ->
+        HeatmapDayDetailDialog(
+            day = day,
+            workouts = dashboard.workouts,
+            badges = heatmap.badges,
+            onDismiss = { selectedDay = null },
+        )
+    }
+    if (showEditProfile) {
+        EditProfileDialog(
+            initialName = displayName,
+            initialAvatar = displayAvatar,
+            onDismiss = { showEditProfile = false },
+            onSave = { name, avatar ->
+                showEditProfile = false
+                onUpdateProfile(name, avatar)
+            },
+        )
+    }
+    if (showFreezeSheet) {
+        StreakFreezeSheet(
+            freezes = freezes,
+            gaps = gaps,
+            onDismiss = { showFreezeSheet = false },
+            onAddFreeze = onAddFreeze,
+            onRemoveFreeze = onRemoveFreeze,
+        )
+    }
+}
+
+@Composable
+private fun ProfileStatsStrip(achievements: AchievementSummary) {
+    val colors = WattsTheme.colors
+    WattsCard(modifier = Modifier.fillMaxWidth(), radius = 24.dp) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ProfileMetric(
+                value = achievements.currentStreak,
+                label = if (achievements.currentStreak == 1) "day streak" else "day streak",
+                icon = "🔥",
+                modifier = Modifier.weight(1f),
+            )
+            ProfileMetricDivider()
+            ProfileMetric(
+                value = achievements.totalReps,
+                label = "total reps",
+                modifier = Modifier.weight(1f),
+                compact = true,
+            )
+            ProfileMetricDivider()
+            ProfileMetric(
+                value = achievements.activeDays,
+                label = "active days",
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProfileMetricDivider() {
+    Box(
+        modifier = Modifier
+            .width(1.dp)
+            .height(34.dp)
+            .background(WattsTheme.colors.hairline),
+    )
+}
+
+@Composable
+private fun ProfileMetric(
+    value: Int,
+    label: String,
+    modifier: Modifier = Modifier,
+    icon: String? = null,
+    compact: Boolean = false,
+) {
+    val colors = WattsTheme.colors
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Text(text = icon, style = TextStyle(fontSize = 14.sp, lineHeight = 16.sp))
+                Spacer(Modifier.width(4.dp))
+            }
+            RollingNumber(
+                value = value,
+                style = TextStyle(
+                    fontFamily = InterTight,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 22.sp,
+                    lineHeight = 24.sp,
+                    letterSpacing = (-0.5).sp,
+                ),
+                color = colors.ink,
+                durationMs = 480,
+                formatter = if (compact) ({ formatCompactCount(it) }) else ({ it.toString() }),
+                contentDescription = if (compact) formatCount(value) else value.toString(),
+            )
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = label,
+            color = colors.inkMuted,
+            style = TextStyle(
+                fontFamily = InterTight,
+                fontWeight = FontWeight.Medium,
+                fontSize = 11.5.sp,
+                lineHeight = 14.sp,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun AchievementsList(
+    summary: AchievementSummary,
+    freezeCount: Int,
+    onOpenFreeze: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        summary.entries.forEachIndexed { index, entry ->
+            AchievementReveal(index = index) {
+                when (entry) {
+                    is AchievementListEntry.Progressive -> ProgressiveAchievementCard(
+                        achievement = entry.achievement,
+                        freezeCount = freezeCount,
+                        onOpenFreeze = onOpenFreeze,
+                    )
+                    is AchievementListEntry.Badge -> AchievementBadgeCard(entry.achievement)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AchievementReveal(
+    index: Int,
+    content: @Composable () -> Unit,
+) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { visible = true }
+    val delay = (index * 22).coerceAtMost(240)
+    val alpha by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = tween(durationMillis = 260, delayMillis = delay),
+        label = "achievementRevealAlpha",
+    )
+    val offset by animateFloatAsState(
+        targetValue = if (visible) 0f else 14f,
+        animationSpec = tween(durationMillis = 280, delayMillis = delay),
+        label = "achievementRevealOffset",
+    )
+    Box(
+        modifier = Modifier.graphicsLayer {
+            this.alpha = alpha
+            translationY = offset.dp.toPx()
+        },
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun ProgressiveAchievementCard(
+    achievement: ProgressiveAchievement,
+    freezeCount: Int,
+    onOpenFreeze: () -> Unit,
+) {
+    val colors = WattsTheme.colors
+    WattsCard(modifier = Modifier.fillMaxWidth(), radius = 26.dp) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colors.surfaceAlt),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = achievement.emoji,
+                        style = TextStyle(fontSize = 23.sp, lineHeight = 26.sp),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = achievement.title,
+                        color = colors.ink,
+                        style = WattsType.cardTitle.copy(fontSize = 20.sp, lineHeight = 23.sp),
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = achievement.description,
+                        color = colors.inkMuted,
+                        style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                when (achievement.id) {
+                    "streak" -> {
+                        ProgressiveMetric(
+                            value = achievement.currentValue,
+                            label = "current streak",
+                            modifier = Modifier.weight(1f),
+                        )
+                        ProgressiveMetric(
+                            value = achievement.personalBest,
+                            label = "personal best",
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    "daily_reps" -> {
+                        ProgressiveMetric(
+                            value = achievement.currentValue,
+                            label = "today",
+                            modifier = Modifier.weight(1f),
+                        )
+                        ProgressiveMetric(
+                            value = achievement.personalBest,
+                            label = "best day",
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    else -> {
+                        ProgressiveMetric(
+                            value = achievement.currentValue,
+                            label = "lifetime reps",
+                            modifier = Modifier.weight(1f),
+                            compact = true,
+                        )
+                        ProgressiveMetric(
+                            value = achievement.achievedCount,
+                            label = "checkpoints",
+                            suffix = "/${achievement.checkpoints.size}",
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.End,
+                ) {
+                    val next = achievement.nextThreshold
+                    if (next != null) {
+                        Text(
+                            text = formatCompactCount(next),
+                            color = colors.ink,
+                            style = TextStyle(
+                                fontFamily = InterTight,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 24.sp,
+                                lineHeight = 26.sp,
+                                letterSpacing = (-0.6).sp,
+                            ),
+                        )
+                        Text(
+                            text = if (achievement.id == "streak") "next · days" else "next · reps",
+                            color = colors.inkMuted,
+                            style = TextStyle(
+                                fontFamily = InterTight,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 11.5.sp,
+                                lineHeight = 14.sp,
+                            ),
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .background(colors.volt, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = colors.inkOnVolt,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        Text(
+                            text = "all done",
+                            color = colors.inkMuted,
+                            style = TextStyle(
+                                fontFamily = InterTight,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 11.5.sp,
+                                lineHeight = 14.sp,
+                            ),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            AchievementProgressBar(achievement.progressToNext)
+            Spacer(Modifier.height(13.dp))
+            AchievementCheckpoints(
+                checkpoints = achievement.checkpoints,
+                unit = achievement.unit,
+            )
+            if (achievement.id == "streak") {
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(17.dp))
+                        .background(colors.surfaceAlt)
+                        .clickable(role = Role.Button, onClick = onOpenFreeze)
+                        .padding(horizontal = 13.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(text = "❄️", style = TextStyle(fontSize = 17.sp, lineHeight = 20.sp))
+                    Spacer(Modifier.width(9.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "streak freeze",
+                            color = colors.ink,
+                            style = WattsType.settingTitle.copy(fontSize = 14.5.sp, lineHeight = 18.sp),
+                        )
+                        Text(
+                            text = if (freezeCount == 0) {
+                                "restore missed days with a private note"
+                            } else {
+                                "$freezeCount frozen ${if (freezeCount == 1) "range" else "ranges"} in your log"
+                            },
+                            color = colors.inkMuted,
+                            style = WattsType.settingSubtitle.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = colors.inkMuted,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProgressiveMetric(
+    value: Int,
+    label: String,
+    modifier: Modifier = Modifier,
+    suffix: String = "",
+    compact: Boolean = false,
+) {
+    val colors = WattsTheme.colors
+    Column(modifier = modifier) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            RollingNumber(
+                value = value,
+                style = TextStyle(
+                    fontFamily = InterTight,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 24.sp,
+                    lineHeight = 26.sp,
+                    letterSpacing = (-0.6).sp,
+                ),
+                color = colors.ink,
+                durationMs = 480,
+                formatter = if (compact) ({ formatCompactCount(it) }) else ({ it.toString() }),
+                contentDescription = if (compact) formatCount(value) else value.toString(),
+            )
+            if (suffix.isNotEmpty()) {
+                Text(
+                    text = suffix,
+                    color = colors.inkMuted,
+                    style = TextStyle(
+                        fontFamily = InterTight,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                    ),
+                    modifier = Modifier.padding(bottom = 2.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = label,
+            color = colors.inkMuted,
+            style = TextStyle(
+                fontFamily = InterTight,
+                fontWeight = FontWeight.Medium,
+                fontSize = 11.5.sp,
+                lineHeight = 14.sp,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun AchievementProgressBar(progress: Float) {
+    val colors = WattsTheme.colors
+    val animated by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 650),
+        label = "achievementProgress",
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(6.dp)
+            .clip(RoundedCornerShape(percent = 50))
+            .background(colors.surfaceAlt),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(animated.coerceAtLeast(0.015f))
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(percent = 50))
+                .background(if (animated >= 0.999f) colors.volt else colors.ink),
+        )
+    }
+}
+
+@Composable
+private fun AchievementCheckpoints(
+    checkpoints: List<AchievementCheckpoint>,
+    unit: String,
+) {
+    val colors = WattsTheme.colors
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        checkpoints.forEach { checkpoint ->
+            val scale by animateFloatAsState(
+                targetValue = if (checkpoint.achieved) 1f else 0.88f,
+                animationSpec = spring(dampingRatio = 0.55f, stiffness = 380f),
+                label = "checkpointScale",
+            )
+            val label = when {
+                unit == "days" -> "${checkpoint.threshold}d"
+                checkpoint.threshold >= 1_000 -> formatCompactCount(checkpoint.threshold)
+                else -> checkpoint.threshold.toString()
+            }
+            val status = if (checkpoint.achieved) "unlocked" else "locked"
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics {
+                        contentDescription = "${checkpoint.title}, $label, $status"
+                    },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                        .clip(CircleShape)
+                        .background(if (checkpoint.achieved) colors.volt else colors.surfaceAlt)
+                        .border(
+                            width = 1.dp,
+                            color = if (checkpoint.achieved) Color.Transparent else colors.hairline,
+                            shape = CircleShape,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (checkpoint.achieved) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = colors.inkOnVolt,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    text = label,
+                    color = if (checkpoint.achieved) colors.ink else colors.inkMuted,
+                    style = TextStyle(
+                        fontFamily = JetBrainsMono,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 9.5.sp,
+                        lineHeight = 12.sp,
+                        letterSpacing = 0.1.sp,
+                    ),
+                    maxLines = 1,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AchievementBadgeCard(badge: AchievementBadge) {
+    val colors = WattsTheme.colors
+    val masked = badge.hidden && !badge.unlocked
+    val dimmed = !badge.unlocked
+    val shape = RoundedCornerShape(22.dp)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = shape,
+        color = colors.surface,
+        contentColor = colors.ink,
+        border = if (badge.unlocked && badge.major) {
+            BorderStroke(1.2.dp, colors.volt.copy(alpha = 0.75f))
+        } else {
+            null
+        },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 15.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(
+                        when {
+                            badge.unlocked && badge.major -> colors.volt.copy(alpha = 0.24f)
+                            badge.unlocked -> colors.surfaceAlt
+                            else -> colors.surfaceAlt.copy(alpha = 0.72f)
+                        },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = if (masked) "?" else badge.emoji,
+                    color = if (masked) colors.inkFaint else colors.ink,
+                    style = TextStyle(
+                        fontSize = if (masked) 22.sp else 22.sp,
+                        lineHeight = 25.sp,
+                        fontWeight = if (masked) FontWeight.Black else FontWeight.Normal,
+                    ),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (masked) "hidden achievement" else badge.label,
+                    color = if (dimmed) colors.inkMuted else colors.ink,
+                    style = WattsType.settingTitle.copy(
+                        fontSize = 16.5.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = if (masked) "keep pushing to uncover it." else badge.description,
+                    color = if (dimmed) colors.inkFaint else colors.inkMuted,
+                    style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
+                )
+                if (badge.unlocked) {
+                    Spacer(Modifier.height(4.dp))
+                    val latest = badge.latestDate?.let { formatAchievementDate(it) }
+                    val dateLine = when {
+                        badge.repeatable && latest != null -> "latest $latest"
+                        latest != null -> latest
+                        else -> ""
+                    }
+                    Text(
+                        text = dateLine,
+                        color = colors.inkMuted,
+                        style = WattsType.caption.copy(fontSize = 10.sp, lineHeight = 12.sp),
+                    )
+                }
+            }
+            if (badge.unlocked) {
+                if (badge.repeatable) {
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(percent = 50))
+                            .background(colors.volt)
+                            .padding(horizontal = 9.dp, vertical = 5.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "×${badge.count}",
+                            color = colors.inkOnVolt,
+                            style = TextStyle(
+                                fontFamily = JetBrainsMono,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.sp,
+                                lineHeight = 12.sp,
+                            ),
+                        )
+                    }
+                } else {
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .background(colors.volt, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = "unlocked",
+                            tint = colors.inkOnVolt,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            } else {
+                Spacer(Modifier.width(8.dp))
+                Icon(
+                    imageVector = Icons.Rounded.Lock,
+                    contentDescription = "locked",
+                    tint = if (masked) colors.inkFaint else colors.inkMuted,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+private fun formatAchievementDate(date: LocalDate, locale: Locale = Locale.getDefault()): String {
+    val pattern = if (date.year == LocalDate.now().year) "MMM d" else "MMM d, yyyy"
+    return DateTimeFormatter.ofPattern(pattern, locale).format(date).lowercase(locale)
+}
+
+@Composable
+private fun HistoryHeatmapCard(
+    heatmap: PushupHeatmap,
+    startedLabel: String,
+    onDayClick: (HeatmapDay) -> Unit,
+) {
+    val colors = WattsTheme.colors
+    WattsCard(modifier = Modifier.fillMaxWidth(), radius = 30.dp) {
+        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "your progress",
+                    color = colors.ink,
+                    style = WattsType.cardTitle.copy(fontSize = 21.sp, lineHeight = 24.sp),
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clearAndSetSemantics {
+                        contentDescription = "${heatmap.currentStreak} day streak"
+                    },
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Whatshot,
+                        contentDescription = null,
+                        tint = if (colors.isDark) colors.volt else colors.ink,
+                        modifier = Modifier.size(19.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    RollingNumber(
+                        value = heatmap.currentStreak,
+                        style = TextStyle(
+                            fontFamily = InterTight,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            lineHeight = 21.sp,
+                            letterSpacing = (-0.3).sp,
+                        ),
+                        color = colors.ink,
+                        durationMs = 480,
+                    )
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            PushupHeatmapGrid(
+                heatmap = heatmap,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(172.dp),
+                onDayClick = onDayClick,
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(modifier = Modifier.fillMaxWidth()) {
+                HeatmapStat(
+                    label = "reps",
+                    value = heatmap.totalReps,
+                    modifier = Modifier.weight(1f),
+                    formatter = { formatCompactCount(it) },
+                )
+                HeatmapStat(
+                    label = "active days",
+                    value = heatmap.activeDays,
+                    modifier = Modifier.weight(1f),
+                )
+                HeatmapStat(
+                    label = "best day",
+                    value = heatmap.bestDayReps,
+                    modifier = Modifier.weight(1f),
+                    formatter = { formatCompactCount(it) },
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "🐣",
+                        style = TextStyle(fontSize = 13.sp, lineHeight = 15.sp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = startedLabel,
+                        color = colors.inkMuted,
+                        style = WattsType.settingSubtitle.copy(fontSize = 12.sp, lineHeight = 15.sp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeatmapStat(
+    label: String,
+    value: Int,
+    modifier: Modifier = Modifier,
+    formatter: (Int) -> String = { "$it" },
+) {
+    val colors = WattsTheme.colors
+    Column(modifier = modifier) {
+        RollingNumber(
+            value = value,
+            style = TextStyle(
+                fontFamily = InterTight,
+                fontWeight = FontWeight.Bold,
+                fontSize = 23.sp,
+                lineHeight = 25.sp,
+                letterSpacing = (-0.6).sp,
+            ),
+            color = colors.ink,
+            durationMs = 520,
+            formatter = formatter,
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = label,
+            color = colors.inkMuted,
+            style = TextStyle(
+                fontFamily = InterTight,
+                fontWeight = FontWeight.Medium,
+                fontSize = 12.5.sp,
+                lineHeight = 16.sp,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun ProfileEmpty(onStartWorkout: () -> Unit) {
+    val colors = WattsTheme.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(190.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "0",
+                color = colors.ink,
+                style = TextStyle(
+                    fontFamily = InterTight,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 112.sp,
+                    lineHeight = 112.sp,
+                    letterSpacing = (-5).sp,
+                ),
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = "no workouts yet.",
+            color = colors.ink,
+            style = TextStyle(
+                fontFamily = InterTight,
+                fontWeight = FontWeight.Bold,
+                fontSize = 28.sp,
+                lineHeight = 31.sp,
+                letterSpacing = (-0.9).sp,
+            ),
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "your first set is one tap away.",
+            color = colors.inkMuted,
+            style = WattsType.body.copy(fontSize = 16.sp, lineHeight = 22.sp),
+        )
+        Spacer(Modifier.height(22.dp))
+        PillButton(
+            text = "start a set",
+            onClick = onStartWorkout,
+            modifier = Modifier.width(224.dp),
+            style = com.wattsup.app.ui.components.PillStyle.Volt,
+        )
+    }
+}
+
+@Composable
+private fun Last7DaysCard(dashboard: DashboardData) {
+    val colors = WattsTheme.colors
+    val days = dashboard.last7Days
+    val total = days.sumOf { it.reps }
+    val maxReps = (days.maxOfOrNull { it.reps } ?: 0).coerceAtLeast(1)
+    WattsCard(modifier = Modifier.fillMaxWidth(), radius = 30.dp) {
+        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "last 7 days",
+                    color = colors.ink,
+                    style = WattsType.cardTitle.copy(fontSize = 21.sp, lineHeight = 24.sp),
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RollingNumber(
+                        value = total,
+                        style = WattsType.label.copy(
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
+                            letterSpacing = 1.0.sp,
+                        ),
+                        color = colors.inkMuted,
+                        durationMs = 520,
+                        formatter = { formatCompactCount(it).uppercase() },
+                    )
+                    Text(
+                        text = " REPS",
+                        color = colors.inkMuted,
+                        style = WattsType.label.copy(
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
+                            letterSpacing = 1.0.sp,
+                        ),
+                    )
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                days.forEach { day ->
+                    DayBarColumn(
+                        day = day,
+                        maxReps = maxReps,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayBarColumn(day: DayBar, maxReps: Int, modifier: Modifier = Modifier) {
+    val colors = WattsTheme.colors
+    val barHeight = if (day.reps > 0) {
+        (84f * day.reps.toFloat() / maxReps.toFloat()).coerceAtLeast(10f).dp
+    } else {
+        6.dp
+    }
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .height(88.dp)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            if (day.reps > 0) {
+                Box(
+                    modifier = Modifier
+                        .width(12.dp)
+                        .height(barHeight)
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(if (day.isToday) colors.volt else colors.ink),
+                )
+            }
+        }
+        Spacer(Modifier.height(9.dp))
+        Text(
+            text = day.letter,
+            color = if (day.isToday) colors.ink else colors.inkMuted,
+            style = TextStyle(
+                fontFamily = InterTight,
+                fontWeight = if (day.isToday) FontWeight.Bold else FontWeight.SemiBold,
+                fontSize = 12.sp,
+                lineHeight = 14.sp,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun HistoryWorkoutCard(
+    workout: Workout,
+    onClick: () -> Unit,
+) {
+    val colors = WattsTheme.colors
+    val shape = RoundedCornerShape(24.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.surface, shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(start = 18.dp, end = 14.dp, top = 15.dp, bottom = 15.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RollingNumber(
+            value = workout.reps,
+            style = TextStyle(
+                fontFamily = InterTight,
+                fontWeight = FontWeight.Black,
+                fontSize = 31.sp,
+                lineHeight = 32.sp,
+                letterSpacing = (-1.1).sp,
+            ),
+            color = colors.ink,
+            durationMs = 520,
+            formatter = { it.toString() },
+        )
+        Spacer(Modifier.width(9.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "push-ups",
+                color = colors.ink,
+                style = TextStyle(
+                    fontFamily = InterTight,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                    lineHeight = 18.sp,
+                    letterSpacing = (-0.2).sp,
+                ),
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "${workout.sets.size} ${if (workout.sets.size == 1) "set" else "sets"} · ${formatDuration(workout.durationMs)}",
+                color = colors.inkMuted,
+                style = WattsType.settingSubtitle.copy(fontSize = 13.sp, lineHeight = 17.sp),
+                maxLines = 1,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(percent = 50))
+                .background(colors.ink)
+                .padding(horizontal = 11.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            RollingNumber(
+                value = (workout.durationMs / 1000L).toInt().coerceAtLeast(0),
+                color = colors.onInk,
+                style = TextStyle(
+                    fontFamily = JetBrainsMono,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 10.5.sp,
+                    lineHeight = 12.sp,
+                    letterSpacing = 0.3.sp,
+                ),
+                durationMs = 420,
+                formatter = { formatShortDuration(it * 1000L) },
+            )
+        }
+        Spacer(Modifier.width(4.dp))
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = colors.inkMuted,
+            modifier = Modifier.size(19.dp),
+        )
+    }
+}

@@ -37,7 +37,7 @@ import com.wattsup.app.domain.WeekStart
 import com.wattsup.app.domain.Workout
 import com.wattsup.app.domain.WorkoutSummary
 import com.wattsup.app.ui.screens.HistoryDetailScreen
-import com.wattsup.app.ui.screens.HistoryScreen
+import com.wattsup.app.ui.screens.ProfileScreen
 import com.wattsup.app.ui.screens.HomeScreen
 import com.wattsup.app.ui.screens.OnboardingScreen
 import com.wattsup.app.ui.screens.SettingsScreen
@@ -155,11 +155,15 @@ class FlowTest {
 
     @Test
     fun onboardingRequiresAnExplicitChoiceBeforeContinuing() {
-        val completed = mutableListOf<Boolean>()
-        setContent { OnboardingScreen(onComplete = { completed += it }) }
+        val completed = mutableListOf<Triple<Boolean, String, String>>()
+        setContent {
+            OnboardingScreen(onComplete = { optIn, name, avatar ->
+                completed += Triple(optIn, name, avatar)
+            })
+        }
 
         // Page 1 has no final action yet.
-        composeRule.onNodeWithText("start moving").assertDoesNotExist()
+        composeRule.onNodeWithText("continue").assertDoesNotExist()
         composeRule.onNodeWithText("let's go").performClick()
         settle()
 
@@ -171,30 +175,40 @@ class FlowTest {
 
         composeRule.onNodeWithText("your reps. your call.").assertIsDisplayed()
         // No preselect: the CTA stays disabled until a choice is made.
-        composeRule.onNodeWithText("start moving").assertIsNotEnabled()
+        composeRule.onNodeWithText("continue").assertIsNotEnabled()
         composeRule.onNodeWithText("keep it local").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("start moving").assertIsEnabled().performClick()
+        composeRule.onNodeWithText("continue").assertIsEnabled().performClick()
         settle()
-        assertEquals(listOf(false), completed)
+        composeRule.onNodeWithText("make it yours.").assertIsDisplayed()
+        composeRule.onNodeWithText("skip for now").performClick()
+        settle()
+        assertEquals(listOf(Triple(false, "", "")), completed)
     }
 
     @Test
     fun onboardingCanOptIn() {
-        val completed = mutableListOf<Boolean>()
-        setContent { OnboardingScreen(onComplete = { completed += it }) }
+        val completed = mutableListOf<Triple<Boolean, String, String>>()
+        setContent {
+            OnboardingScreen(onComplete = { optIn, name, avatar ->
+                completed += Triple(optIn, name, avatar)
+            })
+        }
 
         composeRule.onNodeWithText("let's go").performClick()
         settle()
         composeRule.onNodeWithText("got it").performClick()
         settle()
-        composeRule.onNodeWithText("start moving").assertIsNotEnabled()
+        composeRule.onNodeWithText("continue").assertIsNotEnabled()
         composeRule.onNodeWithText("join the global count").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("start moving").assertIsEnabled().performClick()
+        composeRule.onNodeWithText("continue").assertIsEnabled().performClick()
+        settle()
+        composeRule.onNodeWithText("make it yours.").assertIsDisplayed()
+        composeRule.onNodeWithText("start moving").performClick()
         settle()
 
-        assertEquals(listOf(true), completed)
+        assertEquals(listOf(Triple(true, "", "")), completed)
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -224,7 +238,7 @@ class FlowTest {
         composeRule.onNodeWithText("your progress").assertExists()
 
         composeRule.onNodeWithText("start workout").performClick()
-        composeRule.onNodeWithContentDescription("your history").performClick()
+        composeRule.onNodeWithContentDescription("your profile").performClick()
         composeRule.onNodeWithContentDescription("settings").performClick()
         settle()
 
@@ -503,13 +517,15 @@ class FlowTest {
         var started = 0
         var backs = 0
         setContent {
-            HistoryScreen(
+            ProfileScreen(
                 dashboard = sampleDashboard(empty = true),
                 onBack = { backs += 1 },
                 onStartWorkout = { started += 1 },
                 onOpenWorkout = {},
             )
         }
+        composeRule.onNodeWithText("history").performClick()
+        settle()
 
         composeRule.onNodeWithText("no workouts yet.").assertIsDisplayed()
         composeRule.onNodeWithText("start a set").performClick()
@@ -524,13 +540,15 @@ class FlowTest {
     fun historyRowsOpenTheTappedWorkout() {
         val opened = mutableListOf<String>()
         setContent {
-            HistoryScreen(
+            ProfileScreen(
                 dashboard = sampleDashboard(),
                 onBack = {},
                 onStartWorkout = {},
                 onOpenWorkout = { opened += it },
             )
         }
+        composeRule.onNodeWithText("history").performClick()
+        settle()
 
         composeRule.onNodeWithText("last 7 days").assertIsDisplayed()
         // "1m 1s" appears only on the 2-day-old 24-rep workout.
@@ -542,7 +560,7 @@ class FlowTest {
     @Test
     fun historyHeatmapShowsGridAndFirstDayEmoji() {
         setContent {
-            HistoryScreen(
+            ProfileScreen(
                 dashboard = sampleDashboard(),
                 onBack = {},
                 onStartWorkout = {},
@@ -559,7 +577,7 @@ class FlowTest {
         composeRule.onNodeWithText("last 15 weeks").assertDoesNotExist()
         composeRule.onAllNodesWithText("🐣").onFirst().assertExists()
         composeRule.onNodeWithText("reps").assertExists()
-        composeRule.onNodeWithText("active days").assertExists()
+        composeRule.onAllNodesWithText("active days").onFirst().assertExists()
         composeRule.onNodeWithText("best day").assertExists()
         composeRule.onNodeWithText("calendar").assertDoesNotExist()
     }
@@ -568,7 +586,7 @@ class FlowTest {
     fun historyHeatmapDayOpensDayLogsAndAchievements() {
         val since = today.minusDays(4)
         setContent {
-            HistoryScreen(
+            ProfileScreen(
                 dashboard = sampleDashboard(),
                 onBack = {},
                 onStartWorkout = {},

@@ -60,7 +60,7 @@ class LiteEditionTest {
 
     @Test
     fun onboardingDescribesManualCounting() {
-        setContent { OnboardingScreen(onComplete = {}) }
+        setContent { OnboardingScreen(onComplete = { _, _, _ -> }) }
         composeRule.onNodeWithText("let's go").performClick()
         settle()
         composeRule.onNodeWithText("tap to count.").assertIsDisplayed()

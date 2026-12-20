@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -42,18 +43,21 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wattsup.app.BuildConfig
 import com.wattsup.app.MainViewModel
+import com.wattsup.app.domain.AchievementCalculator
 import com.wattsup.app.domain.DashboardCalculator
 import com.wattsup.app.domain.HeatmapCalculator
 import com.wattsup.app.domain.Screen
+import com.wattsup.app.domain.StreakCalculator
 import com.wattsup.app.domain.ThemeMode
 import com.wattsup.app.domain.Workout
 import com.wattsup.app.ui.screens.HistoryDetailScreen
-import com.wattsup.app.ui.screens.HistoryScreen
 import com.wattsup.app.ui.screens.HomeScreen
 import com.wattsup.app.ui.screens.OnboardingScreen
+import com.wattsup.app.ui.screens.ProfileScreen
 import com.wattsup.app.ui.screens.SettingsScreen
 import com.wattsup.app.ui.screens.SummaryScreen
 import com.wattsup.app.ui.screens.WorkoutRoute
+import com.wattsup.app.ui.components.AchievementCelebrationOverlay
 import com.wattsup.app.ui.components.LocalRollingNumberScope
 import com.wattsup.app.ui.components.screenRollingScope
 import com.wattsup.app.ui.theme.WattsTheme
@@ -84,6 +88,8 @@ fun WattsApp(viewModel: MainViewModel) {
     val telemetryMessage by viewModel.telemetryMessage.collectAsStateWithLifecycle()
     val reviewOverlay by viewModel.reviewOverlayEnabled.collectAsStateWithLifecycle()
     val reviewSampleCount by viewModel.recordingSampleCount.collectAsStateWithLifecycle()
+    val freezes by viewModel.freezes.collectAsStateWithLifecycle()
+    val celebrations by viewModel.celebrations.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     val driveAuthLauncher = rememberLauncherForActivityResult(
@@ -104,7 +110,31 @@ fun WattsApp(viewModel: MainViewModel) {
     }
     val today = LocalDate.now()
     val trackingSince = runCatching { LocalDate.parse(settings.trackingSince) }.getOrNull() ?: today
-    val heatmap = remember(dashboard.workouts, today, settings.weekStart, trackingSince) {
+    val achievements = remember(
+        dashboard.workouts,
+        freezes,
+        today,
+        trackingSince,
+        settings.weekStart,
+        settings.sharedWorkoutDates,
+    ) {
+        AchievementCalculator.compute(
+            workouts = dashboard.workouts,
+            freezes = freezes,
+            trackingSince = trackingSince,
+            today = today,
+            weekStart = settings.weekStart,
+            sharedWorkoutDates = settings.sharedWorkoutDates,
+        )
+    }
+    val heatmap = remember(
+        dashboard.workouts,
+        today,
+        settings.weekStart,
+        trackingSince,
+        freezes,
+        achievements,
+    ) {
         HeatmapCalculator.compute(
             workouts = dashboard.workouts,
             today = today,
@@ -112,6 +142,8 @@ fun WattsApp(viewModel: MainViewModel) {
             weekStart = settings.weekStart,
             trackingSince = trackingSince,
             scrollableHistory = true,
+            frozenDates = StreakCalculator.frozenDates(freezes),
+            extraBadges = achievements.heatmapBadges(),
         )
     }
 
@@ -162,7 +194,9 @@ fun WattsApp(viewModel: MainViewModel) {
             CompositionLocalProvider(LocalRollingNumberScope provides screenRollingScope(screen)) {
                 when (screen) {
                         Screen.Onboarding -> OnboardingScreen(
-                            onComplete = viewModel::completeOnboarding,
+                            onComplete = { optIn, name, avatar ->
+                                viewModel.completeOnboarding(optIn, name, avatar)
+                            },
                         )
 
                         Screen.Home -> HomeScreen(
@@ -216,14 +250,21 @@ fun WattsApp(viewModel: MainViewModel) {
                             }
                         }
 
-                        Screen.History -> HistoryScreen(
+                        Screen.History -> ProfileScreen(
                             dashboard = dashboard,
                             onBack = viewModel::onBack,
                             onStartWorkout = viewModel::startWorkout,
                             onOpenWorkout = viewModel::openWorkoutDetail,
+                            profileName = settings.profileName,
+                            profileAvatar = settings.profileAvatar,
+                            freezes = freezes,
+                            onUpdateProfile = viewModel::updateProfile,
+                            onAddFreeze = viewModel::addStreakFreeze,
+                            onRemoveFreeze = viewModel::removeStreakFreeze,
                             trackingSince = trackingSince,
                             weekStart = settings.weekStart,
                             today = today,
+                            sharedWorkoutDates = settings.sharedWorkoutDates,
                         )
 
                         is Screen.HistoryDetail -> {
@@ -300,70 +341,78 @@ fun WattsApp(viewModel: MainViewModel) {
             viewModel.onBack()
         }
 
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = colors.paper,
-        ) {
-            if (navStack.isEmpty()) {
-                // First frame while DataStore loads the onboarded flag: plain paper, no flash.
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(colors.paper),
-                )
-            } else {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    val previousStack = navStack.dropLast(1)
-                    if (backPreviewActive && !pendingPredictiveNavigation && previousStack.isNotEmpty()) {
-                        // Predictive back preview: show the destination screen underneath while
-                        // the current screen follows the back gesture to the right.
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            renderScreen(previousStack)
-                        }
-                    }
+        Box(modifier = Modifier.fillMaxSize()) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = colors.paper,
+            ) {
+                if (navStack.isEmpty()) {
+                    // First frame while DataStore loads the onboarded flag: plain paper, no flash.
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .graphicsLayer {
-                                val progress = if (pendingPredictiveNavigation) {
-                                    0f
-                                } else {
-                                    backProgress.value.coerceIn(0f, 1f)
-                                }
-                                translationX = progress * 120.dp.toPx()
-                                val scale = 1f - progress * 0.04f
-                                scaleX = scale
-                                scaleY = scale
-                                alpha = (1f - progress).coerceIn(0f, 1f)
-                            },
-                    ) {
-                        AnimatedContent(
-                            targetState = navStack,
-                            modifier = Modifier.fillMaxSize(),
-                            transitionSpec = {
-                                if (pendingPredictiveNavigation) {
-                                    // The predictive gesture already completed the visual
-                                    // transition; swapping content must be instant.
-                                    EnterTransition.None togetherWith ExitTransition.None
-                                } else {
-                                    val forward = targetState.size >= initialState.size
-                                    (
-                                        slideInHorizontally(tween(270)) { width ->
-                                            if (forward) width / 5 else -width / 4
-                                        } + fadeIn(tween(260))
-                                        ) togetherWith (
-                                        slideOutHorizontally(tween(220)) { width ->
-                                            if (forward) -width / 8 else width / 5
-                                        } + fadeOut(tween(160))
-                                        ) using SizeTransform(clip = false)
-                                }
-                            },
-                            label = "appScreens",
-                        ) { stack ->
-                            renderScreen(stack)
+                            .background(colors.paper),
+                    )
+                } else {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        val previousStack = navStack.dropLast(1)
+                        if (backPreviewActive && !pendingPredictiveNavigation && previousStack.isNotEmpty()) {
+                            // Predictive back preview: show the destination screen underneath while
+                            // the current screen follows the back gesture to the right.
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                renderScreen(previousStack)
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    val progress = if (pendingPredictiveNavigation) {
+                                        0f
+                                    } else {
+                                        backProgress.value.coerceIn(0f, 1f)
+                                    }
+                                    translationX = progress * 120.dp.toPx()
+                                    val scale = 1f - progress * 0.04f
+                                    scaleX = scale
+                                    scaleY = scale
+                                    alpha = (1f - progress).coerceIn(0f, 1f)
+                                },
+                        ) {
+                            AnimatedContent(
+                                targetState = navStack,
+                                modifier = Modifier.fillMaxSize(),
+                                transitionSpec = {
+                                    if (pendingPredictiveNavigation) {
+                                        // The predictive gesture already completed the visual
+                                        // transition; swapping content must be instant.
+                                        EnterTransition.None togetherWith ExitTransition.None
+                                    } else {
+                                        val forward = targetState.size >= initialState.size
+                                        (
+                                            slideInHorizontally(tween(270)) { width ->
+                                                if (forward) width / 5 else -width / 4
+                                            } + fadeIn(tween(260))
+                                            ) togetherWith (
+                                            slideOutHorizontally(tween(220)) { width ->
+                                                if (forward) -width / 8 else width / 5
+                                            } + fadeOut(tween(160))
+                                            ) using SizeTransform(clip = false)
+                                    }
+                                },
+                                label = "appScreens",
+                            ) { stack ->
+                                renderScreen(stack)
+                            }
                         }
                     }
                 }
+            }
+            celebrations.firstOrNull()?.let { celebration ->
+                AchievementCelebrationOverlay(
+                    celebration = celebration,
+                    onDismiss = viewModel::dismissCelebration,
+                )
             }
         }
     }
