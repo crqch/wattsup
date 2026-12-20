@@ -4,7 +4,8 @@ The former History destination is now the **profile** hub opened from the single
 button. It combines the optional name + profile-photo header (set during onboarding or edited
 later), the current-streak/total-reps/active-days stats, and three tabs: `achievements`,
 `history`, and `progress`. The achievements tab opens with `earned X out of Y available` in
-lowercase Plus Jakarta Sans (not the top-bar or monospaced `EARNED` label). Scrolling and the
+lowercase Plus Jakarta Sans, with the X and Y numbers highlighted in neon (dark theme) or ink
+(light theme) instead of the muted sentence colour (no top-bar or monospaced `EARNED` label). Scrolling and the
 active tab live in a `ProfileUiState`
 owned above the navigation destination so opening a session detail and returning does not reset
 the scroll position. Tapping today's push-ups card on Home opens the profile on `history`; tapping

@@ -35,21 +35,28 @@ The page mirrors the current app direction rather than the earlier showcase layo
 
 ## What the page covers
 
-- Sticky header with wordmark, three section links (`counting`, `progress`, `privacy`), a GitHub
-  link, the light/dark switch and a mobile menu.
+- Sticky header with wordmark, four section links (`counting`, `achievements`, `progress`,
+  `privacy`), a GitHub link, the light/dark switch and a mobile menu.
 - Hero focused on the hook and one-click conversion: short summary, direct universal full-edition
   APK download CTA, source button, compact platform meta, a single app phone with no caption overlay,
   and a slim live-counter strip underneath.
-- No separate "what it does" intro block. The page goes straight into three concise feature rows
+- No separate "what it does" intro block. The page goes straight into four concise feature rows
   plus a floor-setup explainer band:
-  - `counting`: outcome-focused copy on hands-free counting, the get-ready countdown, holding the
-    finish button for 1.5 seconds and manual `+1`, alongside the active workout screenshot. A dark
-    floor-setup band explains where the phone goes with a heading-free counting guide diagram and
-    the updated floor-setup copy.
-  - `progress`: at-a-glance totals, the 15-week progress heatmap, day-one chick badge, tap-for-day
-    details, list/progress history, widget sizes and week-start choice. The visual stacks the
-    History progress phone, a zoomed chick-cell callout card reading `day one / your first tracked
-    day.` and the wide widget render. No changelog-style "3D depth" copy.
+  - `counting`: outcome-focused copy on hands-free counting, relaxed/balanced/strict sensitivity
+    presets, the get-ready countdown, holding finish for 1.5 seconds, the draggable finish drawer
+    and manual `+1`, alongside the active workout screenshot. A dark floor-setup band explains
+    where the phone goes with a heading-free counting guide diagram and the updated floor-setup
+    copy.
+  - `achievements`: profile name and circular pinch/drag photo crop, the three draggable profile
+    tabs, `earned X out of Y available`, progressive streak/daily/lifetime checkpoints, repeatable
+    badges, hidden easter eggs, associated sessions and the manual-accept celebration, plus private
+    streak-freeze restores. The visual pairs the profile achievements phone with a crown callout
+    reading `rare unlocks / a full-screen moment that waits for accept.`
+  - `progress`: at-a-glance totals, the 15-week progress heatmap (intensity scaled to the best
+    day), day-one chick badge, day-drawer achievements with descriptions, list/progress history,
+    widget sizes and week-start choice. The visual stacks the progress tab phone, a zoomed
+    chick-cell callout card reading `day one / your first tracked day.` and the wide widget render.
+    No changelog-style "3D depth" copy.
   - `privacy`: short outcome copy about on-device frames, local storage, JSON and Google Drive
     backups and opt-in sharing, with a `technical details` accordion for Kotlin, Compose, CameraX,
     ML Kit, Room, DataStore, `drive.file`, Bun and SQLite that animates height and opacity smoothly
@@ -152,18 +159,24 @@ website/
 │   ├── LICENSE.txt             GPL-3.0 licence for the project
 │   ├── fonts/                  Plus Jakarta Sans 400/500/600/700/800 + JetBrains Mono 500/700
 │   │   └── licenses/           OFL licence texts for both font families
-│   └── img/                    six PNG copies derived from current app screenshots
+│   └── img/                    eight PNG copies derived from current app screenshots
 └── previews/                   headless Chromium captures (desktop 1440, mobile 390)
 ```
 
-The originals in `docs/screenshots/` are untouched. The site uses four copies of the latest app renders plus two derived crops. The three phone screenshots include a 56 px status-bar inset at the top, created by extending each render's top row so the mockup content clears the rounded screen corners. The other derived crop is the zoomed chick cell and the heading-free counting guide diagram:
+The originals in `docs/screenshots/` are untouched. The site uses current `ScreenshotTest` renders
+(`app/build/outputs/roborazzi/`) plus derived crops. The phone screenshots include a 56 px status-bar
+inset at the top, created by extending each render's top row so the mockup content clears the
+rounded screen corners. The derived crops are the zoomed chick cell, the celebration crown badge and
+the heading-free counting guide diagram:
 
 | Site asset | Source | Used for |
 | --- | --- | --- |
-| `assets/img/home-light.png` | `docs/screenshots/04-home-light.png` + status-bar inset | hero phone |
-| `assets/img/workout-counting.png` | `docs/screenshots/07-workout-counting.png` + status-bar inset | counting feature |
-| `assets/img/history-heatmap.png` | `docs/screenshots/18-history-heatmap.png` + status-bar inset | progress feature |
-| `assets/img/chick-zoom.png` | crop of `18-history-heatmap.png` around the chick cell | first-day callout |
+| `assets/img/home-light.png` | Roborazzi `04-home-light.png` + status-bar inset | hero phone |
+| `assets/img/workout-counting.png` | Roborazzi `07-workout-counting.png` + status-bar inset | counting feature |
+| `assets/img/profile-achievements.png` | top 1830 px of Roborazzi `24-profile-achievements.png` + status-bar inset | achievements feature |
+| `assets/img/history-heatmap.png` | Roborazzi `18-history-heatmap.png` + status-bar inset | progress feature |
+| `assets/img/chick-zoom.png` | crop of `history-heatmap.png` around the chick cell | first-day callout |
+| `assets/img/crown-zoom.png` | crop of Roborazzi `26-achievement-celebration.png` around the crown badge | rare-unlock callout |
 | `assets/img/widget-wide.png` | `docs/screenshots/20-widget-heatmap.png` | progress feature |
 | `assets/img/counting-guide.png` | crop of `docs/screenshots/19-face-distance-guide-dark.png` (diagram only, heading removed) | floor-setup band |
 

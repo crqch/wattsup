@@ -2,6 +2,14 @@
 
 What changed in each version of watts up. APK downloads are on the [Releases page](https://github.com/crqch/wattsup/releases).
 
+## 0.4.13
+
+- **Header back buttons removed:** profile and settings no longer show a top-left chevron back circle; system back and the predictive back gesture still return to the previous screen.
+- **Achievements count contrast:** the numbers in `earned X out of Y available` are now bold and accented (neon volt in dark theme, ink in light) so the progress count stands out from the muted sentence.
+- **Detector rejects head-twist false reps:** telemetry at ~11 fps showed twisting the head toward the chest can sustain a face-box bump of only ~1.31–1.36× for about a second while real push-ups reach ~1.8–2.2×. Thresholds rose again (`relaxed` 1.44×/1.08×, `balanced` 1.54×/1.12×, `strict` 1.66×/1.15×); upward baseline drift now stops at `upRatio + 0.10` instead of chasing an active descent; the 480 ms DOWN dwell starts at descent onset so low-FPS reps that clear the higher threshold late still count; `upRatio` 1.12 recovers real returns that previously stalled above the up line.
+- **Website refreshed:** landing page now covers profile & achievements, profile photo cropping, streak freezes, sensitivity presets, best-day-scaled heatmap colours and day-drawer achievements, with updated app screenshots and a new achievements section.
+- **Version:** bumped to 0.4.13 (versionCode 24); full suite 208 tests, lite suite 211 tests, lint 0 errors.
+
 ## 0.4.12
 
 - **Crop editor actions always visible:** the crop circle, title, hint and `cancel` / `use photo` buttons now form a vertically centered group with reserved bottom breathing room instead of anchoring actions to the window bottom (which dialog windows can place past the display edge).

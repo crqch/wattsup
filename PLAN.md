@@ -9,6 +9,14 @@ data shapes and API contracts) lives here. No external artwork, screenshots, fon
 required; all graphics are original to this project (vector / Canvas drawings plus generated
 transparent counting-guide illustrations) and all typefaces are open source.
 
+> **0.4.13 revision note:** profile and settings drop the top-left circular back button (system and
+> predictive back still navigate); the `earned X out of Y available` numbers use neon/ink
+> highlights; detector thresholds rise to relaxed 1.44×/1.08×, balanced
+> 1.54×/1.12×, strict 1.66×/1.15× with a 480 ms descent dwell measured from descent onset and a
+> lower upward-drift ceiling, rejecting ~1.36× head-to-chest twists recorded at ~11 fps; the launch
+> website adds a profile/achievements section and refreshed app captures. Version is `0.4.13` /
+> version code `24`.
+>
 > **0.4.12 revision note:** the crop editor centers its title, circle, hint and action buttons
 > as one group with reserved vertical margins so dialog window insets cannot push the buttons off
 > screen. Version is `0.4.12` / version code `23`.
@@ -522,7 +530,7 @@ returning from a workout or changing settings.
 
 ### 3.5 History
 
-- Header: 46 dp back circle and title `your history` (44 sp Black); a mono
+- Header: no back circle (system back returns home); title `your history` (44 sp Black)
   `${workouts.size} SAVED` count sits at the top-right when history is non-empty (the old
   `EVERY SET COUNTS` label is removed). Below the header, a sliding `SegmentedControl` switches
   between `list` and `progress`.
@@ -567,7 +575,7 @@ horizontal axis instead.
 
 ### 3.6 History detail
 
-Back circle top-left; the top `WORKOUT` label and top-right delete circle are removed. Hero
+No header back circle; the top `WORKOUT` label and top-right delete circle are removed. Hero
 rolling number, `push-ups`, human date line (`tuesday, dec 16 · 4:17 pm`), optional `PERSONAL BEST`
 pill. Reuses the Summary stats + sets card (all stats and set chips roll). Bottom: primary `share
 result`; text button `delete workout` in danger. Delete opens a confirm bottom drawer: title `delete
@@ -583,7 +591,7 @@ fading out).
 Black root background with a paper panel (`colors.paper`, 32 dp rounded bottom corners) over a
 black lower field. The whole page scrolls as a column: header and main settings cards live in the
 paper panel; the black lower field revealed below it holds the dark About section, credits and a
-collapsible Advanced section at the absolute bottom. Header: 44 dp back circle, title `settings`,
+collapsible Advanced section at the absolute bottom. Header: no back circle (system back returns home), title `settings`,
 subtitle `make the count fit your day.` (the old mono `MAKE IT YOURS` heading is gone). Section
 labels are lowercase Plus Jakarta Sans Bold 14.5 sp headings (`inkMuted`) above `surface` cards
 (28 dp radius) with internal dividers or dark `WorkoutDock` cards with `WorkoutGlassBorder`
@@ -641,7 +649,7 @@ Black lower field, in order:
 
 6. **about** (dark themed even in light mode): section label in `WorkoutMuted`, then a rounded-28
    `WorkoutDock` card with a `WorkoutGlassBorder` hairline and `WorkoutText`/`WorkoutMuted` rows:
-   `version` (`0.4.12 (23)` full, `0.4.12-lite (23)` lite, read from `BuildConfig.APP_VERSION_LABEL`),
+   `version` (`0.4.13 (24)` full, `0.4.13-lite (24)` lite, read from `BuildConfig.APP_VERSION_LABEL`),
    `open source` (`GPL-3.0 · view the code on GitHub`), `privacy` (`what leaves your phone, in plain
    words`, chevron → plain-language privacy bottom drawer), `licences` (`open-source software and
    fonts`, chevron → bottom drawer listing Plus Jakarta Sans OFL, JetBrains Mono OFL, AndroidX,
@@ -751,9 +759,10 @@ jitter. The largest detected face is used when ML Kit returns more than one.
   position while it calibrates (`calibrating · hold your plank`). Face-loss frames pause the
   calibration without throwing away samples already collected.
 - While in the **UP** phase, the baseline slowly follows the smoothed scale down (`B += 0.06 *
-  (smoothed - B)`) and, when no down confirmation is pending and the signal is still calm below
-  `downRatio - 0.02`, gently follows it upward (`B += 0.02 * (smoothed - B)`). This handles users
-  who start closer/farther from the phone or shift during a set. Drift uses a delta capped at
+  (smoothed - B)`) and, when no down confirmation is pending and the smoothed ratio is still calm
+  below `upRatio + 0.10`, gently follows it upward (`B += 0.02 * (smoothed - B)`). This handles
+  users who start closer/farther from the phone or shift during a set without letting the baseline
+  chase an active descent. Drift uses a delta capped at
   150 ms and is skipped on the first frame after a face-loss gap longer than 250 ms, so one low
   post-gap reading cannot collapse the baseline.
 - A peak-relative return fallback (`smoothed` and raw both below 55 % of the deepest smoothed scale
@@ -766,9 +775,9 @@ Sensitivity presets (ratios relative to baseline):
 
 | Preset | `downRatio` | `upRatio` | Confirm frames | Min confirm window | Cooldown |
 | --- | --- | --- | --- | --- | --- |
-| `relaxed` | 1.06 | 1.015 | 2 | 60 ms | 380 ms |
-| `balanced` (default) | 1.12 | 1.035 | 2 | 70 ms | 450 ms |
-| `strict` | 1.20 | 1.06 | 3 | 100 ms | 520 ms |
+| `relaxed` | 1.44 | 1.08 | 2 | 70 ms | 480 ms |
+| `balanced` (default) | 1.54 | 1.12 | 2 | 80 ms | 560 ms |
+| `strict` | 1.66 | 1.15 | 3 | 120 ms | 660 ms |
 
 The DOWN transition requires `confirmFrames` valid frames for which **both** the smoothed value
 and the current raw sample clear `downRatio`, spanning at least the min confirm window. This
@@ -776,7 +785,11 @@ still rejects one- and two-frame spikes at 20+ fps (two 50 ms frames span 50 ms,
 counting a real two-frame descent at ~10 fps (two 95 ms frames). Pending confirmations survive
 short face-loss gaps (up to 1 s) because ML Kit often loses the very close face at the bottom of a
 push-up. The UP transition accepts one valid frame where both smoothed and raw are below `upRatio`,
-or the peak-relative fallback triggers.
+or the peak-relative fallback triggers. A 480 ms minimum DOWN dwell is measured from descent onset
+(first smoothed or raw ratio above `upRatio + 0.06`) so quick head dips cancel while slow or
+low-FPS descents that clear the raised threshold late still count. This also rejects shallow
+~1.36× face-box bumps from twisting the head toward the chest, which telemetry showed can last
+about a second at ~11 fps.
 
 ```
 UP:
@@ -790,7 +803,8 @@ DOWN:
   peak = max(peak, smoothed)
   if (smoothed < B * upRatio AND raw < B * upRatio)
      OR (smoothed < peak * 0.55 AND raw < peak * 0.55):
-      emit 1 rep; lastRepAt = now; → UP (re-anchor B if only the peak rule matched)
+      if time since descent onset < 480 ms: cancel → UP without counting
+      else: emit 1 rep; lastRepAt = now; → UP (re-anchor B if only the peak rule matched)
   else: reset up counter
 ```
 
@@ -1359,7 +1373,7 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
   failure.
 - **Lite edition tests (`LiteEditionTest`, 3 tests in `src/testLite`):** manual-only onboarding copy
   and footer, settings with `manual counting` copy and no sensitivity/camera guide plus the
-  `0.4.12-lite (23)` version row, and `WorkoutRoute` reporting camera inactive with no camera controls
+  `0.4.13-lite (24)` version row, and `WorkoutRoute` reporting camera inactive with no camera controls
   while manual `+1` still fires.
 - **End-to-end wiring tests (6 tests):** `AppIntegrationTest` drives the real `WattsApp` +
   `MainViewModel` + `AppContainer` (DataStore, Room, repositories) through onboarding -> keep it
@@ -1461,9 +1475,9 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
 ### 7.3 Release checklist
 
 1. Release candidate work stays on the `dev` branch; merge to `main` and tag only after sign-off.
-   Version is `0.4.12` / version code `23` in `app/build.gradle.kts`; the version row reads
-   `BuildConfig.APP_VERSION_LABEL` per edition (`0.4.12 (23)` full, `0.4.12-lite (23)` lite). `main`
-   stays at the last published release (`0.3.7`) until sign-off; no `0.4.12` tag or GitHub release
+   Version is `0.4.13` / version code `24` in `app/build.gradle.kts`; the version row reads
+   `BuildConfig.APP_VERSION_LABEL` per edition (`0.4.13 (24)` full, `0.4.13-lite (24)` lite). `main`
+   stays at the last published release (`0.3.7`) until sign-off; no `0.4.13` tag or GitHub release
    is created beforehand.
 2. Confirm the default server URL points at the deployed HTTPS endpoint
    (`https://wattsup.crqch.dev`) or override with `-PwattsupServerUrl=https://...`.
@@ -1492,7 +1506,7 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
 
 ---
 
-## 8. Out of scope for 0.4.12 / next ideas
+## 8. Out of scope for 0.4.13 / next ideas
 
 - Saving additional heatmap achievement emojis from the UI beyond the first-day chick: the
   `(date, emoji, rotationDegrees, label)` badge list and day drawer already render any pinned
