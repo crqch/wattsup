@@ -203,7 +203,8 @@ class AppIntegrationTest {
         waitForText("last 7 days")
         waitForText("TODAY")
         composeRule.onNodeWithText("global push-ups").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("back").performClick()
+        // Profile has no header back button; system back returns Home.
+        composeRule.runOnIdle { viewModel.onBack() }
         waitForText("start workout")
 
         // Settings: opt in, then opt out; with no pending rows nothing is ever sent.

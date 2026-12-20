@@ -42,7 +42,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -83,7 +82,6 @@ import com.wattsup.app.domain.Settings
 import com.wattsup.app.domain.TelemetryUiState
 import com.wattsup.app.domain.ThemeMode
 import com.wattsup.app.domain.WeekStart
-import com.wattsup.app.ui.components.CircleIconButton
 import com.wattsup.app.ui.components.FaceDistanceArt
 import com.wattsup.app.ui.components.GhostTextButton
 import com.wattsup.app.ui.components.GlobeGlyph
@@ -258,21 +256,7 @@ fun SettingsScreen(
                         .statusBarsPadding()
                         .padding(horizontal = 20.dp),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CircleIconButton(
-                            icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "back",
-                            onClick = onBack,
-                            size = 46.dp,
-                            iconSize = 22.dp,
-                        )
-                    }
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(22.dp))
                     Text(
                         text = "settings",
                         color = colors.ink,

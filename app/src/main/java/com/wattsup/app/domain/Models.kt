@@ -29,9 +29,9 @@ enum class Sensitivity(
     val confirmMinMs: Long,
     val cooldownMs: Long,
 ) {
-    RELAXED("relaxed", "relaxed", 1.18f, 1.05f, 2, 70L, 420L),
-    BALANCED("balanced", "balanced", 1.28f, 1.08f, 2, 80L, 520L),
-    STRICT("strict", "strict", 1.38f, 1.11f, 3, 120L, 600L);
+    RELAXED("relaxed", "relaxed", 1.44f, 1.08f, 2, 70L, 480L),
+    BALANCED("balanced", "balanced", 1.54f, 1.12f, 2, 80L, 560L),
+    STRICT("strict", "strict", 1.66f, 1.15f, 3, 120L, 660L);
 
     companion object {
         fun from(value: String?): Sensitivity = entries.firstOrNull { it.storageValue == value } ?: BALANCED

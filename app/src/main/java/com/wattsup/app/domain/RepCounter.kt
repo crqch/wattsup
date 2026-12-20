@@ -107,12 +107,19 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
         const val CONFIRM_RESUME_MS = 1_000L
         const val UP_CONFIRM_FRAMES = 1
         /** Minimum time spent in DOWN before a return can count; rejects quick head/chin dips. */
-        const val MIN_DOWN_DWELL_MS = 380L
+        const val MIN_DOWN_DWELL_MS = 480L
         const val BASELINE_DRIFT = 0.06f
         const val BASELINE_DRIFT_UP = 0.02f
         const val MAX_DRIFT_DELTA_MS = 150L
         const val DRIFT_GAP_SKIP_MS = 250L
-        const val UP_DRIFT_CEILING_MARGIN = 0.02f
+        /**
+         * Upward baseline drift only follows calm top settling, never an active descent. Keeping
+         * this well above the up line (instead of just below the down line) stops the baseline
+         * from chasing a slow head/torso descent and masking a real push-up.
+         */
+        const val UP_DRIFT_CEILING_MARGIN = 0.10f
+        /** Ratio above the up line where active descent evidence begins for the DOWN dwell timer. */
+        const val DESCENT_START_MARGIN = 0.06f
         const val PEAK_RETURN_RATIO = 0.55f
         const val PEAK_REANCHOR = 0.25f
         const val MIN_SCALE = 0.01f
@@ -138,6 +145,7 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
     private var downConfirmStartMs: Long = 0L
     private var lastConfirmAtMs: Long = 0L
     private var downEnteredAtMs: Long = 0L
+    private var descentStartedAtMs: Long = 0L
     private var lastRepAt: Long = Long.MIN_VALUE
     private var depth: Float = 0f
     private var peakSmoothed: Float = 0f
@@ -180,6 +188,7 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
         downConfirmStartMs = 0L
         lastConfirmAtMs = 0L
         downEnteredAtMs = 0L
+        descentStartedAtMs = 0L
         lastRepAt = Long.MIN_VALUE
         depth = 0f
         peakSmoothed = 0f
@@ -207,6 +216,7 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
         downConfirmStartMs = 0L
         lastConfirmAtMs = 0L
         downEnteredAtMs = 0L
+        descentStartedAtMs = 0L
         lastRepAt = Long.MIN_VALUE
         depth = 0f
         peakSmoothed = 0f
@@ -284,6 +294,7 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
                 if (phase == TrackingPhase.DOWN && timestampMs - lastFaceAt >= FACE_LOSS_RESET_MS) {
                     phase = TrackingPhase.UP
                     downEnteredAtMs = 0L
+                    descentStartedAtMs = 0L
                     depth = 0f
                     peakSmoothed = 0f
                     upConfirm = 0
@@ -304,6 +315,7 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
                     upConfirmStartMs = 0L
                     downConfirm = 0
                     downConfirmStartMs = 0L
+                    descentStartedAtMs = 0L
                     lastConfirmAtMs = 0L
                 }
                 val sample = CounterSample(
@@ -391,6 +403,7 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
                 downConfirmStartMs = 0L
                 lastConfirmAtMs = timestampMs
                 downEnteredAtMs = 0L
+                descentStartedAtMs = 0L
                 lastRepAt = Long.MIN_VALUE
                 lastFaceAt = timestampMs
                 depth = 0f
@@ -480,7 +493,7 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
                         baseline = baseline.coerceAtLeast(MIN_SCALE)
                         drifted = true
                     } else if (downConfirm == 0 &&
-                        smoothed / baseline < sensitivity.downRatio - UP_DRIFT_CEILING_MARGIN
+                        smoothed / baseline < sensitivity.upRatio + UP_DRIFT_CEILING_MARGIN
                     ) {
                         baseline += scaledFactor(BASELINE_DRIFT_UP, driftDelta) * (smoothed - baseline)
                         drifted = true
@@ -488,6 +501,12 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
                 }
                 val ratio = smoothed / baseline
                 val rawRatio = faceScale / baseline
+                val descentThreshold = sensitivity.upRatio + DESCENT_START_MARGIN
+                if (descentStartedAtMs == 0L && (ratio > descentThreshold || rawRatio > descentThreshold)) {
+                    descentStartedAtMs = timestampMs
+                } else if (downConfirm == 0 && ratio < sensitivity.upRatio && rawRatio < sensitivity.upRatio) {
+                    descentStartedAtMs = 0L
+                }
                 // Raw samples build the confirmation count immediately (important at ~10 fps
                 // where the smoothed signal lags by one frame), and entry into DOWN still
                 // requires the smoothed signal to agree. Two-frame glitches stay rejected by the
@@ -506,6 +525,7 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
                         upConfirm = 0
                         upConfirmStartMs = 0L
                         downEnteredAtMs = timestampMs
+                        if (descentStartedAtMs == 0L) descentStartedAtMs = timestampMs
                         depth = 1f
                         peakSmoothed = smoothed
                         lastConfirmAtMs = timestampMs
@@ -533,11 +553,13 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
                     smoothed < peakThreshold &&
                     faceScale < peakThreshold
                 if (baseReturn || peakReturn) {
-                    if (timestampMs - downEnteredAtMs < MIN_DOWN_DWELL_MS) {
+                    val descentStart = if (descentStartedAtMs != 0L) descentStartedAtMs else downEnteredAtMs
+                    if (timestampMs - descentStart < MIN_DOWN_DWELL_MS) {
                         // A quick bob down and straight back up (for example a chin/head dip) is
                         // cancelled instead of being counted once the dwell window would pass.
                         phase = TrackingPhase.UP
                         downEnteredAtMs = 0L
+                        descentStartedAtMs = 0L
                         upConfirm = 0
                         upConfirmStartMs = 0L
                         downConfirm = 0
@@ -553,6 +575,7 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
                             lastRepAt = timestampMs
                             phase = TrackingPhase.UP
                             downEnteredAtMs = 0L
+                            descentStartedAtMs = 0L
                             upConfirm = 0
                             upConfirmStartMs = 0L
                             downConfirm = 0

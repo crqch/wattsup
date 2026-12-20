@@ -68,13 +68,13 @@ class DetectorTelemetryTest {
         sessionId = sessionId,
         startedAtWallMs = 1_000_000L,
         startedAtElapsedMs = 0L,
-        appVersion = "0.4.12 (23)",
+        appVersion = "0.4.13 (24)",
         deviceManufacturer = "TestMaker",
         deviceModel = "TestPhone",
         androidSdk = 35,
         sensitivity = "balanced",
-        downRatio = 1.28f,
-        upRatio = 1.08f,
+        downRatio = 1.54f,
+        upRatio = 1.12f,
         confirmFrames = 2,
         confirmMinMs = 80L,
         cooldownMs = 520L,
@@ -101,12 +101,12 @@ class DetectorTelemetryTest {
         assertEquals(0.20f * Sensitivity.BALANCED.downRatio, lastCalibration.downThreshold, 0.001f)
         assertEquals(0.20f * Sensitivity.BALANCED.upRatio, lastCalibration.upThreshold, 0.001f)
 
-        val downSamples = driver.ramp(0.20f, 0.30f, frames = 8) + driver.detailed(0.30f, frames = 4)
+        val downSamples = driver.ramp(0.20f, 0.34f, frames = 8) + driver.detailed(0.34f, frames = 4)
         val enteringDown = downSamples.first { it.phase == TrackingPhase.DOWN }
         assertEquals(0, enteringDown.downConfirm)
         assertEquals(1f, enteringDown.depth, 0.0001f)
 
-        val upSamples = driver.ramp(0.30f, 0.20f, frames = 10) + driver.detailed(0.20f, frames = 10)
+        val upSamples = driver.ramp(0.34f, 0.20f, frames = 10) + driver.detailed(0.20f, frames = 10)
         val counted = upSamples.single { it.repCounted }
         assertEquals(TrackingPhase.UP, counted.phase)
         assertEquals(0, counted.upConfirm)
@@ -119,7 +119,7 @@ class DetectorTelemetryTest {
     fun diagnosticTrackingStateOnlyExposesLiveFieldsWhenEnabled() {
         val disabled = Driver(diagnostics = false)
         disabled.calibrate()
-        disabled.ramp(0.20f, 0.30f, frames = 8) + disabled.detailed(0.30f, frames = 4)
+        disabled.ramp(0.20f, 0.34f, frames = 8) + disabled.detailed(0.34f, frames = 4)
         assertEquals(TrackingPhase.DOWN, disabled.state.phase)
         assertEquals(0f, disabled.state.rawScale, 0.0001f)
         assertEquals(0f, disabled.state.smoothedScale, 0.0001f)
@@ -129,10 +129,10 @@ class DetectorTelemetryTest {
 
         val enabled = Driver(diagnostics = true)
         enabled.calibrate()
-        enabled.ramp(0.20f, 0.30f, frames = 8) + enabled.detailed(0.30f, frames = 4)
+        enabled.ramp(0.20f, 0.34f, frames = 8) + enabled.detailed(0.34f, frames = 4)
         assertEquals(TrackingPhase.DOWN, enabled.state.phase)
-        assertTrue(enabled.state.rawScale > 0.29f)
-        assertTrue(enabled.state.smoothedScale > 0.29f)
+        assertTrue(enabled.state.rawScale > 0.33f)
+        assertTrue(enabled.state.smoothedScale > 0.33f)
         assertTrue(enabled.state.smoothedRatio > 1.12f)
         assertTrue(enabled.state.rawRatio > 1.12f)
         assertTrue(enabled.state.lastSampleAtMs > 0L)
@@ -143,11 +143,11 @@ class DetectorTelemetryTest {
     fun missedUpAboveUpRatioStaysDownAndRecordsWhy() {
         val driver = Driver(diagnostics = true)
         driver.calibrate(0.20f)
-        driver.ramp(0.20f, 0.30f, frames = 8) + driver.detailed(0.30f, frames = 4)
+        driver.ramp(0.20f, 0.34f, frames = 8) + driver.detailed(0.34f, frames = 4)
         assertEquals(TrackingPhase.DOWN, driver.state.phase)
 
-        // Returning only to 0.22 keeps both ratios around 1.09x, above the 1.08x up line.
-        val plateau = driver.ramp(0.30f, 0.22f, frames = 6) + driver.detailed(0.22f, frames = 16)
+        // Returning only to 0.226 keeps both ratios around 1.13x, above the 1.12x up line.
+        val plateau = driver.ramp(0.34f, 0.226f, frames = 6) + driver.detailed(0.226f, frames = 16)
         assertEquals(0, plateau.count { it.repCounted })
         assertEquals(TrackingPhase.DOWN, driver.state.phase)
         val last = plateau.last()
@@ -160,7 +160,7 @@ class DetectorTelemetryTest {
         assertTrue(driver.state.smoothedRatio > driver.state.upRatio)
 
         // Reaching the real top (0.20) closes the rep.
-        val returnTop = driver.ramp(0.22f, 0.20f, frames = 4) + driver.detailed(0.20f, frames = 12)
+        val returnTop = driver.ramp(0.226f, 0.20f, frames = 4) + driver.detailed(0.20f, frames = 12)
         assertEquals(1, returnTop.count { it.repCounted })
         assertEquals(TrackingPhase.UP, driver.state.phase)
     }
@@ -218,8 +218,8 @@ class DetectorTelemetryTest {
         assertEquals("session-12345678", root["sessionId"]!!.jsonPrimitive.content)
         val metaJson = root["meta"]!!.jsonObject
         assertEquals("balanced", metaJson["sensitivity"]!!.jsonPrimitive.content)
-        assertEquals(1.28, metaJson["downRatio"]!!.jsonPrimitive.double, 0.0001)
-        assertEquals(1.08, metaJson["upRatio"]!!.jsonPrimitive.double, 0.0001)
+        assertEquals(1.54, metaJson["downRatio"]!!.jsonPrimitive.double, 0.0001)
+        assertEquals(1.12, metaJson["upRatio"]!!.jsonPrimitive.double, 0.0001)
         assertEquals(2, metaJson["confirmFrames"]!!.jsonPrimitive.int)
         assertEquals(80L, metaJson["confirmMinMs"]!!.jsonPrimitive.content.toLong())
         val events = root["events"]!!.jsonArray

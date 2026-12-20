@@ -102,11 +102,12 @@ class DetectorReviewIntegrationTest {
             composeRule.waitForIdle()
         }
 
-        // Calibrate at the top (0.20) for ~500 ms, descend to 0.30, then come fully up.
+        // Calibrate at the top (0.20) for ~500 ms, descend deeply enough to pass the raised
+        // balanced threshold (0.34 = 1.7x), then come fully up.
         repeat(10) { index -> feed(0.20f, index) }
-        for (index in 1..8) feed(0.20f + 0.10f * index / 8f, 10 + index)
-        repeat(4) { index -> feed(0.30f, 18 + index) }
-        for (index in 1..8) feed(0.30f - 0.10f * index / 8f, 22 + index)
+        for (index in 1..8) feed(0.20f + 0.14f * index / 8f, 10 + index)
+        repeat(4) { index -> feed(0.34f, 18 + index) }
+        for (index in 1..8) feed(0.34f - 0.14f * index / 8f, 22 + index)
         repeat(12) { index -> feed(0.20f, 30 + index) }
 
         val active = viewModel.activeWorkout.value

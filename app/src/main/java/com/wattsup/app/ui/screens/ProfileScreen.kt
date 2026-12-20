@@ -33,7 +33,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Edit
@@ -67,8 +66,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -91,7 +93,6 @@ import com.wattsup.app.domain.StreakCalculator
 import com.wattsup.app.domain.StreakFreeze
 import com.wattsup.app.domain.WeekStart
 import com.wattsup.app.domain.Workout
-import com.wattsup.app.ui.components.CircleIconButton
 import com.wattsup.app.ui.components.GhostTextButton
 import com.wattsup.app.ui.components.HeatmapDayDetailDialog
 import com.wattsup.app.ui.components.MicroLabel
@@ -319,21 +320,7 @@ fun ProfileScreen(
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CircleIconButton(
-                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "back",
-                    onClick = onBack,
-                    size = 46.dp,
-                    iconSize = 22.dp,
-                )
-            }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(18.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -733,8 +720,27 @@ private fun AchievementsList(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val colors = WattsTheme.colors
+        val earnedHighlight = if (colors.isDark) colors.volt else colors.ink
         Text(
-            text = "earned ${summary.earnedTotal} out of ${summary.total} available",
+            text = buildAnnotatedString {
+                withStyle(SpanStyle(color = colors.inkMuted)) { append("earned ") }
+                withStyle(
+                    SpanStyle(
+                        color = earnedHighlight,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 15.sp,
+                    ),
+                ) { append(summary.earnedTotal.toString()) }
+                withStyle(SpanStyle(color = colors.inkMuted)) { append(" out of ") }
+                withStyle(
+                    SpanStyle(
+                        color = earnedHighlight,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 15.sp,
+                    ),
+                ) { append(summary.total.toString()) }
+                withStyle(SpanStyle(color = colors.inkMuted)) { append(" available") }
+            },
             color = colors.inkMuted,
             style = TextStyle(
                 fontFamily = InterTight,

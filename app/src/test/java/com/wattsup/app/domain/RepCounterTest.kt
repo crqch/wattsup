@@ -74,8 +74,8 @@ class RepCounterTest {
         /** Realistic rep: ramp down over 8 frames, hold 4, ramp up over 10, settle on baseline. */
         fun repCycle(
             baseline: Float = 0.20f,
-            peak: Float = 0.30f,
-            holdDownFrames: Int = 4,
+            peak: Float = 0.32f,
+            holdDownFrames: Int = 8,
             settleFrames: Int = 10,
             stepMs: Long = 50L,
         ): Int {
@@ -164,7 +164,7 @@ class RepCounterTest {
         driver.calibrate(0.20f)
         var total = 0
         repeat(5) { rep ->
-            total += driver.repCycle(0.20f, 0.30f)
+            total += driver.repCycle(0.20f, 0.32f)
             assertEquals("after rep ${rep + 1}", rep + 1, total)
             assertEquals(TrackingPhase.UP, driver.phase)
         }
@@ -176,7 +176,7 @@ class RepCounterTest {
         val driver = Driver(Sensitivity.BALANCED)
         driver.calibrate(0.20f, stepMs = 16L)
 
-        // Four frames (~64 ms) of a large spike clears confirmFrames=3 but not the 100 ms
+        // Four frames (~64 ms) of a large spike clears confirmFrames=2 but not the 80 ms
         // time-confirmation window, so it must not enter DOWN or count.
         assertEquals(0, driver.sample(0.60f, frames = 4, stepMs = 16L))
         assertEquals(TrackingPhase.UP, driver.phase)
@@ -184,15 +184,15 @@ class RepCounterTest {
         assertEquals(TrackingPhase.UP, driver.phase)
 
         // A brief down-up oscillation (~80 ms each way) is likewise rejected.
-        assertEquals(0, driver.sample(0.30f, frames = 5, stepMs = 16L))
+        assertEquals(0, driver.sample(0.34f, frames = 5, stepMs = 16L))
         assertEquals(0, driver.sample(0.20f, frames = 12, stepMs = 16L))
         assertEquals(TrackingPhase.UP, driver.phase)
 
         // Clean 60 fps push-up: ~320 ms down, hold, ~400 ms up.
-        assertEquals(0, driver.ramp(0.20f, 0.30f, frames = 20, stepMs = 16L))
-        assertEquals(0, driver.sample(0.30f, frames = 10, stepMs = 16L))
+        assertEquals(0, driver.ramp(0.20f, 0.34f, frames = 20, stepMs = 16L))
+        assertEquals(0, driver.sample(0.34f, frames = 10, stepMs = 16L))
         assertEquals(TrackingPhase.DOWN, driver.phase)
-        val reps = driver.ramp(0.30f, 0.20f, frames = 25, stepMs = 16L) +
+        val reps = driver.ramp(0.34f, 0.20f, frames = 25, stepMs = 16L) +
             driver.sample(0.20f, frames = 15, stepMs = 16L)
         assertEquals(1, reps)
         assertEquals(TrackingPhase.UP, driver.phase)
@@ -204,10 +204,11 @@ class RepCounterTest {
     fun lowFrameRateCountsACleanRep() {
         val driver = Driver(Sensitivity.BALANCED)
         driver.calibrate(0.20f, stepMs = 125L)
-        assertEquals(0, driver.ramp(0.20f, 0.30f, frames = 4, stepMs = 125L))
+        assertEquals(0, driver.ramp(0.20f, 0.34f, frames = 4, stepMs = 125L))
+        assertEquals(0, driver.sample(0.34f, frames = 1, stepMs = 125L))
         assertEquals(TrackingPhase.DOWN, driver.phase)
-        assertEquals(0, driver.sample(0.30f, frames = 2, stepMs = 125L))
-        val reps = driver.ramp(0.30f, 0.20f, frames = 5, stepMs = 125L) +
+        assertEquals(0, driver.sample(0.34f, frames = 1, stepMs = 125L))
+        val reps = driver.ramp(0.34f, 0.20f, frames = 5, stepMs = 125L) +
             driver.sample(0.20f, frames = 4, stepMs = 125L)
         assertEquals(1, reps)
         assertEquals(TrackingPhase.UP, driver.phase)
@@ -218,11 +219,11 @@ class RepCounterTest {
         val driver = Driver()
         driver.calibrate(0.20f)
         // Hold the down position for 2 seconds without coming back up.
-        assertEquals(0, driver.ramp(0.20f, 0.30f, frames = 8))
-        assertEquals(0, driver.sample(0.30f, frames = 40))
+        assertEquals(0, driver.ramp(0.20f, 0.34f, frames = 8))
+        assertEquals(0, driver.sample(0.34f, frames = 40))
         assertEquals(TrackingPhase.DOWN, driver.phase)
         // Return up and hold for another 2 seconds: exactly one rep, then nothing while resting up.
-        assertEquals(1, driver.ramp(0.30f, 0.20f, frames = 10) + driver.sample(0.20f, frames = 30))
+        assertEquals(1, driver.ramp(0.34f, 0.20f, frames = 10) + driver.sample(0.20f, frames = 30))
         assertEquals(TrackingPhase.UP, driver.phase)
         assertEquals(0, driver.sample(0.20f, frames = 40))
     }
@@ -246,9 +247,9 @@ class RepCounterTest {
     @Test
     fun relaxedCountsASmallerDipWhileBalancedAndStrictDoNot() {
         val smallDip: (Driver) -> Int = { driver ->
-            driver.ramp(0.20f, 0.24f, frames = 6) +
-                driver.sample(0.24f, frames = 6) +
-                driver.ramp(0.24f, 0.20f, frames = 8) +
+            driver.ramp(0.20f, 0.30f, frames = 6) +
+                driver.sample(0.30f, frames = 6) +
+                driver.ramp(0.30f, 0.20f, frames = 8) +
                 driver.sample(0.20f, frames = 12)
         }
         val relaxed = Driver(Sensitivity.RELAXED).apply { calibrate(0.20f) }
@@ -263,7 +264,7 @@ class RepCounterTest {
             strict.ramp(0.236f, 0.20f, frames = 8) +
             strict.sample(0.20f, frames = 12)
         assertEquals(0, shallowStrict)
-        assertEquals(1, strict.repCycle(0.20f, 0.32f, holdDownFrames = 6))
+        assertEquals(1, strict.repCycle(0.20f, 0.36f, holdDownFrames = 6))
     }
 
     @Test
@@ -274,22 +275,48 @@ class RepCounterTest {
         val strict = Driver(Sensitivity.STRICT).apply { calibrate(0.20f) }
         assertEquals(0, strict.sample(0.60f, frames = 2))
         assertEquals(0, strict.sample(0.20f, frames = 25))
-        assertEquals(1, strict.repCycle(0.20f, 0.32f, holdDownFrames = 6))
+        assertEquals(1, strict.repCycle(0.20f, 0.36f, holdDownFrames = 6))
+    }
+
+    @Test
+    fun headTwistScaleBumpIsRejectedByEveryPresetAndRealRepStillCounts() {
+        // Telemetry from a Pixel 10 showed twisting the head toward the chest bumps the ML Kit
+        // face box by only ~1.31-1.36x (sustained for about a second) while a real push-up
+        // reaches ~1.8-2.2x. Every preset must ignore that shallow bump.
+        for (preset in Sensitivity.entries) {
+            val tilt = Driver(preset).apply { calibrate(0.20f) }
+            val peak = 0.20f * 1.36f
+            var reps = 0
+            reps += tilt.ramp(0.20f, peak, frames = 8)
+            reps += tilt.sample(peak, frames = 12)
+            reps += tilt.ramp(peak, 0.20f, frames = 10)
+            reps += tilt.sample(0.20f, frames = 12)
+            assertEquals("head tilt counted for $preset", 0, reps)
+            assertEquals(TrackingPhase.UP, tilt.phase)
+
+            val real = Driver(preset).apply { calibrate(0.20f) }
+            assertEquals(
+                "real rep missed for $preset",
+                1,
+                real.repCycle(0.20f, 0.20f * 1.85f, holdDownFrames = 8),
+            )
+        }
     }
 
     @Test
     fun quickHeadDipAndReturnIsRejectedButSustainedPushupCounts() {
         val driver = Driver(Sensitivity.BALANCED)
         driver.calibrate(0.20f)
-        // Quick chin/head dip and immediate return: well under the DOWN dwell window.
+        // Quick chin/head dip and immediate return: well under the 480 ms DOWN dwell window.
         var reps = 0
-        reps += driver.ramp(0.20f, 0.30f, frames = 6)
-        reps += driver.ramp(0.30f, 0.20f, frames = 6)
+        reps += driver.ramp(0.20f, 0.34f, frames = 5)
+        reps += driver.sample(0.34f, frames = 1)
+        reps += driver.ramp(0.34f, 0.20f, frames = 4)
         reps += driver.sample(0.20f, frames = 12)
         assertEquals(0, reps)
         assertEquals(TrackingPhase.UP, driver.phase)
         // A sustained push-up still counts once.
-        assertEquals(1, driver.repCycle(0.20f, 0.30f, holdDownFrames = 10))
+        assertEquals(1, driver.repCycle(0.20f, 0.34f, holdDownFrames = 10))
     }
 
     @Test
@@ -299,21 +326,21 @@ class RepCounterTest {
 
         // One clean rep: enter DOWN, hold briefly, return up and hold. With this shorter ramp
         // the rep is emitted on the third baseline frame, 150 ms before the sequence ends.
-        assertEquals(0, driver.ramp(0.20f, 0.30f, frames = 8) + driver.sample(0.30f, frames = 2))
+        assertEquals(0, driver.ramp(0.20f, 0.34f, frames = 8) + driver.sample(0.34f, frames = 2))
         assertEquals(TrackingPhase.DOWN, driver.phase)
-        val firstRep = driver.ramp(0.30f, 0.20f, frames = 8) + driver.sample(0.20f, frames = 6)
+        val firstRep = driver.ramp(0.34f, 0.20f, frames = 8) + driver.sample(0.20f, frames = 6)
         assertEquals(1, firstRep)
         assertEquals(TrackingPhase.UP, driver.phase)
 
         // Immediately bounce down for 3 frames (150 ms) and back. The bounce starts 150 ms after
         // the rep was emitted, so its confirming third frame lands 300 ms after it (inside the
         // 450 ms cooldown) and must not enter DOWN or count.
-        val bounce = driver.sample(0.30f, frames = 3) + driver.sample(0.20f, frames = 12)
+        val bounce = driver.sample(0.34f, frames = 3) + driver.sample(0.20f, frames = 12)
         assertEquals(0, bounce)
         assertEquals(TrackingPhase.UP, driver.phase)
 
         // The 12 settling frames added 600 ms, so the cooldown has expired and a full rep counts.
-        assertEquals(1, driver.repCycle(0.20f, 0.30f))
+        assertEquals(1, driver.repCycle(0.20f, 0.32f))
     }
 
     @Test
@@ -327,14 +354,14 @@ class RepCounterTest {
         assertTrue("baseline should follow the lower reading, was $adapted", adapted < 0.21f)
         assertTrue("baseline should not undershoot, was $adapted", adapted > 0.195f)
         // A normal rep at the true top is counted from the adapted baseline.
-        assertEquals(1, driver.repCycle(0.20f, 0.28f, settleFrames = 20))
+        assertEquals(1, driver.repCycle(0.20f, 0.32f, settleFrames = 20))
     }
 
     @Test
     fun losingTheFaceMidDownCancelsWithoutCountingAndReacquiresCleanly() {
         val driver = Driver(Sensitivity.BALANCED)
         driver.calibrate(0.20f)
-        assertEquals(0, driver.ramp(0.20f, 0.30f, frames = 8) + driver.sample(0.30f, frames = 4))
+        assertEquals(0, driver.ramp(0.20f, 0.34f, frames = 8) + driver.sample(0.34f, frames = 4))
         assertEquals(TrackingPhase.DOWN, driver.phase)
 
         // 500 ms without a face: still DOWN (below the 1.5 s reset threshold).
@@ -351,7 +378,7 @@ class RepCounterTest {
         // Face returns at the top; smoothing settles; the next full rep counts once.
         assertEquals(0, driver.sample(0.20f, frames = 12))
         assertTrue(driver.state.faceFound)
-        assertEquals(1, driver.repCycle(0.20f, 0.30f))
+        assertEquals(1, driver.repCycle(0.20f, 0.32f))
     }
 
     @Test
@@ -390,7 +417,7 @@ class RepCounterTest {
         var total = 0
         repeat(4) {
             // Two-frame descent enters DOWN despite the slow ~10 fps stream.
-            assertEquals(0, driver.sample(0.48f, stepMs = 95L))
+            assertEquals(0, driver.sample(0.56f, stepMs = 95L))
             assertEquals(0, driver.sample(0.62f, stepMs = 95L))
             assertEquals(TrackingPhase.DOWN, driver.phase)
             // ML Kit loses the close face at the bottom for ~0.6 s.
@@ -411,15 +438,15 @@ class RepCounterTest {
     fun shortFaceLossKeepsPartialDownConfirmation() {
         val driver = Driver(Sensitivity.BALANCED, diagnostics = true)
         driver.calibrate(0.20f)
-        assertEquals(0, driver.sample(0.27f))
+        assertEquals(0, driver.sample(0.34f))
         assertEquals(1, driver.state.downConfirm)
         assertEquals(0, driver.absent(frames = 4, stepMs = 50L))
         // Preserved partial evidence resumes across the short gap and enters DOWN.
-        assertEquals(0, driver.sample(0.27f))
+        assertEquals(0, driver.sample(0.34f))
         assertEquals(TrackingPhase.DOWN, driver.phase)
         // Keep the bottom position briefly, then return: one clean rep is counted.
-        assertEquals(0, driver.sample(0.27f, frames = 4))
-        assertEquals(1, driver.ramp(0.27f, 0.20f, frames = 10) + driver.sample(0.20f, frames = 4))
+        assertEquals(0, driver.sample(0.34f, frames = 4))
+        assertEquals(1, driver.ramp(0.34f, 0.20f, frames = 10) + driver.sample(0.20f, frames = 4))
     }
 
     @Test
@@ -438,8 +465,8 @@ class RepCounterTest {
     fun baselineDriftsUpwardAtCalmTop() {
         val driver = Driver(Sensitivity.BALANCED)
         driver.calibrate(0.20f)
-        // Top moves ~9 % closer, still below the down-confirmation zone (1.12x - 0.02 margin).
-        assertEquals(0, driver.sample(0.218f, frames = 80))
+        // Top moves ~9 % closer, still below the upward-drift ceiling (1.12x + 0.10 margin).
+        assertEquals(0, driver.sample(0.218f, frames = 140))
         assertEquals(TrackingPhase.UP, driver.phase)
         assertTrue("baseline should follow upward, was ${driver.state.baseline}", driver.state.baseline > 0.214f)
     }
@@ -450,7 +477,7 @@ class RepCounterTest {
         driver.calibrate(0.20f)
         assertEquals(0, driver.ramp(0.20f, 0.45f, frames = 6) + driver.sample(0.45f, frames = 4))
         assertEquals(TrackingPhase.DOWN, driver.phase)
-        // Return only to 1.15x baseline (above the 1.035x up line), but far below the 0.45 peak.
+        // Return only to 1.15x baseline (above the 1.12x up line), but far below the 0.45 peak.
         var reps = 0
         for (value in listOf(0.40f, 0.32f, 0.25f, 0.23f)) {
             reps += driver.sample(value, frames = 1)
@@ -465,12 +492,12 @@ class RepCounterTest {
     fun singleLowGlitchDuringDownDoesNotFinishRep() {
         val driver = Driver(Sensitivity.BALANCED)
         driver.calibrate(0.20f)
-        assertEquals(0, driver.ramp(0.20f, 0.30f, frames = 6) + driver.sample(0.30f, frames = 4))
+        assertEquals(0, driver.ramp(0.20f, 0.34f, frames = 6) + driver.sample(0.34f, frames = 4))
         assertEquals(TrackingPhase.DOWN, driver.phase)
         assertEquals(0, driver.sample(0.14f, frames = 1))
         assertEquals(TrackingPhase.DOWN, driver.phase)
-        assertEquals(0, driver.sample(0.30f, frames = 4))
-        assertEquals(1, driver.ramp(0.30f, 0.20f, frames = 6) + driver.sample(0.20f, frames = 4))
+        assertEquals(0, driver.sample(0.34f, frames = 4))
+        assertEquals(1, driver.ramp(0.34f, 0.20f, frames = 6) + driver.sample(0.20f, frames = 4))
     }
 
     @Test

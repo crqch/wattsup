@@ -578,27 +578,25 @@ class FlowTest {
     }
 
     @Test
-    fun historyEmptyStateStartsWorkoutAndBackWorks() {
+    fun historyEmptyStateStartsWorkoutWithoutHeaderBackButton() {
         var started = 0
-        var backs = 0
         setContent {
             ProfileScreen(
                 dashboard = sampleDashboard(empty = true),
-                onBack = { backs += 1 },
+                onBack = {},
                 onStartWorkout = { started += 1 },
                 onOpenWorkout = {},
             )
         }
+        composeRule.onNodeWithContentDescription("back").assertDoesNotExist()
         composeRule.onNodeWithText("history").performClick()
         settle()
 
         composeRule.onNodeWithText("no workouts yet.").assertIsDisplayed()
         composeRule.onNodeWithText("start a set").performClick()
-        composeRule.onNodeWithContentDescription("back").performClick()
         settle()
 
         assertEquals(1, started)
-        assertEquals(1, backs)
     }
 
     @Test
