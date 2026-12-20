@@ -103,6 +103,12 @@ object HeatmapCalculator {
             repsByDate[date] = (repsByDate[date] ?: 0) + workout.reps
         }
 
+        // Scale colours against the biggest day in the tracked range so the strongest day always
+        // reaches full volt, no matter whether the user's normal day is 10 reps or 200.
+        val maxDayReps = repsByDate
+            .filterKeys { !it.isAfter(today) }
+            .values
+            .maxOrNull() ?: 0
         var totalReps = 0
         var activeDays = 0
         var bestDayReps = 0
@@ -122,7 +128,7 @@ object HeatmapCalculator {
                 days += HeatmapDay(
                     date = date,
                     reps = reps,
-                    level = if (isFuture || isBeforeTracking) 0 else levelFor(reps),
+                    level = if (isFuture || isBeforeTracking) 0 else levelFor(reps, maxDayReps),
                     isToday = date == today,
                     isFuture = isFuture,
                     isBeforeTracking = isBeforeTracking,
@@ -169,13 +175,20 @@ object HeatmapCalculator {
         )
     }
 
-    /** Fixed thresholds keep intensity comparable across weeks and simple to draw in a widget. */
-    fun levelFor(reps: Int): Int = when {
-        reps <= 0 -> 0
-        reps <= 9 -> 1
-        reps <= 19 -> 2
-        reps <= 34 -> 3
-        else -> 4
+    /**
+     * Relative intensity: empty is 0, then four quartiles of [maxReps] (the biggest day in the
+     * tracked range). The max day always reaches level 4, and thresholds adapt automatically to
+     * the user's normal volume.
+     */
+    fun levelFor(reps: Int, maxReps: Int): Int {
+        if (reps <= 0 || maxReps <= 0) return 0
+        val ratio = reps.toFloat() / maxReps.toFloat()
+        return when {
+            ratio <= 0.25f -> 1
+            ratio <= 0.50f -> 2
+            ratio <= 0.75f -> 3
+            else -> 4
+        }
     }
 
     /** Workouts stored for [date], in chronological order; malformed dates are ignored. */

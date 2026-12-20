@@ -70,8 +70,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.wattsup.app.BuildConfig
@@ -96,7 +94,6 @@ import com.wattsup.app.ui.components.SegmentedControl
 import com.wattsup.app.ui.components.SettingRow
 import com.wattsup.app.ui.components.WattsCard
 import com.wattsup.app.ui.components.WattsBottomSheet
-import com.wattsup.app.ui.components.WattsDialog
 import com.wattsup.app.ui.components.WattsSwitch
 import com.wattsup.app.ui.components.WattsWordmark
 import com.wattsup.app.ui.theme.InterTight
@@ -925,10 +922,13 @@ fun SettingsScreen(
     }
 
     pendingImportUri?.let { uri ->
-        WattsDialog(
-            onDismissRequest = { pendingImportUri = null },
-            title = "import backup?",
-        ) {
+        WattsBottomSheet(onDismissRequest = { pendingImportUri = null }) {
+            Text(
+                text = "import backup?",
+                style = WattsType.dialogTitle,
+                color = colors.ink,
+            )
+            Spacer(Modifier.height(10.dp))
             Text(
                 text = "this replaces your local history (${dashboard.workouts.size} saved) and sets your start date from the backup. imported workouts are not sent to the global count, and any unsent contributions are cleared.",
                 color = colors.inkMuted,
@@ -965,10 +965,13 @@ fun SettingsScreen(
         val modifiedLine = preview.modifiedAtMs?.let { modifiedAt ->
             " last modified ${formatLongDateTime(modifiedAt, is24Hour = is24Hour)}."
         }.orEmpty()
-        WattsDialog(
-            onDismissRequest = onCancelGoogleDriveRestore,
-            title = "restore from google drive?",
-        ) {
+        WattsBottomSheet(onDismissRequest = onCancelGoogleDriveRestore) {
+            Text(
+                text = "restore from google drive?",
+                style = WattsType.dialogTitle,
+                color = colors.ink,
+            )
+            Spacer(Modifier.height(10.dp))
             Text(
                 text = "this replaces your local history (${dashboard.workouts.size} saved) with ${preview.workoutCount} $noun (${formatCount(preview.totalReps)} reps) from google drive.$modifiedLine your history starts ${preview.trackingSince}. imported workouts are not sent to the global count, and any unsent contributions are cleared.",
                 color = colors.inkMuted,
@@ -997,10 +1000,13 @@ fun SettingsScreen(
     }
 
     if (backupMessage != null) {
-        WattsDialog(
-            onDismissRequest = onDismissBackupMessage,
-            title = "backup",
-        ) {
+        WattsBottomSheet(onDismissRequest = onDismissBackupMessage) {
+            Text(
+                text = "backup",
+                style = WattsType.dialogTitle,
+                color = colors.ink,
+            )
+            Spacer(Modifier.height(10.dp))
             Text(
                 text = backupMessage,
                 color = colors.inkMuted,
@@ -1017,10 +1023,13 @@ fun SettingsScreen(
     }
 
     if (telemetryMessage != null) {
-        WattsDialog(
-            onDismissRequest = onDismissTelemetryMessage,
-            title = "telemetry",
-        ) {
+        WattsBottomSheet(onDismissRequest = onDismissTelemetryMessage) {
+            Text(
+                text = "telemetry",
+                style = WattsType.dialogTitle,
+                color = colors.ink,
+            )
+            Spacer(Modifier.height(10.dp))
             Text(
                 text = telemetryMessage,
                 color = colors.inkMuted,
@@ -1113,57 +1122,42 @@ private fun ReminderTimeDialog(
         initialMinute = (initialMinutes % 60).coerceIn(0, 59),
         is24Hour = DateFormat.is24HourFormat(context),
     )
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp),
-            shape = RoundedCornerShape(32.dp),
-            color = colors.surface,
-            contentColor = colors.ink,
+    WattsBottomSheet(onDismissRequest = onDismiss) {
+        Text(
+            text = "daily nudge",
+            color = colors.ink,
+            style = WattsType.dialogTitle,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "pick a time that fits your day.",
+            color = colors.inkMuted,
+            style = WattsType.settingSubtitle,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(12.dp))
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            TimePicker(state = timeState)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 22.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = "daily nudge",
-                    color = colors.ink,
-                    style = WattsType.dialogTitle,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "pick a time that fits your day.",
-                    color = colors.inkMuted,
-                    style = WattsType.settingSubtitle,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(12.dp))
-                TimePicker(state = timeState)
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    PillButton(
-                        text = "cancel",
-                        onClick = onDismiss,
-                        modifier = Modifier.weight(1f),
-                        style = PillStyle.Surface,
-                        height = 52.dp,
-                    )
-                    PillButton(
-                        text = "set time",
-                        onClick = { onConfirm(timeState.hour * 60 + timeState.minute) },
-                        modifier = Modifier.weight(1f),
-                        height = 52.dp,
-                    )
-                }
-            }
+            PillButton(
+                text = "cancel",
+                onClick = onDismiss,
+                modifier = Modifier.weight(1f),
+                style = PillStyle.Surface,
+                height = 52.dp,
+            )
+            PillButton(
+                text = "set time",
+                onClick = { onConfirm(timeState.hour * 60 + timeState.minute) },
+                modifier = Modifier.weight(1f),
+                height = 52.dp,
+            )
         }
     }
 }
@@ -1259,10 +1253,16 @@ private fun GuideTip(number: String, text: String) {
 @Composable
 private fun PrivacyDialog(onDismiss: () -> Unit) {
     val colors = WattsTheme.colors
-    WattsDialog(onDismissRequest = onDismiss, title = "privacy, plainly.") {
+    WattsBottomSheet(onDismissRequest = onDismiss) {
+        Text(
+            text = "privacy, plainly.",
+            style = WattsType.dialogTitle,
+            color = colors.ink,
+        )
+        Spacer(Modifier.height(14.dp))
         Column(
             modifier = Modifier
-                .heightIn(max = 560.dp)
+                .heightIn(max = 520.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
             PrivacyBlock(
@@ -1289,14 +1289,14 @@ private fun PrivacyDialog(onDismiss: () -> Unit) {
                 heading = "you're in control",
                 body = "switch off sharing at any time; queued unsent reps are deleted immediately. reps the server already accepted can't be un-counted.",
             )
-            Spacer(Modifier.height(16.dp))
-            PillButton(
-                text = "close",
-                onClick = onDismiss,
-                modifier = Modifier.fillMaxWidth(),
-                height = 52.dp,
-            )
         }
+        Spacer(Modifier.height(16.dp))
+        PillButton(
+            text = "close",
+            onClick = onDismiss,
+            modifier = Modifier.fillMaxWidth(),
+            height = 52.dp,
+        )
     }
 }
 
@@ -1321,10 +1321,16 @@ private fun PrivacyBlock(heading: String, body: String) {
 @Composable
 private fun LicencesDialog(onDismiss: () -> Unit) {
     val colors = WattsTheme.colors
-    WattsDialog(onDismissRequest = onDismiss, title = "licences") {
+    WattsBottomSheet(onDismissRequest = onDismiss) {
+        Text(
+            text = "licences",
+            style = WattsType.dialogTitle,
+            color = colors.ink,
+        )
+        Spacer(Modifier.height(14.dp))
         Column(
             modifier = Modifier
-                .heightIn(max = 520.dp)
+                .heightIn(max = 480.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
             LicenceLine("watts up", "GPL-3.0")
@@ -1351,14 +1357,14 @@ private fun LicencesDialog(onDismiss: () -> Unit) {
                 color = colors.inkMuted,
                 style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
             )
-            Spacer(Modifier.height(16.dp))
-            PillButton(
-                text = "close",
-                onClick = onDismiss,
-                modifier = Modifier.fillMaxWidth(),
-                height = 52.dp,
-            )
         }
+        Spacer(Modifier.height(16.dp))
+        PillButton(
+            text = "close",
+            onClick = onDismiss,
+            modifier = Modifier.fillMaxWidth(),
+            height = 52.dp,
+        )
     }
 }
 
@@ -1401,7 +1407,13 @@ private fun ServerDialog(
         }
     }
 
-    WattsDialog(onDismissRequest = onDismiss, title = "global counter server") {
+    WattsBottomSheet(onDismissRequest = onDismiss) {
+        Text(
+            text = "global counter server",
+            style = WattsType.dialogTitle,
+            color = colors.ink,
+        )
+        Spacer(Modifier.height(10.dp))
         Text(
             text = "point watts up at your own counter. the app streams the live total over Server-Sent Events and posts opt-in contributions here.",
             color = colors.inkMuted,

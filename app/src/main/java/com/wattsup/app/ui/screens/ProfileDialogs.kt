@@ -1,12 +1,15 @@
 package com.wattsup.app.ui.screens
 
+import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,8 +19,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -29,22 +34,35 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -52,20 +70,24 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.wattsup.app.data.ProfilePhotoStore
 import com.wattsup.app.domain.AchievementSession
 import com.wattsup.app.domain.MissedDayGap
 import com.wattsup.app.domain.ProfileDefaults
 import com.wattsup.app.domain.StreakFreeze
 import com.wattsup.app.domain.Workout
+import com.wattsup.app.ui.components.CircleIconButton
 import com.wattsup.app.ui.components.GhostTextButton
 import com.wattsup.app.ui.components.MicroLabel
 import com.wattsup.app.ui.components.PillButton
 import com.wattsup.app.ui.components.PillStyle
 import com.wattsup.app.ui.components.WattsBottomSheet
-import com.wattsup.app.ui.components.WattsDialog
 import com.wattsup.app.ui.theme.InterTight
 import com.wattsup.app.ui.theme.JetBrainsMono
 import com.wattsup.app.ui.theme.WattsTheme
@@ -75,7 +97,10 @@ import com.wattsup.app.util.formatDuration
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Decodes a stored profile photo filename or just-picked URI without blocking composition. */
@@ -164,15 +189,26 @@ internal fun EditableProfilePhoto(
     showRemove: Boolean = true,
 ) {
     val colors = WattsTheme.colors
+    var pendingCropSource by remember { mutableStateOf<String?>(null) }
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
-        if (uri != null) onPhotoChange(uri.toString())
+        if (uri != null) pendingCropSource = uri.toString()
     }
     val pick: () -> Unit = {
         launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
     val pickLabel = if (photo.isBlank()) "choose profile photo" else "change profile photo"
+    pendingCropSource?.let { source ->
+        ProfilePhotoCropDialog(
+            source = source,
+            onDismiss = { pendingCropSource = null },
+            onCropped = { cropped ->
+                pendingCropSource = null
+                onPhotoChange(cropped)
+            },
+        )
+    }
     Box(
         modifier = modifier,
         contentAlignment = Alignment.Center,
@@ -223,6 +259,259 @@ internal fun EditableProfilePhoto(
                     tint = colors.ink,
                     modifier = Modifier.size(14.dp),
                 )
+            }
+        }
+    }
+}
+
+private fun clampCropOffset(
+    offset: Offset,
+    zoom: Float,
+    bitmapWidth: Int,
+    bitmapHeight: Int,
+    viewportPx: Float,
+): Offset {
+    if (viewportPx <= 0f || bitmapWidth <= 0 || bitmapHeight <= 0) return Offset.Zero
+    val baseScale = viewportPx / min(bitmapWidth, bitmapHeight).toFloat()
+    val scale = baseScale * zoom
+    val maxX = ((bitmapWidth * scale - viewportPx) / 2f).coerceAtLeast(0f)
+    val maxY = ((bitmapHeight * scale - viewportPx) / 2f).coerceAtLeast(0f)
+    return Offset(
+        offset.x.coerceIn(-maxX, maxX),
+        offset.y.coerceIn(-maxY, maxY),
+    )
+}
+
+/**
+ * Circular crop dialog shown after picking a profile picture. Pinch to zoom and drag to frame the
+ * face, then confirm to write a square 512px JPEG for [ProfilePhotoStore.import].
+ */
+@Composable
+internal fun ProfilePhotoCropDialog(
+    source: String,
+    onDismiss: () -> Unit,
+    onCropped: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val colors = WattsTheme.colors
+    val scope = rememberCoroutineScope()
+    var bitmap by remember(source) { mutableStateOf<Bitmap?>(null) }
+    var image by remember { mutableStateOf<ImageBitmap?>(null) }
+    var zoom by remember(source) { mutableFloatStateOf(1f) }
+    var offset by remember(source) { mutableStateOf(Offset.Zero) }
+    var viewportPx by remember { mutableIntStateOf(0) }
+    var saving by remember(source) { mutableStateOf(false) }
+    LaunchedEffect(source) {
+        val decoded = withContext(Dispatchers.IO) {
+            ProfilePhotoStore.decodeForCrop(context, source)
+        }
+        bitmap = decoded
+        image = decoded?.asImageBitmap()
+    }
+    val close = { if (!saving) onDismiss() }
+
+    Dialog(
+        onDismissRequest = close,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = !saving,
+            dismissOnClickOutside = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.paper)
+                .testTag("profileCropDialog")
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 22.dp),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircleIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = "close photo crop",
+                        onClick = close,
+                        size = 46.dp,
+                        iconSize = 22.dp,
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = "crop photo",
+                    color = colors.ink,
+                    style = TextStyle(
+                        fontFamily = InterTight,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 28.sp,
+                        lineHeight = 32.sp,
+                        letterSpacing = (-0.6).sp,
+                    ),
+                )
+                Spacer(Modifier.height(18.dp))
+                Box(
+                    modifier = Modifier
+                        .size(300.dp)
+                        .onSizeChanged { viewportPx = it.width }
+                        .clip(CircleShape)
+                        .background(colors.surfaceAlt)
+                        .testTag("profileCropViewport"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val current = image
+                    if (current == null) {
+                        CircularProgressIndicator(
+                            color = colors.ink,
+                            strokeWidth = 3.dp,
+                            modifier = Modifier.size(32.dp),
+                        )
+                    } else {
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(current, viewportPx) {
+                                    detectTransformGestures { centroid, pan, gestureZoom, _ ->
+                                        val newZoom = (zoom * gestureZoom).coerceIn(1f, 4f)
+                                        val center = Offset(viewportPx / 2f, viewportPx / 2f)
+                                        val centroidRelative = centroid - center
+                                        val zoomedOffset = offset + pan +
+                                            centroidRelative * (1f - gestureZoom)
+                                        offset = clampCropOffset(
+                                            offset = zoomedOffset,
+                                            zoom = newZoom,
+                                            bitmapWidth = current.width,
+                                            bitmapHeight = current.height,
+                                            viewportPx = viewportPx.toFloat(),
+                                        )
+                                        zoom = newZoom
+                                    }
+                                },
+                        ) {
+                            val side = size.minDimension
+                            val center = Offset(size.width / 2f, size.height / 2f)
+                            val radius = side / 2f
+                            val baseScale = side / min(current.width, current.height).toFloat()
+                            val scale = baseScale * zoom
+                            val dstWidth = current.width * scale
+                            val dstHeight = current.height * scale
+                            val dstLeft = center.x + offset.x - dstWidth / 2f
+                            val dstTop = center.y + offset.y - dstHeight / 2f
+                            val circle = Path().apply {
+                                addOval(
+                                    Rect(
+                                        center.x - radius,
+                                        center.y - radius,
+                                        center.x + radius,
+                                        center.y + radius,
+                                    ),
+                                )
+                            }
+                            clipPath(circle) {
+                                drawImage(
+                                    image = current,
+                                    srcOffset = IntOffset.Zero,
+                                    srcSize = IntSize(current.width, current.height),
+                                    dstOffset = IntOffset(
+                                        dstLeft.roundToInt(),
+                                        dstTop.roundToInt(),
+                                    ),
+                                    dstSize = IntSize(
+                                        dstWidth.roundToInt(),
+                                        dstHeight.roundToInt(),
+                                    ),
+                                    filterQuality = FilterQuality.Medium,
+                                )
+                            }
+                            drawCircle(
+                                color = colors.volt,
+                                radius = radius - 1.25.dp.toPx(),
+                                center = center,
+                                style = Stroke(2.5.dp.toPx()),
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = "pinch or drag to frame your picture",
+                    color = colors.inkMuted,
+                    style = TextStyle(
+                        fontFamily = InterTight,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp,
+                    ),
+                )
+                Spacer(Modifier.weight(1f))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    PillButton(
+                        text = "cancel",
+                        onClick = close,
+                        enabled = !saving,
+                        style = PillStyle.Surface,
+                        height = 52.dp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    PillButton(
+                        text = "use photo",
+                        onClick = {
+                            val sourceBitmap = bitmap ?: return@PillButton
+                            val viewport = viewportPx
+                            if (viewport <= 0 || saving) return@PillButton
+                            val baseScale = viewport / min(
+                                sourceBitmap.width,
+                                sourceBitmap.height,
+                            ).toFloat()
+                            val scale = baseScale * zoom
+                            val cropSide = (viewport / scale)
+                                .roundToInt()
+                                .coerceIn(
+                                    1,
+                                    min(sourceBitmap.width, sourceBitmap.height),
+                                )
+                            val centerX = sourceBitmap.width / 2f - offset.x / scale
+                            val centerY = sourceBitmap.height / 2f - offset.y / scale
+                            val left = (centerX - cropSide / 2f)
+                                .roundToInt()
+                                .coerceIn(0, sourceBitmap.width - cropSide)
+                            val top = (centerY - cropSide / 2f)
+                                .roundToInt()
+                                .coerceIn(0, sourceBitmap.height - cropSide)
+                            saving = true
+                            scope.launch {
+                                val cropped = withContext(Dispatchers.IO) {
+                                    ProfilePhotoStore.exportCropToCache(
+                                        context = context,
+                                        source = sourceBitmap,
+                                        left = left,
+                                        top = top,
+                                        size = cropSide,
+                                    )
+                                }
+                                saving = false
+                                if (cropped != null) onCropped(cropped) else onDismiss()
+                            }
+                        },
+                        enabled = image != null && !saving,
+                        height = 52.dp,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
     }
@@ -657,10 +946,13 @@ private fun FreezeReasonDialog(
 ) {
     val colors = WattsTheme.colors
     var reason by remember { mutableStateOf("") }
-    WattsDialog(
-        onDismissRequest = onDismiss,
-        title = "restore these days?",
-    ) {
+    WattsBottomSheet(onDismissRequest = onDismiss) {
+        Text(
+            text = "restore these days?",
+            style = WattsType.dialogTitle,
+            color = colors.ink,
+        )
+        Spacer(Modifier.height(10.dp))
         Text(
             text = "${formatDateRange(gap.startDate, gap.endDate)} · ${if (gap.days == 1) "1 day" else "${gap.days} days"}. this restores your streak continuity. only you will see the reason.",
             color = colors.inkMuted,

@@ -846,7 +846,7 @@ class FlowTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("privacy, plainly.").assertIsDisplayed()
         composeRule.onNodeWithText("stays on this phone").assertIsDisplayed()
-        composeRule.onNodeWithText("close").performScrollTo().performClick()
+        composeRule.onNodeWithText("close").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("privacy, plainly.").assertDoesNotExist()
 

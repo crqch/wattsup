@@ -73,6 +73,61 @@ object ProfilePhotoStore {
         fileFor(context, ref)?.delete()
     }
 
+    private const val CROP_SOURCE_SIZE = 1280
+    private const val CROP_DIR = "profile_crop"
+
+    /**
+     * Decodes a picked image at a larger working size for the crop dialog. Call from an IO
+     * dispatcher. Unlike [decode] this keeps enough resolution for a crisp square crop.
+     */
+    fun decodeForCrop(context: Context, source: String): Bitmap? {
+        val trimmed = source.trim()
+        if (trimmed.isEmpty()) return null
+        return runCatching {
+            val stored = fileFor(context, trimmed)
+            when {
+                stored != null -> decodeFile(stored, CROP_SOURCE_SIZE)
+                trimmed.startsWith("content:") || trimmed.startsWith("file:") ->
+                    decodeUri(context, Uri.parse(trimmed), CROP_SOURCE_SIZE)
+                else -> null
+            }
+        }.getOrNull()
+    }
+
+    /**
+     * Crops a square from [source] and writes a 512px JPEG into the app cache, returning a
+     * `file://` URI ready to hand to [import] when the user confirms the crop. Call from IO.
+     */
+    fun exportCropToCache(
+        context: Context,
+        source: Bitmap,
+        left: Int,
+        top: Int,
+        size: Int,
+    ): String? {
+        if (source.width <= 0 || source.height <= 0) return null
+        return runCatching {
+            val side = size.coerceAtLeast(1).coerceAtMost(minOf(source.width, source.height))
+            val safeLeft = left.coerceIn(0, source.width - side)
+            val safeTop = top.coerceIn(0, source.height - side)
+            val cropped = Bitmap.createBitmap(source, safeLeft, safeTop, side, side)
+            val scaled = if (side == TARGET_SIZE) {
+                cropped
+            } else {
+                Bitmap.createScaledBitmap(cropped, TARGET_SIZE, TARGET_SIZE, true)
+            }
+            val dir = File(context.cacheDir, CROP_DIR).apply { mkdirs() }
+            dir.listFiles()?.forEach { it.delete() }
+            val file = File(dir, "crop_${System.currentTimeMillis()}.jpg")
+            FileOutputStream(file).use { stream ->
+                scaled.compress(Bitmap.CompressFormat.JPEG, 90, stream)
+            }
+            val uri = Uri.fromFile(file).toString()
+            cacheBitmap(uri, scaled)
+            uri
+        }.getOrNull()
+    }
+
     /** Decodes a stored filename or picked URI into a downscaled bitmap; null when unavailable. */
     fun decode(context: Context, ref: String, maxSize: Int = TARGET_SIZE): Bitmap? {
         if (ref.isBlank()) return null

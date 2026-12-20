@@ -22,16 +22,24 @@ class HeatmapCalculatorTest {
     )
 
     @Test
-    fun levelsUseFixedRepThresholds() {
-        assertEquals(0, HeatmapCalculator.levelFor(0))
-        assertEquals(1, HeatmapCalculator.levelFor(1))
-        assertEquals(1, HeatmapCalculator.levelFor(9))
-        assertEquals(2, HeatmapCalculator.levelFor(10))
-        assertEquals(2, HeatmapCalculator.levelFor(19))
-        assertEquals(3, HeatmapCalculator.levelFor(20))
-        assertEquals(3, HeatmapCalculator.levelFor(34))
-        assertEquals(4, HeatmapCalculator.levelFor(35))
-        assertEquals(4, HeatmapCalculator.levelFor(500))
+    fun levelsScaleRelativeToTheLargestDay() {
+        assertEquals(0, HeatmapCalculator.levelFor(0, 100))
+        assertEquals(0, HeatmapCalculator.levelFor(10, 0))
+        assertEquals(1, HeatmapCalculator.levelFor(1, 100))
+        assertEquals(1, HeatmapCalculator.levelFor(25, 100))
+        assertEquals(2, HeatmapCalculator.levelFor(26, 100))
+        assertEquals(2, HeatmapCalculator.levelFor(50, 100))
+        assertEquals(3, HeatmapCalculator.levelFor(51, 100))
+        assertEquals(3, HeatmapCalculator.levelFor(75, 100))
+        assertEquals(4, HeatmapCalculator.levelFor(76, 100))
+        assertEquals(4, HeatmapCalculator.levelFor(100, 100))
+        // A 10-rep max reaches full intensity too; a 1-rep max is full volt.
+        assertEquals(4, HeatmapCalculator.levelFor(10, 10))
+        assertEquals(1, HeatmapCalculator.levelFor(1, 10))
+        assertEquals(4, HeatmapCalculator.levelFor(1, 1))
+        // Same day amount gets a hotter level when it is the user's best day.
+        assertEquals(2, HeatmapCalculator.levelFor(30, 100))
+        assertEquals(4, HeatmapCalculator.levelFor(30, 30))
     }
 
     @Test
@@ -87,13 +95,13 @@ class HeatmapCalculatorTest {
         val dec16 = cells.single { it.date == LocalDate.of(2026, 12, 16) }
         assertFalse(dec16.isBeforeTracking)
         assertEquals(30, dec16.reps)
-        assertEquals(3, dec16.level)
+        assertEquals(4, dec16.level) // 30 is the biggest day in the tracked range.
         val dec17 = cells.single { it.date == LocalDate.of(2026, 12, 17) }
         assertEquals(18, dec17.reps)
-        assertEquals(2, dec17.level)
+        assertEquals(3, dec17.level) // 18 / 30 = 60% of max.
         val dec18 = cells.single { it.date == today }
         assertEquals(28, dec18.reps)
-        assertEquals(3, dec18.level)
+        assertEquals(4, dec18.level) // 28 / 30 = 93% of max.
         // 76 reps across Dec 16-18 (Dec 13 workout is outside the tracking window).
         assertEquals(76, heatmap.totalReps)
         assertEquals(3, heatmap.activeDays)
@@ -198,7 +206,11 @@ class HeatmapCalculatorTest {
         assertEquals(36, scrollable.totalReps)
         val oldCell = scrollable.weeks.flatMap { it.days }.single { it.date == LocalDate.of(2026, 7, 4) }
         assertEquals(16, oldCell.reps)
-        assertEquals(2, oldCell.level)
+        // 16 of the 20-rep best day is above 75%, so it renders at full intensity.
+        assertEquals(4, oldCell.level)
+        val recentCell = scrollable.weeks.flatMap { it.days }.single { it.date == LocalDate.of(2026, 12, 18) }
+        assertEquals(20, recentCell.reps)
+        assertEquals(4, recentCell.level)
     }
 
     @Test

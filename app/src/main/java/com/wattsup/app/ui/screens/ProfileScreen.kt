@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -221,7 +222,7 @@ fun ProfileScreen(
         if (target == state.tabIndex) return
         dragJob.value?.cancel()
         val widthPx = tabContentWidthPx.coerceAtLeast(1f)
-        val enterFrom = if (target > state.tabIndex) widthPx * 0.55f else -widthPx * 0.55f
+        val enterFrom = if (target > state.tabIndex) widthPx * 0.42f else -widthPx * 0.42f
         dragPx = enterFrom
         dragVelocity = 0f
         state.tabIndex = target
@@ -230,7 +231,7 @@ fun ProfileScreen(
             animate(
                 initialValue = dragPx,
                 targetValue = 0f,
-                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
             ) { value, velocity ->
                 dragPx = value
                 dragVelocity = velocity
@@ -323,7 +324,6 @@ fun ProfileScreen(
                     .fillMaxWidth()
                     .padding(top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 CircleIconButton(
                     icon = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -332,12 +332,6 @@ fun ProfileScreen(
                     size = 46.dp,
                     iconSize = 22.dp,
                 )
-                if (currentTab == ProfileTab.ACHIEVEMENTS) {
-                    ProfileUnlockedMeter(
-                        earned = achievements.earnedTotal,
-                        total = achievements.total,
-                    )
-                }
             }
             Spacer(Modifier.height(14.dp))
             Row(
@@ -429,6 +423,7 @@ fun ProfileScreen(
                     }
                     .pointerInput(tabIndex) {
                         val widthPx = size.width.toFloat().coerceAtLeast(1f)
+                        val velocityTracker = VelocityTracker()
                         var dragTotal = 0f
                         var lastDragTimeMs = 0L
                         detectHorizontalDragGestures(
@@ -438,9 +433,11 @@ fun ProfileScreen(
                                 dragVelocity = 0f
                                 dragTotal = 0f
                                 lastDragTimeMs = 0L
+                                velocityTracker.resetTracking()
                             },
                             onHorizontalDrag = { change, dragAmount ->
                                 dragTotal += dragAmount
+                                velocityTracker.addPosition(change.uptimeMillis, change.position)
                                 val atEdge = (tabIndex == 0 && dragTotal > 0f) ||
                                     (tabIndex == ProfileTab.entries.lastIndex && dragTotal < 0f)
                                 val nextDragPx = if (atEdge) {
@@ -461,19 +458,24 @@ fun ProfileScreen(
                             },
                             onDragCancel = {
                                 dragTotal = 0f
-                                animateDragTo(0f, 200)
+                                animateDragTo(0f, 160)
                             },
                             onDragEnd = {
-                                val threshold = widthPx * 0.22f
+                                val horizontalVelocity = runCatching {
+                                    velocityTracker.calculateVelocity().x
+                                }.getOrDefault(0f)
+                                val fling = horizontalVelocity / widthPx
+                                val threshold = widthPx * 0.18f
                                 val target = when {
-                                    dragTotal <= -threshold && tabIndex < ProfileTab.entries.lastIndex ->
-                                        tabIndex + 1
-                                    dragTotal >= threshold && tabIndex > 0 -> tabIndex - 1
+                                    tabIndex < ProfileTab.entries.lastIndex &&
+                                        (dragTotal <= -threshold || fling <= -0.75f) -> tabIndex + 1
+                                    tabIndex > 0 &&
+                                        (dragTotal >= threshold || fling >= 0.75f) -> tabIndex - 1
                                     else -> null
                                 }
                                 dragTotal = 0f
                                 if (target == null) {
-                                    animateDragTo(0f, 200)
+                                    animateDragTo(0f, 160)
                                 } else {
                                     val direction = if (target > tabIndex) -1f else 1f
                                     val exit = direction * widthPx
@@ -483,7 +485,7 @@ fun ProfileScreen(
                                         animate(
                                             initialValue = dragPx,
                                             targetValue = exit,
-                                            animationSpec = tween(140, easing = FastOutSlowInEasing),
+                                            animationSpec = tween(90, easing = FastOutSlowInEasing),
                                         ) { value, velocity ->
                                             dragPx = value
                                             dragVelocity = velocity
@@ -495,7 +497,7 @@ fun ProfileScreen(
                                         animate(
                                             initialValue = dragPx,
                                             targetValue = 0f,
-                                            animationSpec = tween(220, easing = FastOutSlowInEasing),
+                                            animationSpec = tween(150, easing = FastOutSlowInEasing),
                                         ) { value, velocity ->
                                             dragPx = value
                                             dragVelocity = velocity
@@ -624,40 +626,6 @@ private fun TabContent(
 }
 
 @Composable
-private fun ProfileUnlockedMeter(earned: Int, total: Int) {
-    val colors = WattsTheme.colors
-    Column(horizontalAlignment = Alignment.End) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                text = earned.toString(),
-                color = colors.ink,
-                style = TextStyle(
-                    fontFamily = InterTight,
-                    fontWeight = FontWeight.Black,
-                    fontSize = 22.sp,
-                    lineHeight = 23.sp,
-                    letterSpacing = (-0.7).sp,
-                ),
-            )
-            Text(
-                text = " / $total",
-                color = colors.inkMuted,
-                style = TextStyle(
-                    fontFamily = InterTight,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.5.sp,
-                    lineHeight = 15.sp,
-                    letterSpacing = (-0.1).sp,
-                ),
-                modifier = Modifier.padding(bottom = 2.dp),
-            )
-        }
-        Spacer(Modifier.height(1.dp))
-        MicroLabel(text = "UNLOCKED")
-    }
-}
-
-@Composable
 private fun ProfileStatsStrip(achievements: AchievementSummary) {
     val colors = WattsTheme.colors
     WattsCard(modifier = Modifier.fillMaxWidth(), radius = 26.dp) {
@@ -760,16 +728,31 @@ private fun AchievementsList(
     onOpenAchievement: (String, String, String, List<AchievementSession>) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val colors = WattsTheme.colors
+        Text(
+            text = "earned ${summary.earnedTotal} out of ${summary.total} available",
+            color = colors.inkMuted,
+            style = TextStyle(
+                fontFamily = InterTight,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
+                letterSpacing = 0.1.sp,
+            ),
+            modifier = Modifier.padding(start = 2.dp, bottom = 2.dp),
+        )
         var previousUnlocked: Boolean? = null
         summary.entries.forEach { entry ->
             if (entry.unlocked != previousUnlocked) {
                 val firstSection = previousUnlocked == null
                 previousUnlocked = entry.unlocked
                 if (!firstSection) Spacer(Modifier.height(4.dp))
-                MicroLabel(
-                    text = if (entry.unlocked) "EARNED" else "LOCKED",
-                    modifier = Modifier.padding(top = if (firstSection) 0.dp else 4.dp, start = 2.dp),
-                )
+                if (!entry.unlocked) {
+                    MicroLabel(
+                        text = "LOCKED",
+                        modifier = Modifier.padding(top = if (firstSection) 0.dp else 4.dp, start = 2.dp),
+                    )
+                }
             }
             when (entry) {
                 is AchievementListEntry.Progressive -> {

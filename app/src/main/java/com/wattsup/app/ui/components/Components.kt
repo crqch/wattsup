@@ -71,8 +71,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.wattsup.app.util.formatCompactCount
 import com.wattsup.app.ui.theme.InterTight
 import com.wattsup.app.ui.theme.WattsTheme
@@ -414,10 +412,15 @@ fun SegmentedControl(
         ) {
             options.forEachIndexed { index, label ->
                 val selected = index == safeIndex
-                val textColor by animateColorAsState(
-                    targetValue = if (selected) colors.onInk else colors.inkMuted,
+                val selectionFraction by animateFloatAsState(
+                    targetValue = if (selected) 1f else 0f,
                     animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
                     label = "segmentText",
+                )
+                val textColor = androidx.compose.ui.graphics.lerp(
+                    colors.inkMuted,
+                    colors.onInk,
+                    selectionFraction,
                 )
                 val interactionSource = remember { MutableInteractionSource() }
                 Box(
@@ -681,43 +684,6 @@ fun SettingRow(
         if (trailing != null) {
             Spacer(Modifier.width(12.dp))
             trailing()
-        }
-    }
-}
-
-/** Custom rounded dialog wrapper used across the app so system AlertDialogs stay off-brand. */
-@Composable
-fun WattsDialog(
-    onDismissRequest: () -> Unit,
-    title: String,
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Dialog(
-        onDismissRequest = onDismissRequest,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            dismissOnBackPress = true,
-            dismissOnClickOutside = true,
-        ),
-    ) {
-        Surface(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(horizontal = 22.dp),
-            shape = RoundedCornerShape(32.dp),
-            color = WattsTheme.colors.surface,
-            contentColor = WattsTheme.colors.ink,
-        ) {
-            Column(modifier = Modifier.padding(24.dp)) {
-                Text(
-                    text = title,
-                    style = WattsType.dialogTitle,
-                    color = WattsTheme.colors.ink,
-                )
-                Spacer(Modifier.height(12.dp))
-                content()
-            }
         }
     }
 }
