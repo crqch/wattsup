@@ -1,6 +1,7 @@
 package com.wattsup.app.ui.screens
 
 import android.graphics.Bitmap
+import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -41,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -64,6 +66,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -78,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import com.wattsup.app.data.ProfilePhotoStore
 import com.wattsup.app.domain.AchievementSession
 import com.wattsup.app.domain.MissedDayGap
@@ -321,6 +325,16 @@ internal fun ProfilePhotoCropDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
+        // Compose dialogs default to a WRAP_CONTENT window height even when the content fills
+        // the screen, which pushed the bottom action row past the display edge. Force the dialog
+        // window to match the full screen so the safe-drawing layout has real bounds to work with.
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            dialogWindow?.setLayout(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+            )
+        }
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
