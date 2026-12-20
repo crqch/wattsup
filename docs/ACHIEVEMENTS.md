@@ -2,10 +2,19 @@
 
 The former History destination is now the **profile** hub opened from the single Home profile
 button. It combines the optional name + profile-photo header (set during onboarding or edited
-later), current-streak/total-reps/active-days stats, and three tabs: `achievements`, `history`,
-and `progress`. All three tabs stagger their cards in with the same rise-in reveal animation.
-Tapping today's push-ups card on Home opens the profile on `history`; tapping the `your progress`
-card header opens it on `progress`; the profile button opens `achievements`.
+later), a hero unlock meter, current-streak/total-reps/active-days stats, and three tabs:
+`achievements`, `history`, and `progress`. All three tabs stagger their cards in with the same
+rise-in reveal animation, while scrolling, the active tab and already-revealed tabs live in a
+`ProfileUiState` owned above the navigation destination so opening a session detail and returning
+does not reset the scroll position or replay the reveal. Tapping today's push-ups card on Home
+opens the profile on `history`; tapping the `your progress` card header opens it on `progress`;
+the profile button opens `achievements`.
+
+Full achievement and profile heatmap math is computed lazily off the main thread only while the
+profile destination is visible; Home uses a lightweight base heatmap preview computed on
+`Dispatchers.Default`. The heatmap grid initialises its horizontal scroll at the newest week, so
+Home opens with today already centred instead of flashing from the right edge. Compatible APK
+architectures are cached per install so launch skips the archive scan.
 
 ## Achievements
 
@@ -25,6 +34,9 @@ unlocked badges and hidden eggs) are sorted before all remaining entries.
   century days and shared-world milestones.
 - **Hidden easter eggs** are masked as `hidden achievement` until unlocked: early bird, night owl,
   dawn and dusk, weekend double, leap day, fresh start, anniversary, even split and climbing.
+- Entries are rendered under `EARNED` and `LOCKED` section labels; earned cards get volt borders,
+  tinted emoji tiles and press-scale feedback, while locked rows stay compact and recede. Day One is
+  deduplicated across entries/unlocks/heatmap pins and links to the first session of the first day.
 - **Associated sessions:** every unlock records the workout session(s) that produced it, plus the
   milestone title for progressive checkpoints. Tapping an unlocked achievement with exactly one
   associated session navigates straight to that workout; with several sessions it opens a bottom
@@ -72,5 +84,6 @@ Onboarding page 4 (`04 / 04`) optionally collects a name and a profile photo thr
 photo picker. Picked images are copied and downscaled into private app storage
 (`ProfilePhotoStore`); without a photo the header shows a clean initial-letter avatar. Skipping the
 step or leaving the name blank generates a neutral fallback (`Alex`, `Jordan`, `Sam`, `Riley`, …)
-persisted in DataStore; legacy auto-generated 0.4.1 names are refreshed on upgrade. The profile
-header's `edit` action lets the user change the name, choose/change a photo or remove it later.
+persisted in DataStore; legacy auto-generated 0.4.1 names are refreshed on upgrade without blocking
+the first Home frame. The profile header's avatar pencil badge and `edit` action let the user
+change the name, choose/change a photo or remove it later.

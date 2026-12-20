@@ -9,6 +9,15 @@ data shapes and API contracts) lives here. No external artwork, screenshots, fon
 required; all graphics are original to this project (vector / Canvas drawings plus generated
 transparent counting-guide illustrations) and all typefaces are open source.
 
+> **0.4.3 revision note:** profile scroll/tab/reveal state persists across workout detail
+> navigation, Home heatmap opens pre-scrolled to the newest week with no right-to-centre flash,
+> achievement math is lazy and only computed while the profile is visible, legacy-name writes and
+> historical seeding no longer block or crowd the launch frame, and the architecture gate caches
+> compatible installs. Day One is deduplicated and linked to the first first-day session. The
+> profile view gets a distill/bolder/delight pass (hero unlock meter, avatar edit badge, bolder
+> typography/stats, EARNED/LOCKED sections, earned-card volt treatment and press feedback);
+> haptic feedback copy is now `vibrations on some actions`. Version is `0.4.3` / version code `14`.
+>
 > **0.4.2 revision note:** earned achievements sort before locked ones, tapping an unlocked
 > achievement opens its producing workout directly (single session) or a session-log drawer listing
 > every associated workout and date, and every unlock gets its own queued celebration animation
@@ -538,7 +547,7 @@ Paper panel sections, in order:
    are never saved or uploaded."* and a `got it` button. Lite edition: a single card reading
    `manual counting` / *"tap +1 after every rep. no camera, no detector, no extra permission
    needed."* with no sensitivity control or camera guide. Divider; `haptic feedback` switch with
-   subtitle `a soft pulse for every rep and hold`, exposing `haptic feedback` as its accessibility
+   subtitle `vibrations on some actions`, exposing `haptic feedback` as its accessibility
    label. Off disables rep ticks, control ticks and hold pulses while keeping controls usable.
    Switching it on plays a happy rising multi-pulse vibrator preview (like the hold-button pulse
    family) instead of a single flat buzz.
@@ -575,7 +584,7 @@ Black lower field, in order:
 
 6. **about** (dark themed even in light mode): section label in `WorkoutMuted`, then a rounded-28
    `WorkoutDock` card with a `WorkoutGlassBorder` hairline and `WorkoutText`/`WorkoutMuted` rows:
-   `version` (`0.4.2 (13)` full, `0.4.2-lite (13)` lite, read from `BuildConfig.APP_VERSION_LABEL`),
+   `version` (`0.4.3 (14)` full, `0.4.3-lite (14)` lite, read from `BuildConfig.APP_VERSION_LABEL`),
    `open source` (`GPL-3.0 · view the code on GitHub`), `privacy` (`what leaves your phone, in plain
    words`, chevron → plain-language privacy dialog), `licences` (`open-source software and fonts`,
    chevron → dialog listing Plus Jakarta Sans OFL, JetBrains Mono OFL, AndroidX, OkHttp, Kotlin,
@@ -1293,7 +1302,7 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
   failure.
 - **Lite edition tests (`LiteEditionTest`, 3 tests in `src/testLite`):** manual-only onboarding copy
   and footer, settings with `manual counting` copy and no sensitivity/camera guide plus the
-  `0.4.2-lite (13)` version row, and `WorkoutRoute` reporting camera inactive with no camera controls
+  `0.4.3-lite (14)` version row, and `WorkoutRoute` reporting camera inactive with no camera controls
   while manual `+1` still fires.
 - **End-to-end wiring tests (6 tests):** `AppIntegrationTest` drives the real `WattsApp` +
   `MainViewModel` + `AppContainer` (DataStore, Room, repositories) through onboarding -> keep it
@@ -1395,9 +1404,9 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
 ### 7.3 Release checklist
 
 1. Release candidate work stays on the `dev` branch; merge to `main` and tag only after sign-off.
-   Version is `0.4.2` / version code `13` in `app/build.gradle.kts`; the version row reads
-   `BuildConfig.APP_VERSION_LABEL` per edition (`0.4.2 (13)` full, `0.4.2-lite (13)` lite). `main`
-   stays at the last published release (`0.3.7`) until sign-off; no `0.4.2` tag or GitHub release
+   Version is `0.4.3` / version code `14` in `app/build.gradle.kts`; the version row reads
+   `BuildConfig.APP_VERSION_LABEL` per edition (`0.4.3 (14)` full, `0.4.3-lite (14)` lite). `main`
+   stays at the last published release (`0.3.7`) until sign-off; no `0.4.3` tag or GitHub release
    is created beforehand.
 2. Confirm the default server URL points at the deployed HTTPS endpoint
    (`https://wattsup.crqch.dev`) or override with `-PwattsupServerUrl=https://...`.
@@ -1426,7 +1435,7 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
 
 ---
 
-## 8. Out of scope for 0.4.2 / next ideas
+## 8. Out of scope for 0.4.3 / next ideas
 
 - Saving additional heatmap achievement emojis from the UI beyond the first-day chick: the
   `(date, emoji, rotationDegrees, label)` badge list and day drawer already render any pinned

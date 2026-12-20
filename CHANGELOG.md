@@ -2,6 +2,15 @@
 
 What changed in each version of watts up. APK downloads are on the [Releases page](https://github.com/crqch/wattsup/releases).
 
+## 0.4.3
+
+- **Startup & heatmap flash:** full achievement math now runs only while the profile is visible (Home gets a lightweight base heatmap), dashboard/heatmap calculations run on `Dispatchers.Default`, legacy-name migration no longer blocks the first Home frame, historical unlock seeding waits 1.2 s off the main thread and only seeds history that existed at launch, and the compatible-architecture check is cached per install so repeat launches skip the ZIP scan and blank frame. The heatmap now opens with its horizontal window already pinned to the newest week, eliminating the first-frame jump where today started on the right and flashed to the centre.
+- **Profile navigation state:** scrolling, the active tab and the one-time card reveal now live above the navigation destination (`ProfileUiState` keyed per profile launch), so opening a workout from an achievement and coming back keeps the exact scroll position and does not replay the pull-up reveal animation.
+- **Day one duplicate fix:** Day One is deduplicated across achievement entries/unlocks and pinned heatmap badges, and now links to the first session of the first day instead of listing every session from that day.
+- **Profile design pass (distill / bolder / delight):** bolder display name and unlock meter with a progress bar, avatar edit badge, larger stats, richer earned cards with volt borders/tinted tiles and compact locked rows, `EARNED` / `LOCKED` section labels, press-scale feedback on achievement cards, and session-sheet total reps.
+- **Settings copy:** `haptic feedback` subtitle is now `vibrations on some actions`.
+- **Version:** bumped to 0.4.3 (versionCode 14); full suite 199 tests, lite suite 202 tests, lint 0 errors.
+
 ## 0.4.2
 
 - **Achievement sessions and ordering:** earned achievements now always appear before locked ones. Tapping an unlocked achievement opens its workout directly when a single session produced it, or a bottom-sheet session log listing every producing workout and date (with milestones for progressive achievements) when there are several. Repeatable and progressive achievements now carry their associated workout sessions computed from local history.
