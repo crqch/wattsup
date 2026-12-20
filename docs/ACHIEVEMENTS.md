@@ -35,8 +35,11 @@ unlocked badges and hidden eggs) are sorted before all remaining entries.
 - **Hidden easter eggs** are masked as `hidden achievement` until unlocked: early bird, night owl,
   dawn and dusk, weekend double, leap day, fresh start, anniversary, even split and climbing.
 - Entries are rendered under `EARNED` and `LOCKED` section labels; earned cards get volt borders,
-  tinted emoji tiles and press-scale feedback, while locked rows stay compact and recede. Day One is
-  deduplicated across entries/unlocks/heatmap pins and links to the first session of the first day.
+  tinted emoji tiles and press-scale feedback, while locked rows stay compact and recede. The streak
+  statistic and streak card use the same `Whatshot` flame icon as the heatmap header. Opening
+  Profile uses one shared reveal timeline and static stat numbers so it opens without constructing
+  dozens of per-card animations or rolling text measurers. Day One is deduplicated across
+  entries/unlocks/heatmap pins and links to the first session of the first day.
 - **Associated sessions:** every unlock records the workout session(s) that produced it, plus the
   milestone title for progressive checkpoints. Tapping an unlocked achievement with exactly one
   associated session navigates straight to that workout; with several sessions it opens a bottom
@@ -67,16 +70,16 @@ The Room table `streak_freezes` (database version 2, migration 1 → 2 creates i
 `MainViewModel` compares newly calculated unlock keys against the locally persisted seen-key set
 after each finished workout or added freeze, marking them seen and queueing one
 `AchievementCelebration` per unlock. Queued celebrations play back-to-back, one animation per
-achievement (never combined); the user can tap `next` / `keep going` to advance early or let the
-finite timeline finish automatically.
+achievement (never combined), but never auto-dismiss: the finite shader entrance settles and holds
+until the user taps `accept` (or `accept & next` when more unlocks are queued).
 
 `AchievementCelebrationOverlay` drives a timeline through a full-screen AGSL `RuntimeShader` on
-Android 13+ (rotating rays, expanding shockwave rings, orbiting particles, twinkling sparks, pulsing
-volt glow and vignette), with an equivalent Canvas fallback on older releases. The badge pops in
-with a wobbling rotating energy ring, the milestone number rolls in, and major milestones
-(100/250/500-day streaks, 100/200-rep days, 5,000/10,000 lifetime reps, etc.) run longer and
-brighter. Existing unlocks are seeded once off the main thread so upgrades do not replay old
-popups.
+Android 13+: a deep ink backdrop with a restrained localized volt bloom, thin expanding shockwave
+rings, soft rotating rays, sparse twinkling dust and vignette, with an equivalent Canvas fallback on
+older releases. The badge pops in with a wobbling rotating energy ring, the milestone number rolls
+in, and major milestones (100/250/500-day streaks, 100/200-rep days, 5,000/10,000 lifetime reps,
+etc.) run longer and brighter. Existing unlocks are seeded once off the main thread so upgrades do
+not replay old popups.
 
 ## Profile defaults and photos
 

@@ -2,6 +2,15 @@
 
 What changed in each version of watts up. APK downloads are on the [Releases page](https://github.com/crqch/wattsup/releases).
 
+## 0.4.4
+
+- **Streak icon consistency:** the Profile streak statistic and streak achievement card now use the same `Whatshot` flame icon as the `your progress` heatmap header instead of the 🔥 emoji.
+- **Faster Profile open:** the tab reveal is one shared `Animatable` with deferred layer reads (no per-card animation states/effects), profile stats and progressive metrics render as static crisp numbers instead of creating a dozen rolling text measurers, and checkpoint tiles no longer instantiate individual spring animations. Achievement math is warmed just after the first launch frame so Profile opens from cache.
+- **Smoother launch rolling numbers:** removed the per-frame hardware blur render effects and extra trail text samples from `RollingNumber`; velocity still drives drum tilt, scale and shading, so several counters can roll smoothly at launch.
+- **Finish workout overlay:** the finish-session confirmation is now an in-window animated bottom drawer composed inside the workout screen instead of a separate `ModalBottomSheet` dialog window, removing the opening lag behind the camera preview.
+- **Achievement celebration:** redesigned the shader into a restrained ink backdrop with a localized volt bloom, thin shockwave rings, soft rays and sparse twinkling dust. The animation plays once and holds; it never auto-dismisses. Every unlock requires an explicit `accept` (or `accept & next` when more unlocks are queued).
+- **Version:** bumped to 0.4.4 (versionCode 15); full suite 199 tests, lite suite 202 tests, lint 0 errors.
+
 ## 0.4.3
 
 - **Startup & heatmap flash:** full achievement math now runs only while the profile is visible (Home gets a lightweight base heatmap), dashboard/heatmap calculations run on `Dispatchers.Default`, legacy-name migration no longer blocks the first Home frame, historical unlock seeding waits 1.2 s off the main thread and only seeds history that existed at launch, and the compatible-architecture check is cached per install so repeat launches skip the ZIP scan and blank frame. The heatmap now opens with its horizontal window already pinned to the newest week, eliminating the first-frame jump where today started on the right and flashed to the centre.
