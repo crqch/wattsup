@@ -48,9 +48,9 @@ The page mirrors the current app direction rather than the earlier showcase layo
     where the phone goes with a heading-free counting guide diagram and the updated floor-setup
     copy.
   - `achievements`: profile name and circular pinch/drag photo crop, the three draggable profile
-    tabs, `earned X out of Y available`, progressive streak/daily/lifetime checkpoints, repeatable
-    badges, hidden easter eggs, associated sessions and the manual-accept celebration, plus private
-    streak-freeze restores. The visual shows the profile achievements phone with the earned
+    tabs, `earned X out of Y available`, distilled progressive streak/daily/lifetime track cards
+    with a connected milestone rail, dense earned badge rows, hidden easter eggs, associated
+    sessions and the manual-accept celebration, plus private streak-freeze restores. The visual shows the profile achievements phone with the earned
     count and streak-freeze callout.
   - `progress`: at-a-glance totals, the 15-week progress heatmap (intensity scaled to the best
     day), day-one chick badge, day-drawer achievements with descriptions, list/progress history,
