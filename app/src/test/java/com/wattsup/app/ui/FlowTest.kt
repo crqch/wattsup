@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.swipeDown
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.wattsup.app.BuildConfig
 import com.wattsup.app.domain.ActiveWorkout
@@ -349,6 +351,37 @@ class FlowTest {
         holdText("finish")
         settle()
         assertEquals(1, ended)
+    }
+
+    @Test
+    fun finishWorkoutDrawerOpensAndCanBeDraggedDownToDismiss() {
+        var ended = 0
+        setContent {
+            WorkoutScreen(
+                active = activeWorkout(currentReps = 5),
+                tracking = TrackingState(enabled = false),
+                cameraActive = false,
+                showCameraNudge = false,
+                nudgeText = "",
+                nudgeActionLabel = null,
+                onNudgeAction = {},
+                onToggleCamera = {},
+                onTogglePause = {},
+                onAddRep = {},
+                onFinishSet = {},
+                onAddRest = {},
+                onSkipRest = {},
+                onFinishWorkout = { ended += 1 },
+            )
+        }
+        composeRule.onNodeWithContentDescription("end workout").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("finish this session?").assertExists()
+        composeRule.onNodeWithTag("finishSessionDrawer").performTouchInput { swipeDown() }
+        composeRule.mainClock.advanceTimeBy(600L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("finish this session?").assertDoesNotExist()
+        assertEquals(0, ended)
     }
 
     @Test

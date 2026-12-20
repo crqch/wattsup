@@ -106,6 +106,8 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
         const val FACE_LOSS_RESET_MS = 1_500L
         const val CONFIRM_RESUME_MS = 1_000L
         const val UP_CONFIRM_FRAMES = 1
+        /** Minimum time spent in DOWN before a return can count; rejects quick head/chin dips. */
+        const val MIN_DOWN_DWELL_MS = 380L
         const val BASELINE_DRIFT = 0.06f
         const val BASELINE_DRIFT_UP = 0.02f
         const val MAX_DRIFT_DELTA_MS = 150L
@@ -135,6 +137,7 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
     private var downConfirm: Int = 0
     private var downConfirmStartMs: Long = 0L
     private var lastConfirmAtMs: Long = 0L
+    private var downEnteredAtMs: Long = 0L
     private var lastRepAt: Long = Long.MIN_VALUE
     private var depth: Float = 0f
     private var peakSmoothed: Float = 0f
@@ -176,6 +179,7 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
         downConfirm = 0
         downConfirmStartMs = 0L
         lastConfirmAtMs = 0L
+        downEnteredAtMs = 0L
         lastRepAt = Long.MIN_VALUE
         depth = 0f
         peakSmoothed = 0f
@@ -202,6 +206,7 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
         downConfirm = 0
         downConfirmStartMs = 0L
         lastConfirmAtMs = 0L
+        downEnteredAtMs = 0L
         lastRepAt = Long.MIN_VALUE
         depth = 0f
         peakSmoothed = 0f
@@ -278,6 +283,7 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
                 // Losing the face for 1.5 s cancels any in-progress DOWN without counting.
                 if (phase == TrackingPhase.DOWN && timestampMs - lastFaceAt >= FACE_LOSS_RESET_MS) {
                     phase = TrackingPhase.UP
+                    downEnteredAtMs = 0L
                     depth = 0f
                     peakSmoothed = 0f
                     upConfirm = 0
@@ -384,6 +390,7 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
                 downConfirm = 0
                 downConfirmStartMs = 0L
                 lastConfirmAtMs = timestampMs
+                downEnteredAtMs = 0L
                 lastRepAt = Long.MIN_VALUE
                 lastFaceAt = timestampMs
                 depth = 0f
@@ -481,14 +488,16 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
                 }
                 val ratio = smoothed / baseline
                 val rawRatio = faceScale / baseline
-                // Both the smoothed signal and the current raw sample must clear the threshold.
-                // This rejects a single-frame detection spike before it can enter DOWN, while a
-                // real push-up passes easily even at ~10 fps with a face-loss gap.
-                if (ratio > sensitivity.downRatio && rawRatio > sensitivity.downRatio) {
+                // Raw samples build the confirmation count immediately (important at ~10 fps
+                // where the smoothed signal lags by one frame), and entry into DOWN still
+                // requires the smoothed signal to agree. Two-frame glitches stay rejected by the
+                // frame/time windows, and quick chin/head dips are then rejected by the dwell.
+                if (rawRatio > sensitivity.downRatio) {
                     if (downConfirm == 0) downConfirmStartMs = timestampMs
                     downConfirm += 1
                     lastConfirmAtMs = timestampMs
-                    if (downConfirmationReached(downConfirm, downConfirmStartMs, timestampMs) &&
+                    if (ratio > sensitivity.downRatio &&
+                        downConfirmationReached(downConfirm, downConfirmStartMs, timestampMs) &&
                         cooldownElapsed(timestampMs)
                     ) {
                         phase = TrackingPhase.DOWN
@@ -496,6 +505,7 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
                         downConfirmStartMs = 0L
                         upConfirm = 0
                         upConfirmStartMs = 0L
+                        downEnteredAtMs = timestampMs
                         depth = 1f
                         peakSmoothed = smoothed
                         lastConfirmAtMs = timestampMs
@@ -523,24 +533,38 @@ class RepCounter(initialSensitivity: Sensitivity = Sensitivity.BALANCED) {
                     smoothed < peakThreshold &&
                     faceScale < peakThreshold
                 if (baseReturn || peakReturn) {
-                    if (upConfirm == 0) upConfirmStartMs = timestampMs
-                    upConfirm += 1
-                    lastConfirmAtMs = timestampMs
-                    if (upConfirm >= UP_CONFIRM_FRAMES) {
-                        counted = 1
-                        lastRepAt = timestampMs
+                    if (timestampMs - downEnteredAtMs < MIN_DOWN_DWELL_MS) {
+                        // A quick bob down and straight back up (for example a chin/head dip) is
+                        // cancelled instead of being counted once the dwell window would pass.
                         phase = TrackingPhase.UP
+                        downEnteredAtMs = 0L
                         upConfirm = 0
                         upConfirmStartMs = 0L
                         downConfirm = 0
                         downConfirmStartMs = 0L
-                        if (peakReturn && !baseReturn) {
-                            baseline = (baseline + PEAK_REANCHOR * (smoothed - baseline))
-                                .coerceAtLeast(MIN_SCALE)
-                        }
-                        val finalRatio = smoothed / baseline
-                        depth = ((finalRatio - 1f) / (sensitivity.downRatio - 1f)).coerceIn(0f, 1f)
                         peakSmoothed = 0f
+                        depth = ((ratio - 1f) / (sensitivity.downRatio - 1f)).coerceIn(0f, 1f)
+                    } else {
+                        if (upConfirm == 0) upConfirmStartMs = timestampMs
+                        upConfirm += 1
+                        lastConfirmAtMs = timestampMs
+                        if (upConfirm >= UP_CONFIRM_FRAMES) {
+                            counted = 1
+                            lastRepAt = timestampMs
+                            phase = TrackingPhase.UP
+                            downEnteredAtMs = 0L
+                            upConfirm = 0
+                            upConfirmStartMs = 0L
+                            downConfirm = 0
+                            downConfirmStartMs = 0L
+                            if (peakReturn && !baseReturn) {
+                                baseline = (baseline + PEAK_REANCHOR * (smoothed - baseline))
+                                    .coerceAtLeast(MIN_SCALE)
+                            }
+                            val finalRatio = smoothed / baseline
+                            depth = ((finalRatio - 1f) / (sensitivity.downRatio - 1f)).coerceIn(0f, 1f)
+                            peakSmoothed = 0f
+                        }
                     }
                 } else {
                     upConfirm = 0

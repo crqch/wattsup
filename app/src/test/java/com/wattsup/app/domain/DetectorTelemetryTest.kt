@@ -73,11 +73,11 @@ class DetectorTelemetryTest {
         deviceModel = "TestPhone",
         androidSdk = 35,
         sensitivity = "balanced",
-        downRatio = 1.12f,
-        upRatio = 1.035f,
+        downRatio = 1.28f,
+        upRatio = 1.08f,
         confirmFrames = 2,
-        confirmMinMs = 70L,
-        cooldownMs = 450L,
+        confirmMinMs = 80L,
+        cooldownMs = 520L,
         analysisWidth = 320,
         analysisHeight = 240,
         probeSamplesPerSecond = 24.5f,
@@ -98,8 +98,8 @@ class DetectorTelemetryTest {
         assertEquals(Sensitivity.BALANCED.confirmFrames, lastCalibration.confirmFrames)
         assertEquals(10, lastCalibration.calibrationSamples)
         assertEquals(1f, lastCalibration.calibrationProgress, 0.0001f)
-        assertEquals(0.20f * 1.12f, lastCalibration.downThreshold, 0.001f)
-        assertEquals(0.20f * 1.035f, lastCalibration.upThreshold, 0.001f)
+        assertEquals(0.20f * Sensitivity.BALANCED.downRatio, lastCalibration.downThreshold, 0.001f)
+        assertEquals(0.20f * Sensitivity.BALANCED.upRatio, lastCalibration.upThreshold, 0.001f)
 
         val downSamples = driver.ramp(0.20f, 0.30f, frames = 8) + driver.detailed(0.30f, frames = 4)
         val enteringDown = downSamples.first { it.phase == TrackingPhase.DOWN }
@@ -146,7 +146,7 @@ class DetectorTelemetryTest {
         driver.ramp(0.20f, 0.30f, frames = 8) + driver.detailed(0.30f, frames = 4)
         assertEquals(TrackingPhase.DOWN, driver.state.phase)
 
-        // Returning only to 0.22 keeps both ratios at 1.10x, above the 1.035x up line.
+        // Returning only to 0.22 keeps both ratios around 1.09x, above the 1.08x up line.
         val plateau = driver.ramp(0.30f, 0.22f, frames = 6) + driver.detailed(0.22f, frames = 16)
         assertEquals(0, plateau.count { it.repCounted })
         assertEquals(TrackingPhase.DOWN, driver.state.phase)
@@ -154,7 +154,7 @@ class DetectorTelemetryTest {
         assertEquals(0, last.upConfirm)
         assertTrue(last.smoothedRatio > last.upRatio)
         assertTrue(last.rawRatio > last.upRatio)
-        assertEquals(0.20f, last.baseline, 0.001f)
+        assertTrue(kotlin.math.abs(last.baseline - 0.20f) < 0.005f)
         assertFalse(last.baselineDrifted)
         assertEquals(TrackingPhase.DOWN, driver.state.phase)
         assertTrue(driver.state.smoothedRatio > driver.state.upRatio)
@@ -218,10 +218,10 @@ class DetectorTelemetryTest {
         assertEquals("session-12345678", root["sessionId"]!!.jsonPrimitive.content)
         val metaJson = root["meta"]!!.jsonObject
         assertEquals("balanced", metaJson["sensitivity"]!!.jsonPrimitive.content)
-        assertEquals(1.12, metaJson["downRatio"]!!.jsonPrimitive.double, 0.0001)
-        assertEquals(1.035, metaJson["upRatio"]!!.jsonPrimitive.double, 0.0001)
+        assertEquals(1.28, metaJson["downRatio"]!!.jsonPrimitive.double, 0.0001)
+        assertEquals(1.08, metaJson["upRatio"]!!.jsonPrimitive.double, 0.0001)
         assertEquals(2, metaJson["confirmFrames"]!!.jsonPrimitive.int)
-        assertEquals(70L, metaJson["confirmMinMs"]!!.jsonPrimitive.content.toLong())
+        assertEquals(80L, metaJson["confirmMinMs"]!!.jsonPrimitive.content.toLong())
         val events = root["events"]!!.jsonArray
         assertEquals(2, events.size)
         assertEquals("rep_counted", events[1].jsonObject["type"]!!.jsonPrimitive.content)

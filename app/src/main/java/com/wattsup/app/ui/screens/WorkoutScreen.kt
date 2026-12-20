@@ -3,6 +3,7 @@ package com.wattsup.app.ui.screens
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -45,8 +46,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,6 +60,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -77,6 +81,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.unit.sp
 import com.wattsup.app.domain.ActiveWorkout
@@ -107,6 +113,7 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -1334,11 +1341,41 @@ private fun FinishSessionOverlay(
     hapticsEnabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    val progress = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        progress.animateTo(1f, tween(durationMillis = 170, easing = FastOutSlowInEasing))
-    }
+    val scope = rememberCoroutineScope()
+    // 0 = fully open, 1 = fully below the screen edge. Drives both sheet slide and scrim fade.
+    var sheetFraction by remember { mutableFloatStateOf(1f) }
+    val sheetJob = remember { mutableStateOf<Job?>(null) }
     val scrimInteraction = remember { MutableInteractionSource() }
+
+    fun animateSheet(target: Float, spec: androidx.compose.animation.core.AnimationSpec<Float>, then: (() -> Unit)? = null) {
+        sheetJob.value?.cancel()
+        sheetJob.value = scope.launch {
+            animate(
+                initialValue = sheetFraction,
+                targetValue = target,
+                animationSpec = spec,
+            ) { value, _ -> sheetFraction = value }
+            sheetFraction = target
+            if (target >= 1f) then?.invoke()
+        }
+    }
+
+    val closeSheet: (() -> Unit) -> Unit = { after ->
+        animateSheet(
+            target = 1f,
+            spec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
+            then = after,
+        )
+    }
+    val dismiss: () -> Unit = { closeSheet(onKeepGoing) }
+
+    LaunchedEffect(Unit) {
+        animateSheet(
+            target = 0f,
+            spec = spring(dampingRatio = 0.88f, stiffness = 420f),
+        )
+    }
+
     val setCount = active.completedSets.size + if (active.currentReps > 0) 1 else 0
     val body = if (active.totalReps > 0) {
         val noun = if (active.totalReps == 1) "push-up" else "push-ups"
@@ -1351,28 +1388,64 @@ private fun FinishSessionOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = progress.value }
+                .graphicsLayer { alpha = (1f - sheetFraction).coerceIn(0f, 1f) }
                 .background(Color.Black.copy(alpha = 0.58f))
                 .clickable(
                     interactionSource = scrimInteraction,
                     indication = null,
                     onClickLabel = "keep going",
-                    onClick = onKeepGoing,
+                    onClick = dismiss,
                 ),
         )
-        BackHandler(enabled = true) { onKeepGoing() }
+        BackHandler(enabled = true) { dismiss() }
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .graphicsLayer {
-                    translationY = (1f - progress.value) * (size.height + 72.dp.toPx())
+                    translationY = sheetFraction * size.height
                 }
+                .pointerInput(Unit) {
+                    val velocityTracker = VelocityTracker()
+                    detectVerticalDragGestures(
+                        onDragStart = { offset ->
+                            sheetJob.value?.cancel()
+                            velocityTracker.resetTracking()
+                            velocityTracker.addPosition(0L, offset)
+                        },
+                        onVerticalDrag = { change, dragAmount ->
+                            velocityTracker.addPosition(change.uptimeMillis, change.position)
+                            val heightPx = size.height.toFloat().coerceAtLeast(1f)
+                            sheetFraction = (sheetFraction + dragAmount / heightPx).coerceIn(0f, 1f)
+                        },
+                        onDragEnd = {
+                            val heightPx = size.height.toFloat().coerceAtLeast(1f)
+                            val velocityFraction = runCatching {
+                                velocityTracker.calculateVelocity().y / heightPx
+                            }.getOrDefault(0f)
+                            if (sheetFraction > 0.24f || velocityFraction > 1.1f) {
+                                closeSheet(onKeepGoing)
+                            } else {
+                                animateSheet(
+                                    target = 0f,
+                                    spec = spring(dampingRatio = 0.9f, stiffness = 420f),
+                                )
+                            }
+                        },
+                        onDragCancel = {
+                            animateSheet(
+                                target = 0f,
+                                spec = spring(dampingRatio = 0.9f, stiffness = 420f),
+                            )
+                        },
+                    )
+                }
+                .testTag("finishSessionDrawer")
                 .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
                 .background(WorkoutDock)
                 .navigationBarsPadding()
                 .padding(horizontal = 22.dp)
-                .padding(top = 12.dp, bottom = 24.dp),
+                .padding(top = 10.dp, bottom = 24.dp),
         ) {
             Box(
                 modifier = Modifier
@@ -1411,7 +1484,7 @@ private fun FinishSessionOverlay(
             ) {
                 PillButton(
                     text = "keep going",
-                    onClick = onKeepGoing,
+                    onClick = dismiss,
                     style = PillStyle.Glass,
                     height = 54.dp,
                     modifier = Modifier.weight(1f),
@@ -1419,7 +1492,7 @@ private fun FinishSessionOverlay(
                 )
                 HoldPillButton(
                     text = "finish",
-                    onComplete = onConfirmFinish,
+                    onComplete = { closeSheet(onConfirmFinish) },
                     holdMillis = HOLD_TO_FINISH_MS,
                     height = 54.dp,
                     modifier = Modifier.weight(1f),
