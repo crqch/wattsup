@@ -2,6 +2,16 @@
 
 What changed in each version of watts up. APK downloads are on the [Releases page](https://github.com/crqch/wattsup/releases).
 
+## 0.4.9
+
+- **Heatmap colours now scale to your best day:** previously intensity used fixed rep buckets (0, 1–9, 10–19, 20–34, 35+). Levels 1–4 are now quartiles relative to the highest daily total in the tracked range, so the best day always reaches full neon and lighter/harder days stay proportional even at low or high volumes.
+- **Snappier profile tab drag:** lower switch threshold (18% width), fling velocity detection, and faster transitions (90 ms exit + 150 ms settle; selector 190 ms) so dragging responds immediately.
+- **Earned count inside achievements:** removed the top-right `X / Y UNLOCKED` meter and its pop-in; the achievements list now opens with `earned X out of Y available` in lowercase Plus Jakarta Sans instead of the monospaced `EARNED` heading.
+- **Profile photo cropping:** picking a profile picture now opens a circular crop editor with pinch-zoom and drag framing; confirming writes a 512px square crop and uses it for the avatar.
+- **Drawer-based popups:** privacy, licences, global counter server, daily nudge time picker, restore-streak reason, backup/import/restore confirmations and backup/telemetry messages now open as bottom drawers instead of centered dialogs. The full-screen crop editor stays a dedicated dialog.
+- **Cleaner theme switch:** the whole-app crossfade was replaced by a single-composition palette blend, so the settings selector no longer double-exposes its pill during a theme change and its labels track the live palette.
+- **Version:** bumped to 0.4.9 (versionCode 20); full suite 206 tests, lite suite 209 tests, lint 0 errors.
+
 ## 0.4.8
 
 - **Selector tab transitions:** changing profile tabs directly via the segmented selector now uses the same slide + velocity-driven horizontal blur/stretch language as a drag release, entering from the matching side and settling crisply instead of swapping instantly.

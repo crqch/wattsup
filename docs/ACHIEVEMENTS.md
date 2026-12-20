@@ -3,8 +3,9 @@
 The former History destination is now the **profile** hub opened from the single Home profile
 button. It combines the optional name + profile-photo header (set during onboarding or edited
 later), the current-streak/total-reps/active-days stats, and three tabs: `achievements`,
-`history`, and `progress`. The `X / Y UNLOCKED` count is shown only while the `achievements` tab
-is active. Scrolling and the active tab live in a `ProfileUiState`
+`history`, and `progress`. The achievements tab opens with `earned X out of Y available` in
+lowercase Plus Jakarta Sans (not the top-bar or monospaced `EARNED` label). Scrolling and the
+active tab live in a `ProfileUiState`
 owned above the navigation destination so opening a session detail and returning does not reset
 the scroll position. Tapping today's push-ups card on Home opens the profile on `history`; tapping
 the `your progress` card header opens it on `progress`; the profile button opens `achievements`.
@@ -18,8 +19,9 @@ startup work. Profile tabs can be dragged horizontally
 velocity blur/stretch, resists at the edges, snaps back below threshold, and slides out/in when
 switching tabs. Tapping the segmented selector uses the same slide-in plus velocity-blur transition
 from the matching side.
-Decoded profile photos stay in a small in-memory cache so returning from a session detail renders
-the picture immediately instead of flashing the placeholder monogram. The heatmap grid initialises
+Picked profile photos open a circular crop editor with pinch-zoom and drag framing, then export a
+512px square JPEG. Decoded profile photos stay in a small in-memory cache so returning from a
+session detail renders the picture immediately instead of flashing the placeholder monogram. The heatmap grid initialises
 its horizontal scroll at the newest week, so Home opens with today already centred instead of
 flashing from the right edge. Compatible APK architectures are cached per install so launch skips
 the archive scan.
@@ -42,8 +44,8 @@ unlocked badges and hidden eggs) are sorted before all remaining entries.
   century days and shared-world milestones.
 - **Hidden easter eggs** are masked as `hidden achievement` until unlocked: early bird, night owl,
   dawn and dusk, weekend double, leap day, fresh start, anniversary, even split and climbing.
-- Entries are rendered under `EARNED` and `LOCKED` section labels; earned cards get volt borders,
-  tinted emoji tiles and press-scale feedback, while locked rows stay compact and recede. The streak
+- The list opens with `earned X out of Y available`; locked entries sit under a `LOCKED` section
+  label. Earned cards get volt borders, tinted emoji tiles and press-scale feedback, while locked rows stay compact and recede. The streak
   statistic and streak card use the same `Whatshot` flame icon as the heatmap header. Opening
   Profile uses one shared reveal timeline and static stat numbers so it opens without constructing
   dozens of per-card animations or rolling text measurers. Day One is deduplicated across
@@ -72,7 +74,7 @@ The Room table `streak_freezes` (database version 2, migration 1 → 2 creates i
 - The callout names the missed date(s) and explains that restoring keeps the streak alive without
   adding reps and that the reason stays private. It opens a bottom sheet listing missed-day gaps
   and the private restore log.
-- Restoring a gap opens a dialog with an optional reason. Frozen days count as effective streak
+- Restoring a gap opens a bottom drawer with an optional reason. Frozen days count as effective streak
   days in `DashboardCalculator`, `HeatmapCalculator` and `AchievementCalculator` but never add
   reps, active days or workout logs. Reasons appear only in the user's private log.
 - Clearing local history clears freezes; backup import/restore also clears local freezes because
