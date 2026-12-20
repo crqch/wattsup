@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Edit
@@ -52,10 +52,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlurEffect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -65,6 +68,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -722,9 +726,13 @@ private fun AchievementsList(
     onOpenFreeze: () -> Unit,
     onOpenAchievement: (String, String, String, List<AchievementSession>) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        val colors = WattsTheme.colors
-        val earnedHighlight = if (colors.isDark) colors.volt else colors.ink
+    val colors = WattsTheme.colors
+    val earnedHighlight = if (colors.isDark) colors.volt else colors.ink
+    val earnedTracks = summary.entries.filter { it.unlocked && it is AchievementListEntry.Progressive }
+    val earnedBadges = summary.entries.filter { it.unlocked && it is AchievementListEntry.Badge }
+    val lockedEntries = summary.entries.filter { !it.unlocked }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = buildAnnotatedString {
                 withStyle(SpanStyle(color = colors.inkMuted)) { append("earned ") }
@@ -734,7 +742,9 @@ private fun AchievementsList(
                         fontWeight = FontWeight.Black,
                         fontSize = 15.sp,
                     ),
-                ) { append(summary.earnedTotal.toString()) }
+                ) {
+                    append(summary.earnedTotal.toString())
+                }
                 withStyle(SpanStyle(color = colors.inkMuted)) { append(" out of ") }
                 withStyle(
                     SpanStyle(
@@ -742,7 +752,9 @@ private fun AchievementsList(
                         fontWeight = FontWeight.Black,
                         fontSize = 15.sp,
                     ),
-                ) { append(summary.total.toString()) }
+                ) {
+                    append(summary.total.toString())
+                }
                 withStyle(SpanStyle(color = colors.inkMuted)) { append(" available") }
             },
             color = colors.inkMuted,
@@ -753,61 +765,97 @@ private fun AchievementsList(
                 lineHeight = 18.sp,
                 letterSpacing = 0.1.sp,
             ),
-            modifier = Modifier.padding(start = 2.dp, bottom = 2.dp),
+            modifier = Modifier
+                .padding(start = 2.dp)
+                .semantics { heading() },
         )
-        var previousUnlocked: Boolean? = null
-        summary.entries.forEach { entry ->
-            if (entry.unlocked != previousUnlocked) {
-                val firstSection = previousUnlocked == null
-                previousUnlocked = entry.unlocked
-                if (!firstSection) Spacer(Modifier.height(4.dp))
-                if (!entry.unlocked) {
-                    MicroLabel(
-                        text = "LOCKED",
-                        modifier = Modifier.padding(top = if (firstSection) 0.dp else 4.dp, start = 2.dp),
-                    )
+        if (earnedTracks.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                earnedTracks.forEach { entry ->
+                    AchievementEntry(entry, gaps, onOpenFreeze, onOpenAchievement)
                 }
             }
-            when (entry) {
-                is AchievementListEntry.Progressive -> {
-                    val achievement = entry.achievement
-                    ProgressiveAchievementCard(
-                        achievement = achievement,
-                        gaps = gaps,
-                        onOpenFreeze = onOpenFreeze,
-                        onClick = if (entry.unlocked) {
-                            {
-                                onOpenAchievement(
-                                    achievement.title,
-                                    achievement.emoji,
-                                    achievement.description,
-                                    achievement.sessions,
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                    )
-                }
-                is AchievementListEntry.Badge -> {
-                    val badge = entry.achievement
-                    AchievementBadgeCard(
-                        badge = badge,
-                        onClick = if (badge.unlocked) {
-                            {
-                                onOpenAchievement(
-                                    badge.label,
-                                    badge.emoji,
-                                    badge.description,
-                                    badge.sessions,
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                    )
+        }
+        if (earnedBadges.isNotEmpty()) {
+            if (earnedTracks.isNotEmpty()) Spacer(Modifier.height(14.dp)) else Spacer(Modifier.height(12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                earnedBadges.forEach { entry ->
+                    AchievementEntry(entry, gaps, onOpenFreeze, onOpenAchievement)
                 }
             }
+        }
+        if (lockedEntries.isNotEmpty()) {
+            Spacer(Modifier.height(24.dp))
+            Text(
+                text = "locked",
+                color = colors.inkMuted,
+                style = TextStyle(
+                    fontFamily = InterTight,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    lineHeight = 18.sp,
+                    letterSpacing = 0.1.sp,
+                ),
+                modifier = Modifier
+                    .padding(start = 2.dp)
+                    .semantics { heading() },
+            )
+            Spacer(Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                lockedEntries.forEach { entry ->
+                    AchievementEntry(entry, gaps, onOpenFreeze, onOpenAchievement)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AchievementEntry(
+    entry: AchievementListEntry,
+    gaps: List<MissedDayGap>,
+    onOpenFreeze: () -> Unit,
+    onOpenAchievement: (String, String, String, List<AchievementSession>) -> Unit,
+) {
+    when (entry) {
+        is AchievementListEntry.Progressive -> {
+            val achievement = entry.achievement
+            ProgressiveAchievementCard(
+                achievement = achievement,
+                gaps = gaps,
+                onOpenFreeze = onOpenFreeze,
+                onClick = if (entry.unlocked) {
+                    {
+                        onOpenAchievement(
+                            achievement.title,
+                            achievement.emoji,
+                            achievement.description,
+                            achievement.sessions,
+                        )
+                    }
+                } else {
+                    null
+                },
+            )
+        }
+        is AchievementListEntry.Badge -> {
+            val badge = entry.achievement
+            AchievementBadgeCard(
+                badge = badge,
+                onClick = if (badge.unlocked) {
+                    {
+                        onOpenAchievement(
+                            badge.label,
+                            badge.emoji,
+                            badge.description,
+                            badge.sessions,
+                        )
+                    }
+                } else {
+                    null
+                },
+            )
         }
     }
 }
@@ -845,18 +893,18 @@ private fun ProgressiveAchievementCard(
     onClick: (() -> Unit)?,
 ) {
     val colors = WattsTheme.colors
-    val cardShape = RoundedCornerShape(26.dp)
+    val cardShape = RoundedCornerShape(24.dp)
     val active = achievement.achievedCount > 0
     val cardModifier = Modifier
         .fillMaxWidth()
         .then(rememberPressModifier(cardShape, onClick))
-    WattsCard(modifier = cardModifier, radius = 26.dp) {
-        Column(modifier = Modifier.padding(18.dp)) {
+    WattsCard(modifier = cardModifier, radius = 24.dp) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
                         .background(
                             if (active) {
                                 colors.volt.copy(alpha = if (colors.isDark) 0.18f else 0.34f)
@@ -871,12 +919,12 @@ private fun ProgressiveAchievementCard(
                             imageVector = Icons.Rounded.Whatshot,
                             contentDescription = null,
                             tint = if (colors.isDark) colors.volt else colors.ink,
-                            modifier = Modifier.size(27.dp),
+                            modifier = Modifier.size(25.dp),
                         )
                     } else {
                         Text(
                             text = achievement.emoji,
-                            style = TextStyle(fontSize = 24.sp, lineHeight = 27.sp),
+                            style = TextStyle(fontSize = 22.sp, lineHeight = 25.sp),
                         )
                     }
                 }
@@ -885,7 +933,7 @@ private fun ProgressiveAchievementCard(
                     Text(
                         text = achievement.title,
                         color = colors.ink,
-                        style = WattsType.cardTitle.copy(fontSize = 21.sp, lineHeight = 24.sp),
+                        style = WattsType.cardTitle.copy(fontSize = 19.sp, lineHeight = 22.sp),
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
@@ -895,24 +943,18 @@ private fun ProgressiveAchievementCard(
                     )
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Top,
             ) {
                 when (achievement.id) {
-                    "streak" -> {
-                        ProgressiveMetric(
-                            value = achievement.currentValue,
-                            label = "current streak",
-                            modifier = Modifier.weight(1f),
-                        )
-                        ProgressiveMetric(
-                            value = achievement.personalBest,
-                            label = "personal best",
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                    "streak" -> ProgressiveMetric(
+                        value = achievement.personalBest,
+                        label = "personal best",
+                        modifier = Modifier.weight(1f),
+                    )
                     "daily_reps" -> {
                         ProgressiveMetric(
                             value = achievement.currentValue,
@@ -925,20 +967,12 @@ private fun ProgressiveAchievementCard(
                             modifier = Modifier.weight(1f),
                         )
                     }
-                    else -> {
-                        ProgressiveMetric(
-                            value = achievement.currentValue,
-                            label = "lifetime reps",
-                            modifier = Modifier.weight(1f),
-                            compact = true,
-                        )
-                        ProgressiveMetric(
-                            value = achievement.achievedCount,
-                            label = "checkpoints",
-                            suffix = "/${achievement.checkpoints.size}",
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                    else -> ProgressiveMetric(
+                        value = achievement.achievedCount,
+                        label = "checkpoints",
+                        suffix = "/${achievement.checkpoints.size}",
+                        modifier = Modifier.weight(1f),
+                    )
                 }
                 Column(
                     modifier = Modifier.weight(1f),
@@ -952,9 +986,9 @@ private fun ProgressiveAchievementCard(
                             style = TextStyle(
                                 fontFamily = InterTight,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 24.sp,
-                                lineHeight = 26.sp,
-                                letterSpacing = (-0.6).sp,
+                                fontSize = 22.sp,
+                                lineHeight = 24.sp,
+                                letterSpacing = (-0.5).sp,
                             ),
                         )
                         Text(
@@ -970,7 +1004,7 @@ private fun ProgressiveAchievementCard(
                     } else {
                         Box(
                             modifier = Modifier
-                                .size(26.dp)
+                                .size(24.dp)
                                 .background(colors.volt, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -978,9 +1012,10 @@ private fun ProgressiveAchievementCard(
                                 imageVector = Icons.Rounded.Check,
                                 contentDescription = null,
                                 tint = colors.inkOnVolt,
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(15.dp),
                             )
                         }
+                        Spacer(Modifier.height(2.dp))
                         Text(
                             text = "all done",
                             color = colors.inkMuted,
@@ -994,19 +1029,17 @@ private fun ProgressiveAchievementCard(
                     }
                 }
             }
-            Spacer(Modifier.height(14.dp))
-            AchievementProgressBar(achievement.progressToNext)
-            Spacer(Modifier.height(13.dp))
-            AchievementCheckpoints(
+            Spacer(Modifier.height(16.dp))
+            AchievementMilestoneRail(
                 checkpoints = achievement.checkpoints,
                 unit = achievement.unit,
             )
             if (achievement.id == "streak" && gaps.isNotEmpty()) {
                 val latestGap = gaps.first()
                 val gapDetail = if (gaps.size == 1) {
-                    "you missed ${formatDateRange(latestGap.startDate, latestGap.endDate)}. restore it to keep your streak alive — the reason stays private."
+                    "missed ${formatDateRange(latestGap.startDate, latestGap.endDate)}. restore it to keep your streak alive — the reason stays private."
                 } else {
-                    "you have ${gaps.size} missed gaps. pick the days to restore — the reason stays private."
+                    "${gaps.size} missed gaps. restore them to keep your streak alive — the reason stays private."
                 }
                 Spacer(Modifier.height(14.dp))
                 Row(
@@ -1020,12 +1053,17 @@ private fun ProgressiveAchievementCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(32.dp)
                             .clip(CircleShape)
                             .background(colors.volt),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(text = "❄️", style = TextStyle(fontSize = 15.sp, lineHeight = 18.sp))
+                        Icon(
+                            imageVector = Icons.Rounded.AcUnit,
+                            contentDescription = null,
+                            tint = colors.inkOnVolt,
+                            modifier = Modifier.size(17.dp),
+                        )
                     }
                     Spacer(Modifier.width(11.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -1045,11 +1083,12 @@ private fun ProgressiveAchievementCard(
                             style = WattsType.settingSubtitle.copy(fontSize = 12.sp, lineHeight = 16.sp),
                         )
                     }
+                    Spacer(Modifier.width(6.dp))
                     Icon(
                         imageVector = Icons.Rounded.ChevronRight,
                         contentDescription = null,
                         tint = colors.onInk.copy(alpha = 0.78f),
-                        modifier = Modifier.size(19.dp),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
@@ -1063,24 +1102,20 @@ private fun ProgressiveMetric(
     label: String,
     modifier: Modifier = Modifier,
     suffix: String = "",
-    compact: Boolean = false,
 ) {
     val colors = WattsTheme.colors
     Column(modifier = modifier) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
-                text = if (compact) formatCompactCount(value) else value.toString(),
+                text = value.toString(),
                 color = colors.ink,
                 style = TextStyle(
                     fontFamily = InterTight,
                     fontWeight = FontWeight.Black,
-                    fontSize = 24.sp,
-                    lineHeight = 26.sp,
-                    letterSpacing = (-0.6).sp,
+                    fontSize = 22.sp,
+                    lineHeight = 24.sp,
+                    letterSpacing = (-0.5).sp,
                 ),
-                modifier = Modifier.semantics {
-                    contentDescription = if (compact) formatCount(value) else value.toString()
-                },
             )
             if (suffix.isNotEmpty()) {
                 Text(
@@ -1089,8 +1124,8 @@ private fun ProgressiveMetric(
                     style = TextStyle(
                         fontFamily = InterTight,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp,
-                        lineHeight = 18.sp,
+                        fontSize = 13.5.sp,
+                        lineHeight = 17.sp,
                     ),
                     modifier = Modifier.padding(bottom = 2.dp),
                 )
@@ -1110,49 +1145,28 @@ private fun ProgressiveMetric(
     }
 }
 
+/**
+ * Milestone rail: one connected track of checkpoint nodes. Earned milestones are filled volt
+ * checks, the next target is an ink ring, and later milestones sit quiet in surfaceAlt. It
+ * replaces the separate progress bar and detached checkpoint row with a single progress read.
+ */
 @Composable
-private fun AchievementProgressBar(progress: Float) {
-    val colors = WattsTheme.colors
-    val animated by animateFloatAsState(
-        targetValue = progress.coerceIn(0f, 1f),
-        animationSpec = tween(durationMillis = 650),
-        label = "achievementProgress",
-    )
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(7.dp)
-            .clip(RoundedCornerShape(percent = 50))
-            .background(colors.surfaceAlt),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(animated.coerceAtLeast(0.015f))
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(percent = 50))
-                .background(if (animated >= 0.999f) colors.volt else colors.ink),
-        )
-    }
-}
-
-@Composable
-private fun AchievementCheckpoints(
+private fun AchievementMilestoneRail(
     checkpoints: List<AchievementCheckpoint>,
     unit: String,
 ) {
     val colors = WattsTheme.colors
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        checkpoints.forEach { checkpoint ->
+    val nextIndex = checkpoints.indexOfFirst { !it.achieved }
+    Row(modifier = Modifier.fillMaxWidth()) {
+        checkpoints.forEachIndexed { index, checkpoint ->
             val achievedTile = checkpoint.achieved
+            val isNext = index == nextIndex
             val label = when {
                 unit == "days" -> "${checkpoint.threshold}d"
                 checkpoint.threshold >= 1_000 -> formatCompactCount(checkpoint.threshold)
                 else -> checkpoint.threshold.toString()
             }
-            val status = if (checkpoint.achieved) "unlocked" else "locked"
+            val status = if (achievedTile) "unlocked" else "locked"
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -1163,39 +1177,68 @@ private fun AchievementCheckpoints(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(26.dp)
-                        .graphicsLayer {
-                            val scale = if (achievedTile) 1f else 0.88f
-                            scaleX = scale
-                            scaleY = scale
-                        }
-                        .clip(CircleShape)
-                        .background(if (achievedTile) colors.volt else colors.surfaceAlt)
-                        .border(
-                            width = 1.dp,
-                            color = if (achievedTile) Color.Transparent else colors.hairline,
-                            shape = CircleShape,
-                        ),
+                        .fillMaxWidth()
+                        .height(26.dp)
+                        .drawBehind {
+                            val y = size.height / 2f
+                            val stroke = 1.5.dp.toPx()
+                            if (index > 0) {
+                                drawLine(
+                                    color = colors.hairline,
+                                    start = Offset(0f, y),
+                                    end = Offset(size.width / 2f, y),
+                                    strokeWidth = stroke,
+                                    cap = StrokeCap.Round,
+                                )
+                            }
+                            if (index < checkpoints.lastIndex) {
+                                drawLine(
+                                    color = colors.hairline,
+                                    start = Offset(size.width / 2f, y),
+                                    end = Offset(size.width, y),
+                                    strokeWidth = stroke,
+                                    cap = StrokeCap.Round,
+                                )
+                            }
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (achievedTile) {
-                        Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = null,
-                            tint = colors.inkOnVolt,
-                            modifier = Modifier.size(14.dp),
+                    when {
+                        achievedTile -> Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .background(colors.volt, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = colors.inkOnVolt,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                        isNext -> Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .background(colors.surface, CircleShape)
+                                .border(1.5.dp, colors.ink, CircleShape),
+                        )
+                        else -> Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .background(colors.surfaceAlt, CircleShape),
                         )
                     }
                 }
-                Spacer(Modifier.height(5.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = label,
-                    color = if (checkpoint.achieved) colors.ink else colors.inkMuted,
+                    color = if (achievedTile || isNext) colors.ink else colors.inkMuted,
                     style = TextStyle(
                         fontFamily = JetBrainsMono,
-                        fontWeight = if (checkpoint.achieved) FontWeight.Bold else FontWeight.Medium,
-                        fontSize = 10.sp,
-                        lineHeight = 12.sp,
+                        fontWeight = if (achievedTile || isNext) FontWeight.Bold else FontWeight.Medium,
+                        fontSize = 10.5.sp,
+                        lineHeight = 13.sp,
                         letterSpacing = 0.1.sp,
                     ),
                     maxLines = 1,
@@ -1213,8 +1256,7 @@ private fun AchievementBadgeCard(
 ) {
     val colors = WattsTheme.colors
     val masked = badge.hidden && !badge.unlocked
-    val dimmed = !badge.unlocked
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(20.dp)
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -1222,83 +1264,93 @@ private fun AchievementBadgeCard(
         shape = shape,
         color = colors.surface,
         contentColor = colors.ink,
-        border = when {
-            badge.unlocked && badge.major -> BorderStroke(1.2.dp, colors.volt.copy(alpha = 0.80f))
-            badge.unlocked -> BorderStroke(1.dp, colors.volt.copy(alpha = 0.38f))
-            else -> null
+        border = if (badge.unlocked && badge.major) {
+            BorderStroke(1.2.dp, colors.volt.copy(alpha = 0.80f))
+        } else {
+            null
         },
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(
-                    start = 15.dp,
-                    end = 15.dp,
-                    top = if (badge.unlocked) 13.dp else 11.dp,
-                    bottom = if (badge.unlocked) 13.dp else 11.dp,
-                ),
+                .padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .size(if (badge.unlocked) 48.dp else 44.dp)
-                    .clip(RoundedCornerShape(15.dp))
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(13.dp))
                     .background(
                         when {
                             badge.unlocked && badge.major ->
-                                colors.volt.copy(alpha = if (colors.isDark) 0.24f else 0.42f)
+                                colors.volt.copy(alpha = if (colors.isDark) 0.26f else 0.42f)
                             badge.unlocked ->
-                                colors.volt.copy(alpha = if (colors.isDark) 0.14f else 0.30f)
-                            else -> colors.surfaceAlt.copy(alpha = 0.72f)
+                                colors.volt.copy(alpha = if (colors.isDark) 0.16f else 0.32f)
+                            else -> colors.surfaceAlt
                         },
                     ),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = if (masked) "?" else badge.emoji,
-                    color = if (masked) colors.inkFaint else colors.ink,
+                    color = if (masked) colors.inkMuted else colors.ink,
                     style = TextStyle(
-                        fontSize = 22.sp,
-                        lineHeight = 25.sp,
+                        fontSize = 21.sp,
+                        lineHeight = 24.sp,
                         fontWeight = if (masked) FontWeight.Black else FontWeight.Normal,
                     ),
+                    modifier = if (!badge.unlocked && !masked) Modifier.alpha(0.62f) else Modifier,
                 )
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = if (masked) "hidden achievement" else badge.label,
-                    color = if (dimmed) colors.inkMuted else colors.ink,
-                    style = WattsType.settingTitle.copy(
-                        fontSize = 16.5.sp,
-                        lineHeight = 20.sp,
+                    color = if (badge.unlocked) colors.ink else colors.inkMuted,
+                    style = TextStyle(
+                        fontFamily = InterTight,
                         fontWeight = FontWeight.Bold,
+                        fontSize = 15.5.sp,
+                        lineHeight = 19.sp,
                     ),
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = if (masked) "keep pushing to uncover it." else badge.description,
-                    color = if (dimmed) colors.inkFaint else colors.inkMuted,
-                    style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
+                    color = colors.inkMuted,
+                    style = TextStyle(
+                        fontFamily = InterTight,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.5.sp,
+                        lineHeight = 16.sp,
+                    ),
                 )
                 if (badge.unlocked) {
-                    Spacer(Modifier.height(4.dp))
                     val latest = badge.latestDate?.let { formatAchievementDate(it) }
                     val dateLine = when {
                         badge.repeatable && latest != null -> "latest $latest"
                         latest != null -> latest
                         else -> ""
                     }
-                    Text(
-                        text = dateLine,
-                        color = colors.inkMuted,
-                        style = WattsType.caption.copy(fontSize = 10.sp, lineHeight = 12.sp),
-                    )
+                    if (dateLine.isNotEmpty()) {
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = dateLine,
+                            color = colors.inkMuted,
+                            style = TextStyle(
+                                fontFamily = InterTight,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
+                                letterSpacing = 0.1.sp,
+                            ),
+                        )
+                    }
                 }
             }
             if (badge.unlocked) {
+                Spacer(Modifier.width(10.dp))
                 if (badge.repeatable) {
-                    Spacer(Modifier.width(8.dp))
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(percent = 50))
@@ -1312,16 +1364,15 @@ private fun AchievementBadgeCard(
                             style = TextStyle(
                                 fontFamily = JetBrainsMono,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 10.sp,
+                                fontSize = 10.5.sp,
                                 lineHeight = 12.sp,
                             ),
                         )
                     }
                 } else {
-                    Spacer(Modifier.width(8.dp))
                     Box(
                         modifier = Modifier
-                            .size(26.dp)
+                            .size(24.dp)
                             .background(colors.volt, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -1329,24 +1380,17 @@ private fun AchievementBadgeCard(
                             imageVector = Icons.Rounded.Check,
                             contentDescription = "unlocked",
                             tint = colors.inkOnVolt,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(15.dp),
                         )
                     }
                 }
-                Spacer(Modifier.width(3.dp))
-                Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
-                    contentDescription = null,
-                    tint = colors.inkMuted,
-                    modifier = Modifier.size(18.dp),
-                )
             } else {
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(10.dp))
                 Icon(
                     imageVector = Icons.Rounded.Lock,
                     contentDescription = "locked",
-                    tint = if (masked) colors.inkFaint else colors.inkMuted,
-                    modifier = Modifier.size(18.dp),
+                    tint = colors.inkMuted,
+                    modifier = Modifier.size(17.dp),
                 )
             }
         }

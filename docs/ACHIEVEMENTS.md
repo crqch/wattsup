@@ -33,21 +33,27 @@ The achievements tab is a flat list calculated purely from local workout history
 `AchievementCalculator`. Earned entries (progressive cards with at least one checkpoint plus
 unlocked badges and hidden eggs) are sorted before all remaining entries.
 
-- **Progressive cards** show checkmarks with relative counts and a progress bar:
-  - `streak` — tiers at 2, 7, 14, 30, 100, 250 and 500 days, showing the current streak, personal
-    best (used for attained tiers) and next goal.
+- **Progressive cards** pair one supporting stat with the next target above a single connected
+  milestone rail. Earned milestones are filled volt check nodes, the next target is an ink ring,
+  and later milestones sit quietly in `surfaceAlt`; a separate progress bar is no longer needed.
+  - `streak` — tiers at 2, 7, 14, 30, 100, 250 and 500 days, showing the personal best (the live
+    current streak lives in the stats strip) and next goal.
   - `reps in a day` — tiers at 10, 25, 50, 100 and 200 reps, showing today, best day and next goal.
-  - `lifetime reps` — tiers at 100, 500, 1,000, 5,000 and 10,000 reps with checkpoints.
-- **Individual badges** show a ghosted locked state or the unlocked emoji, date and a `×N` count
-  for repeatable events (personal-best and best-day records, comebacks, double/triple sessions,
+  - `lifetime reps` — tiers at 100, 500, 1,000, 5,000 and 10,000 reps, showing checkpoints earned
+    (`N/5`) and the next goal.
+- **Individual badges** show a quiet locked row (dimmed emoji tile, muted title, lock icon) or a
+  compact earned row with a tinted emoji tile, description, date, and a volt check (or `×N` pill
+  for repeatable events: personal-best and best-day records, comebacks, double/triple sessions,
   strong finishes, even splits, climbing sets, time/calendar events, weekly/monthly consistency,
-  and first shared contributions). One-time milestones include day one, first rep, set of ten/twenty,
-  century days and shared-world milestones.
+  and first shared contributions). One-time milestones include day one, first rep, set of
+  ten/twenty, century days and shared-world milestones. Only major earned badges keep a volt border.
 - **Hidden easter eggs** are masked as `hidden achievement` until unlocked: early bird, night owl,
   dawn and dusk, weekend double, leap day, fresh start, anniversary, even split and climbing.
-- The list opens with `earned X out of Y available`; locked entries sit under a `LOCKED` section
-  label. Earned cards get volt borders, tinted emoji tiles and press-scale feedback, while locked rows stay compact and recede. The streak
-  statistic and streak card use the same `Whatshot` flame icon as the heatmap header. Opening
+- The list opens with `earned X out of Y available`; locked entries sit under a matching lowercase
+  `locked` heading. Tracks, earned badges and locked badges are separated into clear groups so
+  earned badges start sooner and the list scans in three passes. Earned cards get press-scale
+  feedback, while locked rows stay compact and recede. The streak statistic and streak card use
+  the same `Whatshot` flame icon as the heatmap header. Opening
   Profile uses one shared reveal timeline and static stat numbers so it opens without constructing
   dozens of per-card animations or rolling text measurers. Day One is deduplicated across
   entries/unlocks/heatmap pins and links to the first session of the first day. Horizontal swipes

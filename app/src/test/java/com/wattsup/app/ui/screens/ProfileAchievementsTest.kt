@@ -485,18 +485,18 @@ class ProfileAchievementsTest {
                 )
             }
         }
-        composeRule.onNodeWithText("first rep").performScrollTo()
+        composeRule.onNodeWithText("set of twenty").performScrollTo()
         composeRule.waitForIdle()
         val scrolled = uiState.scrollState.value
         assertTrue(scrolled > 0)
-        composeRule.onNodeWithText("first rep").performClick()
+        composeRule.onNodeWithText("set of twenty").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("detail stub").assertExists()
 
         composeRule.runOnIdle { showDetail.value = false }
         composeRule.waitForIdle()
         assertEquals(scrolled, uiState.scrollState.value)
-        composeRule.onNodeWithText("first rep").assertExists()
+        composeRule.onNodeWithText("set of twenty").assertExists()
     }
 
     @Test
