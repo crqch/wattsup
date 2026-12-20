@@ -19,7 +19,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="GPL-3.0-or-later license" src="https://img.shields.io/badge/license-GPL--3.0--or--later-0C0D0B?style=flat-square"></a>
   <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-C9F23C?style=flat-square&labelColor=0C0D0B">
-  <img alt="Version 0.4.1" src="https://img.shields.io/badge/version-0.4.1-C9F23C?style=flat-square&labelColor=0C0D0B">
+  <img alt="Version 0.4.2" src="https://img.shields.io/badge/version-0.4.2-C9F23C?style=flat-square&labelColor=0C0D0B">
   <img alt="Kotlin + Jetpack Compose" src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-C9F23C?style=flat-square&labelColor=0C0D0B">
 </p>
 
@@ -57,7 +57,7 @@ Want to see more? Browse [`docs/screenshots/`](docs/screenshots) for onboarding,
 
 ## Download & install
 
-Grab the latest APK (**v0.4.1**) from the [Releases page](https://github.com/crqch/wattsup/releases). Requires **Android 8.0 or newer**.
+Grab the latest APK (**v0.4.2**) from the [Releases page](https://github.com/crqch/wattsup/releases). Requires **Android 8.0 or newer**.
 
 | Edition | Best for | What's included |
 | --- | --- | --- |
@@ -101,8 +101,8 @@ To point a debug build at your local server, pass `-PwattsupServerUrl=http://10.
 ### Tests
 
 ```bash
-./gradlew :app:testFullDebugUnitTest   # 187 tests
-./gradlew :app:testLiteDebugUnitTest   # 190 tests
+./gradlew :app:testFullDebugUnitTest   # 196 tests
+./gradlew :app:testLiteDebugUnitTest   # 199 tests
 cd server && bun test                  # 16 tests
 ```
 

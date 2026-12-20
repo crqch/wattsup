@@ -2,6 +2,16 @@
 
 What changed in each version of watts up. APK downloads are on the [Releases page](https://github.com/crqch/wattsup/releases).
 
+## 0.4.2
+
+- **Achievement sessions and ordering:** earned achievements now always appear before locked ones. Tapping an unlocked achievement opens its workout directly when a single session produced it, or a bottom-sheet session log listing every producing workout and date (with milestones for progressive achievements) when there are several. Repeatable and progressive achievements now carry their associated workout sessions computed from local history.
+- **Celebrations:** every unlock now gets its own full-screen animation, queued and played back-to-back instead of combining several unlocks in one card. The animation is a real timeline-driven celebration using an AGSL `RuntimeShader` (rotating rays, shockwave rings, orbiting particles, twinkling sparks and volt glow) on Android 13+, with an equivalent Canvas fallback on older releases; the badge pops with a wobbling energy ring and major milestones run longer and brighter.
+- **Startup performance:** achievement/heatmap calculation and historical unlock seeding moved off the main thread into background-dispatched flows, startup profile-name setup no longer blocks the first frame, and Profile no longer recomputes achievements/heatmap already prepared by the ViewModel — fixing the startup lag spike.
+- **Profile identity:** replaced emoji avatars with a native photo picker (copied and downscaled into private app storage) and a clean initial-letter fallback; replaced cringe auto-generated names with neutral fallbacks (`Alex`, `Jordan`, `Sam`, …) and refresh 0.4.1's legacy generated names on upgrade.
+- **Profile tabs and shortcuts:** grouped cards on the History and Progress tabs now share the same staggered rise-in transition as Achievements. Tapping today's push-ups card on Home opens the profile on History; tapping the progress card header opens the profile on Progress.
+- **Streak freeze:** the restore callout only appears when there are unfrozen missed days to recover, and now explains the specific missed date(s), that restoring keeps the streak alive without adding reps, and that the reason stays private. The restore sheet and log use matching conversational copy.
+- **Version:** bumped to 0.4.2 (versionCode 13); full suite 196 tests, lite suite 199 tests, lint 0 errors.
+
 ## 0.4.1
 
 - **Profile hub:** replaced the history screen with a profile page combining the name/avatar header, streak/reps/active-day stats, achievements, workout history and the scrollable progress heatmap behind the single Home profile button. Added optional onboarding profile setup with motivating generated names/avatars when skipped, plus profile editing.

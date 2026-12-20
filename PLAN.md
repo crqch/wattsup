@@ -9,12 +9,23 @@ data shapes and API contracts) lives here. No external artwork, screenshots, fon
 required; all graphics are original to this project (vector / Canvas drawings plus generated
 transparent counting-guide illustrations) and all typefaces are open source.
 
+> **0.4.2 revision note:** earned achievements sort before locked ones, tapping an unlocked
+> achievement opens its producing workout directly (single session) or a session-log drawer listing
+> every associated workout and date, and every unlock gets its own queued celebration animation
+> driven by an AGSL `RuntimeShader` (rotating rays, shockwaves, particles, twinkle) with a Canvas
+> fallback and longer rare treatment for major milestones. Profile setup uses a native photo picker
+> stored privately plus neutral generated names; History/Progress share the staggered card reveal;
+> Home today pushes opens the profile on History and the progress card opens it on Progress; the
+> streak-restore callout only appears when missed days can actually be recovered. Startup
+> achievement math, unlock seeding and heatmap work run off the main thread. Version is `0.4.2` /
+> version code `13`.
+>
 > **0.4.1 revision note:** the history hub becomes a profile page with optional onboarding
-> name/avatar (motivating generated fallbacks when skipped), a flat achievements list with
+> name/photo (neutral generated fallbacks when skipped), a flat achievements list with
 > progressive streak/daily/lifetime checkpoints, repeatable `×N` records and hidden easter eggs,
 > private optional-reason streak freezes backed by Room migration 1 → 2, heatmap achievement pins,
 > and animated unlock celebrations (with a rare burst and rolling count for hard milestones such as
-> 10,000 lifetime reps). Version is `0.4.1` / version code `12`.
+> 10,000 lifetime reps).
 >
 > **0.4.0 revision note:** temporary detector-review tooling (`BuildConfig.DETECTOR_REVIEW`) adds a
 > live workout overlay with raw/smoothed face scale, baseline, thresholds and confirmation counters
@@ -564,7 +575,7 @@ Black lower field, in order:
 
 6. **about** (dark themed even in light mode): section label in `WorkoutMuted`, then a rounded-28
    `WorkoutDock` card with a `WorkoutGlassBorder` hairline and `WorkoutText`/`WorkoutMuted` rows:
-   `version` (`0.4.1 (12)` full, `0.4.1-lite (12)` lite, read from `BuildConfig.APP_VERSION_LABEL`),
+   `version` (`0.4.2 (13)` full, `0.4.2-lite (13)` lite, read from `BuildConfig.APP_VERSION_LABEL`),
    `open source` (`GPL-3.0 · view the code on GitHub`), `privacy` (`what leaves your phone, in plain
    words`, chevron → plain-language privacy dialog), `licences` (`open-source software and fonts`,
    chevron → dialog listing Plus Jakarta Sans OFL, JetBrains Mono OFL, AndroidX, OkHttp, Kotlin,
@@ -1282,7 +1293,7 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
   failure.
 - **Lite edition tests (`LiteEditionTest`, 3 tests in `src/testLite`):** manual-only onboarding copy
   and footer, settings with `manual counting` copy and no sensitivity/camera guide plus the
-  `0.4.1-lite (12)` version row, and `WorkoutRoute` reporting camera inactive with no camera controls
+  `0.4.2-lite (13)` version row, and `WorkoutRoute` reporting camera inactive with no camera controls
   while manual `+1` still fires.
 - **End-to-end wiring tests (6 tests):** `AppIntegrationTest` drives the real `WattsApp` +
   `MainViewModel` + `AppContainer` (DataStore, Room, repositories) through onboarding -> keep it
@@ -1384,9 +1395,9 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
 ### 7.3 Release checklist
 
 1. Release candidate work stays on the `dev` branch; merge to `main` and tag only after sign-off.
-   Version is `0.4.1` / version code `12` in `app/build.gradle.kts`; the version row reads
-   `BuildConfig.APP_VERSION_LABEL` per edition (`0.4.1 (12)` full, `0.4.1-lite (12)` lite). `main`
-   stays at the last published release (`0.3.7`) until sign-off; no `0.4.1` tag or GitHub release
+   Version is `0.4.2` / version code `13` in `app/build.gradle.kts`; the version row reads
+   `BuildConfig.APP_VERSION_LABEL` per edition (`0.4.2 (13)` full, `0.4.2-lite (13)` lite). `main`
+   stays at the last published release (`0.3.7`) until sign-off; no `0.4.2` tag or GitHub release
    is created beforehand.
 2. Confirm the default server URL points at the deployed HTTPS endpoint
    (`https://wattsup.crqch.dev`) or override with `-PwattsupServerUrl=https://...`.
@@ -1415,7 +1426,7 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
 
 ---
 
-## 8. Out of scope for 0.4.1 / next ideas
+## 8. Out of scope for 0.4.2 / next ideas
 
 - Saving additional heatmap achievement emojis from the UI beyond the first-day chick: the
   `(date, emoji, rotationDegrees, label)` badge list and day drawer already render any pinned

@@ -1,18 +1,21 @@
 # Achievements, profile and streak freeze
 
 The former History destination is now the **profile** hub opened from the single Home profile
-button. It combines the optional name + avatar header (set during onboarding or edited later),
-current-streak/total-reps/active-days stats, and three tabs: `achievements`, `history`, and
-`progress`.
+button. It combines the optional name + profile-photo header (set during onboarding or edited
+later), current-streak/total-reps/active-days stats, and three tabs: `achievements`, `history`,
+and `progress`. All three tabs stagger their cards in with the same rise-in reveal animation.
+Tapping today's push-ups card on Home opens the profile on `history`; tapping the `your progress`
+card header opens it on `progress`; the profile button opens `achievements`.
 
 ## Achievements
 
 The achievements tab is a flat list calculated purely from local workout history by
-`AchievementCalculator`:
+`AchievementCalculator`. Earned entries (progressive cards with at least one checkpoint plus
+unlocked badges and hidden eggs) are sorted before all remaining entries.
 
 - **Progressive cards** show checkmarks with relative counts and a progress bar:
   - `streak` — tiers at 2, 7, 14, 30, 100, 250 and 500 days, showing the current streak, personal
-    best (used for attained tiers), the next goal and a `streak freeze` entry point.
+    best (used for attained tiers) and next goal.
   - `reps in a day` — tiers at 10, 25, 50, 100 and 200 reps, showing today, best day and next goal.
   - `lifetime reps` — tiers at 100, 500, 1,000, 5,000 and 10,000 reps with checkpoints.
 - **Individual badges** show a ghosted locked state or the unlocked emoji, date and a `×N` count
@@ -22,6 +25,11 @@ The achievements tab is a flat list calculated purely from local workout history
   century days and shared-world milestones.
 - **Hidden easter eggs** are masked as `hidden achievement` until unlocked: early bird, night owl,
   dawn and dusk, weekend double, leap day, fresh start, anniversary, even split and climbing.
+- **Associated sessions:** every unlock records the workout session(s) that produced it, plus the
+  milestone title for progressive checkpoints. Tapping an unlocked achievement with exactly one
+  associated session navigates straight to that workout; with several sessions it opens a bottom
+  sheet listing every producing workout with its date, milestone, reps, sets and duration, and each
+  row opens that workout. Locked achievements are not tappable.
 - Unlock events produce heatmap badges (highest-priority badge per date, with day one kept on the
   first tracked day) and day-drawer achievement rows.
 
@@ -30,27 +38,39 @@ The achievements tab is a flat list calculated purely from local workout history
 The Room table `streak_freezes` (database version 2, migration 1 → 2 creates it) stores
 `id`, `startDate`, `endDate`, an optional private `reason` and `createdAt`.
 
-- The streak card opens a bottom sheet listing unfrozen missed-day gaps (between active/frozen days
-  and a trailing gap up to yesterday) and the private freeze log.
-- Freezing a gap opens a dialog with an optional reason. Freezes count as effective streak days in
-  `DashboardCalculator`, `HeatmapCalculator` and `AchievementCalculator` but never add reps, active
-  days or workout logs. Reasons appear only in the user's freeze log.
+- The streak card only shows a conversational **restore your streak** callout when
+  `StreakCalculator.missedDayGaps` finds unfrozen missed days (gaps between active/frozen days or
+  a trailing gap up to yesterday). When there are no missed days nothing is shown.
+- The callout names the missed date(s) and explains that restoring keeps the streak alive without
+  adding reps and that the reason stays private. It opens a bottom sheet listing missed-day gaps
+  and the private restore log.
+- Restoring a gap opens a dialog with an optional reason. Frozen days count as effective streak
+  days in `DashboardCalculator`, `HeatmapCalculator` and `AchievementCalculator` but never add
+  reps, active days or workout logs. Reasons appear only in the user's private log.
 - Clearing local history clears freezes; backup import/restore also clears local freezes because
   it replaces history.
 
 ## Celebrations
 
 `MainViewModel` compares newly calculated unlock keys against the locally persisted seen-key set
-after each finished workout or added freeze, marking them seen and queueing an
-`AchievementCelebration`. The primary unlock is shown in `AchievementCelebrationOverlay` with a
-finite burst/pop animation; major milestones (100/250/500-day streaks, 100/200-rep days,
-5,000/10,000 lifetime reps, etc.) get a longer rare burst, rays and a rolling milestone number.
-Other unlocks from the same workout are listed underneath in an `ALSO UNLOCKED` strip. Existing
-unlocks are seeded once so upgrades do not replay historical popups.
+after each finished workout or added freeze, marking them seen and queueing one
+`AchievementCelebration` per unlock. Queued celebrations play back-to-back, one animation per
+achievement (never combined); the user can tap `next` / `keep going` to advance early or let the
+finite timeline finish automatically.
 
-## Profile defaults
+`AchievementCelebrationOverlay` drives a timeline through a full-screen AGSL `RuntimeShader` on
+Android 13+ (rotating rays, expanding shockwave rings, orbiting particles, twinkling sparks, pulsing
+volt glow and vignette), with an equivalent Canvas fallback on older releases. The badge pops in
+with a wobbling rotating energy ring, the milestone number rolls in, and major milestones
+(100/250/500-day streaks, 100/200-rep days, 5,000/10,000 lifetime reps, etc.) run longer and
+brighter. Existing unlocks are seeded once off the main thread so upgrades do not replay old
+popups.
 
-Onboarding page 4 (`04 / 04`) optionally collects a name and one of eight emoji avatars. Skipping
-or leaving fields blank generates a motivating fallback (for example `Native Pusher`, `Chad`,
-`Rep Machine`) persisted in DataStore; the profile header's `edit` action lets the user change
-both later.
+## Profile defaults and photos
+
+Onboarding page 4 (`04 / 04`) optionally collects a name and a profile photo through the native
+photo picker. Picked images are copied and downscaled into private app storage
+(`ProfilePhotoStore`); without a photo the header shows a clean initial-letter avatar. Skipping the
+step or leaving the name blank generates a neutral fallback (`Alex`, `Jordan`, `Sam`, `Riley`, …)
+persisted in DataStore; legacy auto-generated 0.4.1 names are refreshed on upgrade. The profile
+header's `edit` action lets the user change the name, choose/change a photo or remove it later.
