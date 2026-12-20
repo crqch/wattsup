@@ -14,6 +14,7 @@ import com.wattsup.app.domain.Settings
 import com.wattsup.app.domain.ThemeMode
 import com.wattsup.app.domain.WeekStart
 import java.io.IOException
+import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -49,6 +50,10 @@ class SettingsRepository(
         val CACHED_GLOBAL_AT = longPreferencesKey("cached_global_at")
         val REVIEW_OVERLAY_ENABLED = booleanPreferencesKey("review_overlay_enabled")
         val TELEMETRY_RECORDING_ENABLED = booleanPreferencesKey("telemetry_recording_enabled")
+        val PROFILE_NAME = stringPreferencesKey("profile_name")
+        val PROFILE_AVATAR = stringPreferencesKey("profile_avatar")
+        val SHARED_WORKOUT_DATES = stringPreferencesKey("shared_workout_dates")
+        val ACHIEVEMENT_SEEN_KEYS = stringPreferencesKey("achievement_seen_keys")
     }
 
     init {
@@ -82,8 +87,24 @@ class SettingsRepository(
             cachedGlobalAt = this[Keys.CACHED_GLOBAL_AT],
             reviewOverlayEnabled = this[Keys.REVIEW_OVERLAY_ENABLED] ?: false,
             telemetryRecordingEnabled = this[Keys.TELEMETRY_RECORDING_ENABLED] ?: false,
+            profileName = this[Keys.PROFILE_NAME]?.trim().orEmpty(),
+            profileAvatar = this[Keys.PROFILE_AVATAR]?.trim().orEmpty(),
+            sharedWorkoutDates = parseDateList(this[Keys.SHARED_WORKOUT_DATES].orEmpty()),
+            achievementSeenKeys = parseKeySet(this[Keys.ACHIEVEMENT_SEEN_KEYS].orEmpty()),
         )
     }
+
+    private fun parseDateList(raw: String): List<LocalDate> =
+        if (raw.isBlank()) {
+            emptyList()
+        } else {
+            raw.split(',').mapNotNull { part ->
+                runCatching { LocalDate.parse(part.trim()) }.getOrNull()
+            }
+        }
+
+    private fun parseKeySet(raw: String): Set<String> =
+        if (raw.isBlank()) emptySet() else raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
 
     /**
      * Creates the random install ID, persists the default server URL and picks a locale-matching
@@ -104,10 +125,42 @@ class SettingsRepository(
         }
     }
 
-    suspend fun completeOnboarding(optIn: Boolean) {
+    suspend fun completeOnboarding(optIn: Boolean, name: String = "", avatar: String = "") {
         dataStore.edit { prefs ->
             prefs[Keys.ONBOARDED] = true
             prefs[Keys.GLOBAL_OPT_IN] = optIn
+            if (name.isNotBlank()) prefs[Keys.PROFILE_NAME] = name.trim()
+            if (avatar.isNotBlank()) prefs[Keys.PROFILE_AVATAR] = avatar.trim()
+        }
+    }
+
+    suspend fun setProfile(name: String, avatar: String) {
+        dataStore.edit { prefs ->
+            prefs[Keys.PROFILE_NAME] = name.trim()
+            prefs[Keys.PROFILE_AVATAR] = avatar.trim()
+        }
+    }
+
+    suspend fun markAchievementsSeen(keys: Set<String>) {
+        if (keys.isEmpty()) return
+        dataStore.edit { prefs ->
+            val merged = parseKeySet(prefs[Keys.ACHIEVEMENT_SEEN_KEYS].orEmpty()) + keys
+            prefs[Keys.ACHIEVEMENT_SEEN_KEYS] = merged.sorted().joinToString(",")
+        }
+    }
+
+    suspend fun clearAchievementsSeen() {
+        dataStore.edit { it.remove(Keys.ACHIEVEMENT_SEEN_KEYS) }
+    }
+
+    suspend fun recordSharedContribution(reps: Int, localDate: String) {
+        if (reps <= 0) return
+        dataStore.edit { prefs ->
+            prefs[Keys.SHARED_REPS] = ((prefs[Keys.SHARED_REPS] ?: 0) + reps).coerceAtLeast(0)
+            val existing = prefs[Keys.SHARED_WORKOUT_DATES].orEmpty()
+            if (localDate.isNotBlank()) {
+                prefs[Keys.SHARED_WORKOUT_DATES] = if (existing.isBlank()) localDate else "$existing,$localDate"
+            }
         }
     }
 

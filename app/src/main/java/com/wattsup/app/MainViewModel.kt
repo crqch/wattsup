@@ -18,6 +18,9 @@ import com.wattsup.app.data.SettingsRepository
 import com.wattsup.app.data.TelemetryStore
 import com.wattsup.app.data.WorkoutRepository
 import com.wattsup.app.widget.PushupHeatmapWidgetProvider
+import com.wattsup.app.domain.AchievementCalculator
+import com.wattsup.app.domain.AchievementSummary
+import com.wattsup.app.domain.AchievementUnlock
 import com.wattsup.app.domain.ActiveWorkout
 import com.wattsup.app.domain.BackupCodec
 import com.wattsup.app.domain.BackupException
@@ -30,10 +33,13 @@ import com.wattsup.app.domain.GlobalUiState
 import com.wattsup.app.domain.GoogleDriveAction
 import com.wattsup.app.domain.GoogleDriveRestorePreview
 import com.wattsup.app.domain.GoogleDriveState
+import com.wattsup.app.domain.ProfileDefaults
 import com.wattsup.app.domain.RepCounter
 import com.wattsup.app.domain.Screen
 import com.wattsup.app.domain.Sensitivity
 import com.wattsup.app.domain.Settings
+import com.wattsup.app.domain.StreakCalculator
+import com.wattsup.app.domain.StreakFreeze
 import com.wattsup.app.domain.ThemeMode
 import com.wattsup.app.domain.TelemetrySessionMeta
 import com.wattsup.app.domain.TelemetryUiState
@@ -49,6 +55,7 @@ import java.time.ZoneId
 import java.util.Locale
 import java.io.ByteArrayOutputStream
 import java.util.UUID
+import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,6 +85,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     private val globalRepository = container.globalRepository
     private val reminderScheduler = container.reminderScheduler
     private val googleDrive = container.googleDrive
+    private val streakFreezeRepository = container.streakFreezeRepository
 
     private val repCounter = RepCounter()
     private val telemetryRecorder = DetectorTelemetryRecorder()
@@ -95,10 +103,12 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     private val _reviewOverlayEnabled = MutableStateFlow(false)
     private val _telemetryRecordEnabled = MutableStateFlow(false)
     private val _recordingSampleCount = MutableStateFlow(0)
+    private val _celebrations = MutableStateFlow<List<AchievementUnlock>>(emptyList())
 
     private var lastTickRealtime = 0L
     private var pendingGoogleDriveAction: GoogleDriveAction? = null
     private var pendingGoogleDriveRestore: GoogleDriveRestore? = null
+    private var seenAchievementKeys: MutableSet<String> = mutableSetOf()
 
     val settings: StateFlow<Settings> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, Settings())
@@ -106,12 +116,22 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     private val workouts: StateFlow<List<Workout>> = workoutRepository.workouts
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    val freezes: StateFlow<List<StreakFreeze>> = streakFreezeRepository.freezes
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     val dashboard: StateFlow<DashboardData> = combine(
         workouts,
         _today,
         settings.map { it.weekStart }.distinctUntilChanged(),
-    ) { list, today, weekStart ->
-        DashboardCalculator.compute(list, today, Locale.getDefault(), weekStart)
+        freezes,
+    ) { list, today, weekStart, freezeList ->
+        DashboardCalculator.compute(
+            workouts = list,
+            today = today,
+            locale = Locale.getDefault(),
+            weekStart = weekStart,
+            frozenDates = StreakCalculator.frozenDates(freezeList),
+        )
     }.stateIn(
         viewModelScope,
         SharingStarted.Eagerly,
@@ -149,6 +169,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     val reviewOverlayEnabled: StateFlow<Boolean> = _reviewOverlayEnabled.asStateFlow()
     val telemetryRecordEnabled: StateFlow<Boolean> = _telemetryRecordEnabled.asStateFlow()
     val recordingSampleCount: StateFlow<Int> = _recordingSampleCount.asStateFlow()
+    val celebrations: StateFlow<List<AchievementUnlock>> = _celebrations.asStateFlow()
 
     /** One-shot consent IntentSender that the UI launches; cleared by [onGoogleDriveAuthIntentLaunched]. */
     val googleDriveAuthIntent: StateFlow<IntentSender?> = _googleDriveAuthIntent.asStateFlow()
@@ -167,6 +188,18 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 runCatching { TelemetryStore.listSessions(container.appContext) }.getOrDefault(emptyList())
             }
             _telemetryState.update { it.copy(sessions = sessions) }
+        }
+        viewModelScope.launch {
+            val initialSettings = settingsRepository.settings.first()
+            seenAchievementKeys = initialSettings.achievementSeenKeys.toMutableSet()
+            // Seed historical unlocks once so an app update does not replay old achievements.
+            if (seenAchievementKeys.isEmpty()) {
+                val existing = workoutRepository.workouts.first()
+                if (existing.isNotEmpty()) {
+                    val freezes = streakFreezeRepository.getAll()
+                    seedSeenAchievements(existing, freezes, initialSettings)
+                }
+            }
         }
         viewModelScope.launch {
             // Fresh installs start tracking today. Upgrading from a pre-calendar build has no saved
@@ -193,12 +226,45 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     // Navigation
     // ---------------------------------------------------------------------------------------------
 
-    fun completeOnboarding(optIn: Boolean) {
+    fun completeOnboarding(optIn: Boolean, name: String = "", avatar: String = "") {
+        val random = Random(System.currentTimeMillis())
+        val resolvedName = ProfileDefaults.resolveName(name, random)
+        val resolvedAvatar = ProfileDefaults.resolveAvatar(avatar, random)
         viewModelScope.launch {
-            settingsRepository.completeOnboarding(optIn)
+            settingsRepository.completeOnboarding(optIn, resolvedName, resolvedAvatar)
             globalRepository.onOptInChanged(optIn)
             setNavStack(listOf(Screen.Home))
         }
+    }
+
+    fun updateProfile(name: String, avatar: String) {
+        val random = Random(System.currentTimeMillis())
+        val resolvedName = ProfileDefaults.resolveName(name, random)
+        val resolvedAvatar = ProfileDefaults.resolveAvatar(avatar, random)
+        viewModelScope.launch {
+            settingsRepository.setProfile(resolvedName, resolvedAvatar)
+        }
+    }
+
+    fun addStreakFreeze(startDate: LocalDate, endDate: LocalDate, reason: String) {
+        if (endDate.isBefore(startDate)) return
+        val today = LocalDate.now()
+        val latestAllowed = today.minusDays(1)
+        val safeEnd = if (endDate.isAfter(latestAllowed)) latestAllowed else endDate
+        if (safeEnd.isBefore(startDate)) return
+        viewModelScope.launch {
+            val added = streakFreezeRepository.add(startDate, safeEnd, reason)
+            val updatedFreezes = (freezes.value + added).distinctBy { it.id }
+            reviewNewAchievements(workouts.value, updatedFreezes, settings.value)
+        }
+    }
+
+    fun removeStreakFreeze(id: String) {
+        viewModelScope.launch { streakFreezeRepository.remove(id) }
+    }
+
+    fun dismissCelebration() {
+        _celebrations.update { current -> current.drop(1) }
     }
 
     fun openHistory() {
@@ -364,9 +430,13 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     fun clearHistory() {
         viewModelScope.launch {
             workoutRepository.clearHistory()
+            streakFreezeRepository.clear()
+            seenAchievementKeys.clear()
+            _celebrations.value = emptyList()
             // A reset starts a fresh tracking window: calendar restarts today and local
             // shared-reps stats return to zero. Already accepted global reps stay counted.
             settingsRepository.resetTrackingState(LocalDate.now().toString())
+            settingsRepository.clearAchievementsSeen()
             _summary.value = null
             refreshHeatmapWidget()
         }
@@ -424,7 +494,9 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 val payload = BackupCodec.decode(text)
                 val effective = BackupCodec.effectiveTrackingSince(payload.trackingSince, payload.workouts)
                 workoutRepository.replaceAll(payload.workouts)
+                streakFreezeRepository.clear()
                 settingsRepository.setTrackingSince(effective.toString())
+                seedSeenAchievements(payload.workouts, emptyList(), settingsRepository.settings.first())
                 _summary.value = null
                 refreshHeatmapWidget()
                 val noun = if (payload.workouts.size == 1) "workout" else "workouts"
@@ -591,7 +663,9 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 val payload = restore.payload
                 val effective = restore.effectiveTrackingSince
                 workoutRepository.replaceAll(payload.workouts)
+                streakFreezeRepository.clear()
                 settingsRepository.setTrackingSince(effective.toString())
+                seedSeenAchievements(payload.workouts, emptyList(), settingsRepository.settings.first())
                 _summary.value = null
                 refreshHeatmapWidget()
                 val noun = if (payload.workouts.size == 1) "workout" else "workouts"
@@ -864,6 +938,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             restMs = session.restMs,
         )
         val personalBest = DashboardCalculator.isPersonalBest(workout, workouts.value)
+        reviewNewAchievements(workouts.value + workout, freezes.value, settings.value)
         _summary.value = WorkoutSummary(workout = workout, isPersonalBest = personalBest)
         setNavStack(listOf(Screen.Home, Screen.Summary(workout.id)))
 
@@ -873,6 +948,49 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             refreshHeatmapWidget()
             if (optIn) globalRepository.requestDrain()
         }
+    }
+
+    private fun computeAchievements(
+        workouts: List<Workout>,
+        freezes: List<StreakFreeze>,
+        settings: Settings,
+    ): AchievementSummary = AchievementCalculator.compute(
+        workouts = workouts,
+        freezes = freezes,
+        trackingSince = settings.trackingSince.takeIf { it.isNotBlank() }
+            ?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+        today = LocalDate.now(),
+        weekStart = settings.weekStart,
+        sharedWorkoutDates = settings.sharedWorkoutDates,
+    )
+
+    private fun reviewNewAchievements(
+        workouts: List<Workout>,
+        freezes: List<StreakFreeze>,
+        settings: Settings,
+    ) {
+        val summary = computeAchievements(workouts, freezes, settings)
+        val newUnlocks = AchievementCalculator.newUnlocks(summary, seenAchievementKeys)
+        if (newUnlocks.isEmpty()) return
+        val newKeys = newUnlocks.map { it.key }.toSet()
+        seenAchievementKeys.addAll(newKeys)
+        _celebrations.update { current ->
+            val existingKeys = current.map { it.key }.toSet()
+            current + newUnlocks.filter { it.key !in existingKeys }
+        }
+        viewModelScope.launch { settingsRepository.markAchievementsSeen(newKeys) }
+    }
+
+    private fun seedSeenAchievements(
+        workouts: List<Workout>,
+        freezes: List<StreakFreeze>,
+        settings: Settings,
+    ) {
+        val summary = computeAchievements(workouts, freezes, settings)
+        val keys = summary.unlocks.map { it.key }.toSet()
+        if (keys.isEmpty()) return
+        seenAchievementKeys.addAll(keys)
+        viewModelScope.launch { settingsRepository.markAchievementsSeen(keys) }
     }
 
     private fun startTelemetryLocked(session: ActiveWorkout, sensitivity: Sensitivity) {

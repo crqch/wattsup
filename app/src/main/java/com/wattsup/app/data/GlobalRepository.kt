@@ -3,6 +3,8 @@ package com.wattsup.app.data
 import com.wattsup.app.domain.ConnectionState
 import com.wattsup.app.domain.GlobalSnapshot
 import com.wattsup.app.domain.GlobalUiState
+import java.time.Instant
+import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
@@ -257,7 +259,11 @@ class GlobalRepository(
                 when (result) {
                     is PostResult.Accepted -> {
                         workoutRepository.removePendingContribution(item.workoutId)
-                        settingsRepository.addSharedReps(item.reps)
+                        val localDate = Instant.ofEpochMilli(item.completedAt)
+                            .atZone(ZoneId.systemDefault())
+                            .toLocalDate()
+                            .toString()
+                        settingsRepository.recordSharedContribution(item.reps, localDate)
                         val now = System.currentTimeMillis()
                         val shouldPersist = updateFromSnapshot(result.snapshot, now)
                         if (shouldPersist) settingsRepository.updateGlobalCache(result.snapshot, now)

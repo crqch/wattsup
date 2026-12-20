@@ -128,7 +128,7 @@ class PushupHeatmapWidgetProvider : AppWidgetProvider() {
                 context.applicationContext,
                 WattsDatabase::class.java,
                 DATABASE_NAME,
-            ).build()
+            ).addMigrations(WattsDatabase.MIGRATION_1_2).build()
             try {
                 database.workoutDao().getAll().map { it.toDomain() }
             } finally {

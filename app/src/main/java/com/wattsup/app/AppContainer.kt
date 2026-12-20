@@ -15,6 +15,7 @@ import com.wattsup.app.data.GoogleDriveGateway
 import com.wattsup.app.data.PlayServicesGoogleDriveAuth
 import com.wattsup.app.data.ReminderScheduler
 import com.wattsup.app.data.SettingsRepository
+import com.wattsup.app.data.StreakFreezeRepository
 import com.wattsup.app.data.WorkoutRepository
 import com.wattsup.app.data.db.WattsDatabase
 import kotlinx.coroutines.CoroutineScope
@@ -40,7 +41,9 @@ class AppContainer(
     }
 
     private val database: WattsDatabase by lazy {
-        Room.databaseBuilder(appContext, WattsDatabase::class.java, "wattsup.db").build()
+        Room.databaseBuilder(appContext, WattsDatabase::class.java, "wattsup.db")
+            .addMigrations(WattsDatabase.MIGRATION_1_2)
+            .build()
     }
 
     private val dataStore: DataStore<Preferences> by lazy {
@@ -51,6 +54,10 @@ class AppContainer(
 
     val workoutRepository: WorkoutRepository by lazy {
         WorkoutRepository(database.workoutDao(), database.pendingDao())
+    }
+
+    val streakFreezeRepository: StreakFreezeRepository by lazy {
+        StreakFreezeRepository(database.streakFreezeDao())
     }
 
     val settingsRepository: SettingsRepository by lazy {
