@@ -2,6 +2,14 @@
 
 What changed in each version of watts up. APK downloads are on the [Releases page](https://github.com/crqch/wattsup/releases).
 
+## 0.4.1
+
+- **Profile hub:** replaced the history screen with a profile page combining the name/avatar header, streak/reps/active-day stats, achievements, workout history and the scrollable progress heatmap behind the single Home profile button. Added optional onboarding profile setup with motivating generated names/avatars when skipped, plus profile editing.
+- **Achievements:** added a flat achievement list with progressive streak checkpoints (2, 7, 14, 30, 100, 250, 500 days showing current streak, personal best, achieved tiers and next goal), progressive reps-in-a-day and lifetime-reps checkmark tiers, repeatable badges with `×N` counts (records, comebacks, double days, time/calendar achievements and more), and hidden easter-egg achievements for time, calendar and set-quality surprises. Unlocked achievements pin their emoji to the heatmap.
+- **Streak freeze:** added private, optional-reason streak freezes stored locally in Room (database migration 1 → 2) with a missed-day picker and freeze log in the profile; frozen days restore streak continuity in Dashboard, Home and achievements without adding reps or active days.
+- **Achievement celebrations:** new unlocks queue a finite full-screen celebration with a burst/pop animation; major milestones such as 10,000 lifetime reps or 100/250/500-day streaks use a longer rare burst, rays and a rolling milestone number, with additional same-workout unlocks listed underneath. Historical unlocks are seeded once so upgrades do not replay old popups.
+- **Version:** bumped to 0.4.1 (versionCode 12); full suite 187 tests, lite suite 190 tests, lint 0 errors.
+
 ## 0.4.0
 
 - **Detector review tooling (optional, in Settings → advanced):** added a live workout overlay showing face scale, smoothed value, baseline, thresholds, ratios, confirmation counters and an explicit UP CHECK diagnosis when a rep does not close. Added per-frame telemetry recording with local JSON session storage, export through the document picker, and a `tools/analyze_detector_telemetry.py` session analyzer. Controls (`review overlay`, `record telemetry`, `start review workout`, `recorded sessions`) live inside the Advanced accordion in Settings and are enabled via `BuildConfig.DETECTOR_REVIEW`; numeric telemetry only, no camera frames or images are saved.
