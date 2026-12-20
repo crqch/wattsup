@@ -211,6 +211,30 @@ class FlowTest {
         assertEquals(listOf(Triple(true, "", "")), completed)
     }
 
+    @Test
+    fun onboardingCanSetOptionalNameAndAvatar() {
+        val completed = mutableListOf<Triple<Boolean, String, String>>()
+        setContent {
+            OnboardingScreen(onComplete = { optIn, name, avatar ->
+                completed += Triple(optIn, name, avatar)
+            })
+        }
+        composeRule.onNodeWithText("let's go").performClick()
+        settle()
+        composeRule.onNodeWithText("got it").performClick()
+        settle()
+        composeRule.onNodeWithText("keep it local").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("continue").performClick()
+        settle()
+        composeRule.onNode(hasSetTextAction()).performTextInput("Chad")
+        composeRule.onNodeWithText("🦉").performClick()
+        composeRule.onNodeWithText("start moving").performClick()
+        settle()
+
+        assertEquals(listOf(Triple(false, "Chad", "🦉")), completed)
+    }
+
     // ---------------------------------------------------------------------------------------------
     // Home
     // ---------------------------------------------------------------------------------------------

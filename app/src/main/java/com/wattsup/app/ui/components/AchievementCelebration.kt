@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -33,7 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.wattsup.app.domain.AchievementUnlock
+import com.wattsup.app.domain.AchievementCelebration
 import com.wattsup.app.ui.theme.InterTight
 import com.wattsup.app.ui.theme.WorkoutBg
 import com.wattsup.app.ui.theme.WorkoutDock
@@ -52,14 +53,16 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun AchievementCelebrationOverlay(
-    celebration: AchievementUnlock,
+    celebration: AchievementCelebration,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val major = celebration.major
-    val burst = remember(celebration.key) { Animatable(0f) }
-    val pop = remember(celebration.key) { Animatable(0.55f) }
-    LaunchedEffect(celebration.key) {
+    val primary = celebration.primary
+    val major = primary.major
+    val animationKey = celebration.animationKey
+    val burst = remember(animationKey) { Animatable(0f) }
+    val pop = remember(animationKey) { Animatable(0.55f) }
+    LaunchedEffect(animationKey) {
         burst.snapTo(0f)
         pop.snapTo(0.55f)
         launch {
@@ -123,7 +126,7 @@ fun AchievementCelebrationOverlay(
                 }
             }
             val particleCount = if (major) 34 else 15
-            val seedBase = celebration.key.hashCode()
+            val seedBase = animationKey.hashCode()
             repeat(particleCount) { index ->
                 val seed = ((seedBase + index * 7_919) and 0x7fffffff).toFloat() / 0x7fffffff.toFloat()
                 val angle = (index.toFloat() / particleCount) * 6.2831853f + seed * 0.65f
@@ -170,7 +173,7 @@ fun AchievementCelebrationOverlay(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = celebration.emoji,
+                    text = primary.emoji,
                     style = TextStyle(
                         fontSize = if (major) 88.sp else 64.sp,
                         lineHeight = if (major) 94.sp else 68.sp,
@@ -178,7 +181,7 @@ fun AchievementCelebrationOverlay(
                 )
             }
             Spacer(Modifier.height(20.dp))
-            celebration.threshold?.let { threshold ->
+            primary.threshold?.let { threshold ->
                 RollingNumber(
                     value = threshold,
                     style = TextStyle(
@@ -191,12 +194,12 @@ fun AchievementCelebrationOverlay(
                     color = WorkoutVolt,
                     durationMs = if (major) 1_500 else 760,
                     formatter = { formatCount(it) },
-                    contentDescription = "${formatCount(threshold)} ${celebration.unit.orEmpty()}",
+                    contentDescription = "${formatCount(threshold)} ${primary.unit.orEmpty()}",
                 )
                 Spacer(Modifier.height(6.dp))
             }
             Text(
-                text = celebration.label,
+                text = primary.label,
                 color = WorkoutText,
                 style = TextStyle(
                     fontFamily = InterTight,
@@ -209,7 +212,7 @@ fun AchievementCelebrationOverlay(
             )
             Spacer(Modifier.height(10.dp))
             Text(
-                text = celebration.description,
+                text = primary.description,
                 color = WorkoutMuted,
                 style = TextStyle(
                     fontFamily = InterTight,
@@ -219,6 +222,31 @@ fun AchievementCelebrationOverlay(
                 ),
                 textAlign = TextAlign.Center,
             )
+            if (celebration.additional.isNotEmpty()) {
+                Spacer(Modifier.height(16.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+                        .background(WorkoutDock)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    MicroLabel(text = "ALSO UNLOCKED", color = WorkoutMuted)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = celebration.additional.joinToString("   ·   ") { "${it.emoji} ${it.label}" },
+                        color = WorkoutText,
+                        style = TextStyle(
+                            fontFamily = InterTight,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.5.sp,
+                            lineHeight = 19.sp,
+                        ),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
             Spacer(Modifier.height(28.dp))
             PillButton(
                 text = "keep going",

@@ -8,6 +8,7 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import kotlin.random.Random
+import java.util.Locale
 import java.util.TreeMap
 import java.util.TreeSet
 
@@ -248,6 +249,14 @@ data class AchievementUnlock(
     val unit: String? = null,
 )
 
+/** One celebration card; additional unlocks earned in the same workout are listed underneath. */
+data class AchievementCelebration(
+    val primary: AchievementUnlock,
+    val additional: List<AchievementUnlock> = emptyList(),
+) {
+    val animationKey: String get() = (listOf(primary) + additional).joinToString("|") { it.key }
+}
+
 data class AchievementSummary(
     val progressives: List<ProgressiveAchievement>,
     val badges: List<AchievementBadge>,
@@ -341,7 +350,7 @@ object AchievementCalculator {
         BadgeSpec("day_one", "day one", "the first day of your tracking journey", "🐣"),
         BadgeSpec("first_rep", "first rep", "your first logged push-up", "✅"),
         BadgeSpec("back_at_it", "back at it", "came back after 7+ days off", "🔁", repeatable = true),
-        BadgeSpec("comeback", "comeback", "came back after 30+ days away", "🛟", repeatable = true),
+        BadgeSpec("comeback", "comeback", "came back after 30+ days away", "🌱", repeatable = true),
         BadgeSpec("double_day", "double day", "logged two workouts in one day", "🌗", repeatable = true),
         BadgeSpec("triple_session", "triple session", "logged three workouts in one day", "🎩", repeatable = true),
         BadgeSpec("set_of_ten", "set of ten", "completed a single set of 10+ reps", "🏋️"),
@@ -423,13 +432,14 @@ object AchievementCalculator {
                 key = "streak:${tier.threshold}",
                 achievementId = "streak",
                 label = tier.title,
-                description = "${tier.threshold}-day streak",
+                description = "${formatNumber(tier.threshold)}-day streak",
                 emoji = tier.emoji,
                 date = date,
                 major = tier.major,
                 threshold = tier.threshold,
                 unit = "days",
             )
+
         }
 
         val dailyDates = HashMap<Int, LocalDate>()
@@ -456,7 +466,7 @@ object AchievementCalculator {
                 key = "daily_reps:${tier.threshold}",
                 achievementId = "daily_reps",
                 label = tier.title,
-                description = "${tier.threshold}+ reps in one day",
+                description = "${formatNumber(tier.threshold)}+ reps in one day",
                 emoji = tier.emoji,
                 date = date,
                 major = tier.major,
@@ -500,7 +510,7 @@ object AchievementCalculator {
                 key = "lifetime_reps:${tier.threshold}",
                 achievementId = "lifetime_reps",
                 label = tier.title,
-                description = "${tier.threshold} lifetime reps",
+                description = "${formatNumber(tier.threshold)} lifetime reps",
                 emoji = tier.emoji,
                 date = date,
                 major = tier.major,
@@ -617,6 +627,8 @@ object AchievementCalculator {
     }
 
     private fun parseDate(value: String): LocalDate? = runCatching { LocalDate.parse(value) }.getOrNull()
+
+    private fun formatNumber(value: Int): String = String.format(Locale.US, "%,d", value)
 
     private data class ParsedWorkout(val workout: Workout, val date: LocalDate)
 

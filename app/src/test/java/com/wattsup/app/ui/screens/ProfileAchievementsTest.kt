@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.wattsup.app.domain.AchievementCelebration
 import com.wattsup.app.domain.AchievementUnlock
 import com.wattsup.app.domain.DashboardCalculator
 import com.wattsup.app.domain.StreakFreeze
@@ -176,16 +177,28 @@ class ProfileAchievementsTest {
         var dismissed = 0
         setContent {
             AchievementCelebrationOverlay(
-                celebration = AchievementUnlock(
-                    key = "lifetime_reps:10000",
-                    achievementId = "lifetime_reps",
-                    label = "ten thousand",
-                    description = "10000 lifetime reps",
-                    emoji = "👑",
-                    date = today,
-                    major = true,
-                    threshold = 10_000,
-                    unit = "reps",
+                celebration = AchievementCelebration(
+                    primary = AchievementUnlock(
+                        key = "lifetime_reps:10000",
+                        achievementId = "lifetime_reps",
+                        label = "ten thousand",
+                        description = "10000 lifetime reps",
+                        emoji = "👑",
+                        date = today,
+                        major = true,
+                        threshold = 10_000,
+                        unit = "reps",
+                    ),
+                    additional = listOf(
+                        AchievementUnlock(
+                            key = "badge:regular_contributor:1",
+                            achievementId = "regular_contributor",
+                            label = "regular contributor",
+                            description = "shared 10 workouts with the world",
+                            emoji = "🤝",
+                            date = today,
+                        ),
+                    ),
                 ),
                 onDismiss = { dismissed += 1 },
             )
@@ -195,6 +208,8 @@ class ProfileAchievementsTest {
         composeRule.onNodeWithText("rare achievement").assertExists()
         composeRule.onNodeWithText("ten thousand").assertExists()
         composeRule.onNodeWithContentDescription("10,000 reps").assertExists()
+        composeRule.onNodeWithText("ALSO UNLOCKED").assertExists()
+        composeRule.onNodeWithText("🤝 regular contributor", substring = true).assertExists()
         composeRule.onNodeWithText("keep going").performClick()
         composeRule.waitForIdle()
         assertEquals(1, dismissed)

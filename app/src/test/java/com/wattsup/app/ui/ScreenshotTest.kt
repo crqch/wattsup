@@ -33,6 +33,9 @@ import com.wattsup.app.domain.TrackingState
 import com.wattsup.app.domain.Workout
 import com.wattsup.app.domain.WeekStart
 import com.wattsup.app.domain.WorkoutSummary
+import com.wattsup.app.domain.AchievementCelebration
+import com.wattsup.app.domain.AchievementUnlock
+import com.wattsup.app.ui.components.AchievementCelebrationOverlay
 import com.wattsup.app.ui.components.FaceDistanceArt
 import com.wattsup.app.ui.components.FakeCameraPreview
 import com.wattsup.app.ui.screens.HistoryDetailScreen
@@ -227,6 +230,20 @@ class ScreenshotTest {
         composeRule.onNodeWithText("join the global count").performClick()
         settle()
         capture("03-onboarding-optin")
+    }
+
+    @Test
+    fun onboardingProfileSetup() {
+        setScreen { OnboardingScreen(onComplete = { _, _, _ -> }) }
+        composeRule.onNodeWithText("let's go").performClick()
+        settle()
+        composeRule.onNodeWithText("got it").performClick()
+        settle()
+        composeRule.onNodeWithText("join the global count").performClick()
+        settle()
+        composeRule.onNodeWithText("continue").performClick()
+        settle()
+        capture("23-onboarding-profile")
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -452,6 +469,80 @@ class ScreenshotTest {
         composeRule.onNodeWithText("history").performClick()
         settle()
         capture("11-history")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1800dp-xhdpi")
+    fun profileAchievements() {
+        setScreen(dark = false) {
+            ProfileScreen(
+                dashboard = dashboard(),
+                onBack = {},
+                onStartWorkout = {},
+                onOpenWorkout = {},
+                profileName = "Native Pusher",
+                profileAvatar = "💪",
+                trackingSince = LocalDate.of(2026, 11, 1),
+                weekStart = WeekStart.SUNDAY,
+                today = today,
+            )
+        }
+        capture("24-profile-achievements")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1050dp-xhdpi")
+    fun profileAchievementsDark() {
+        setScreen(dark = true) {
+            ProfileScreen(
+                dashboard = dashboard(),
+                onBack = {},
+                onStartWorkout = {},
+                onOpenWorkout = {},
+                profileName = "Iron Will",
+                profileAvatar = "🔥",
+                trackingSince = LocalDate.of(2026, 11, 1),
+                weekStart = WeekStart.SUNDAY,
+                today = today,
+            )
+        }
+        capture("25-profile-achievements-dark")
+    }
+
+    @Test
+    fun achievementCelebrationMajor() {
+        setScreen(dark = true) {
+            AchievementCelebrationOverlay(
+                celebration = AchievementCelebration(
+                    primary = AchievementUnlock(
+                        key = "lifetime_reps:10000",
+                        achievementId = "lifetime_reps",
+                        label = "ten thousand",
+                        description = "10000 lifetime reps",
+                        emoji = "👑",
+                        date = today,
+                        major = true,
+                        threshold = 10_000,
+                        unit = "reps",
+                    ),
+                    additional = listOf(
+                        AchievementUnlock(
+                            key = "streak:100",
+                            achievementId = "streak",
+                            label = "hundred days",
+                            description = "100-day streak",
+                            emoji = "🔥",
+                            date = today,
+                            major = true,
+                            threshold = 100,
+                            unit = "days",
+                        ),
+                    ),
+                ),
+                onDismiss = {},
+            )
+        }
+        capture("26-achievement-celebration")
     }
 
     @Test

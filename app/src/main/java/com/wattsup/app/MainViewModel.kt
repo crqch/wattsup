@@ -19,6 +19,7 @@ import com.wattsup.app.data.TelemetryStore
 import com.wattsup.app.data.WorkoutRepository
 import com.wattsup.app.widget.PushupHeatmapWidgetProvider
 import com.wattsup.app.domain.AchievementCalculator
+import com.wattsup.app.domain.AchievementCelebration
 import com.wattsup.app.domain.AchievementSummary
 import com.wattsup.app.domain.AchievementUnlock
 import com.wattsup.app.domain.ActiveWorkout
@@ -103,7 +104,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     private val _reviewOverlayEnabled = MutableStateFlow(false)
     private val _telemetryRecordEnabled = MutableStateFlow(false)
     private val _recordingSampleCount = MutableStateFlow(0)
-    private val _celebrations = MutableStateFlow<List<AchievementUnlock>>(emptyList())
+    private val _celebrations = MutableStateFlow<List<AchievementCelebration>>(emptyList())
 
     private var lastTickRealtime = 0L
     private var pendingGoogleDriveAction: GoogleDriveAction? = null
@@ -169,7 +170,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     val reviewOverlayEnabled: StateFlow<Boolean> = _reviewOverlayEnabled.asStateFlow()
     val telemetryRecordEnabled: StateFlow<Boolean> = _telemetryRecordEnabled.asStateFlow()
     val recordingSampleCount: StateFlow<Int> = _recordingSampleCount.asStateFlow()
-    val celebrations: StateFlow<List<AchievementUnlock>> = _celebrations.asStateFlow()
+    val celebrations: StateFlow<List<AchievementCelebration>> = _celebrations.asStateFlow()
 
     /** One-shot consent IntentSender that the UI launches; cleared by [onGoogleDriveAuthIntentLaunched]. */
     val googleDriveAuthIntent: StateFlow<IntentSender?> = _googleDriveAuthIntent.asStateFlow()
@@ -181,6 +182,13 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             _reviewOverlayEnabled.value = BuildConfig.DETECTOR_REVIEW && initial.reviewOverlayEnabled
             _telemetryRecordEnabled.value = BuildConfig.DETECTOR_REVIEW && initial.telemetryRecordingEnabled
             repCounter.setDiagnosticsEnabled(BuildConfig.DETECTOR_REVIEW && initial.reviewOverlayEnabled)
+            if (initial.onboarded && (initial.profileName.isBlank() || initial.profileAvatar.isBlank())) {
+                val random = Random(System.currentTimeMillis())
+                settingsRepository.setProfile(
+                    ProfileDefaults.resolveName(initial.profileName, random),
+                    ProfileDefaults.resolveAvatar(initial.profileAvatar, random),
+                )
+            }
             setNavStack(listOf(if (initial.onboarded) Screen.Home else Screen.Onboarding))
         }
         viewModelScope.launch {
@@ -974,9 +982,18 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         if (newUnlocks.isEmpty()) return
         val newKeys = newUnlocks.map { it.key }.toSet()
         seenAchievementKeys.addAll(newKeys)
+        val ordered = newUnlocks.sortedWith(
+            compareBy<AchievementUnlock> { if (it.major) 0 else 1 }
+                .thenBy { if (it.threshold != null) 0 else 1 }
+                .thenBy { it.date }
+                .thenBy { it.key },
+        )
+        val celebration = AchievementCelebration(
+            primary = ordered.first(),
+            additional = ordered.drop(1),
+        )
         _celebrations.update { current ->
-            val existingKeys = current.map { it.key }.toSet()
-            current + newUnlocks.filter { it.key !in existingKeys }
+            if (current.any { it.animationKey == celebration.animationKey }) current else current + celebration
         }
         viewModelScope.launch { settingsRepository.markAchievementsSeen(newKeys) }
     }

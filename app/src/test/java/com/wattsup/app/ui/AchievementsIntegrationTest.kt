@@ -111,9 +111,10 @@ class AchievementsIntegrationTest {
             viewModel.finishWorkout()
         }
         waitUntil { viewModel.celebrations.value.isNotEmpty() }
-        val keys = viewModel.celebrations.value.map { it.key }
+        val keys = viewModel.celebrations.value.flatMap { listOf(it.primary) + it.additional }.map { it.key }
         assertTrue(keys.any { it == "badge:first_rep" })
         assertTrue(keys.any { it == "daily_reps:10" })
+        assertEquals(1, viewModel.celebrations.value.size)
         waitUntil { viewModel.settings.value.achievementSeenKeys.isNotEmpty() }
 
         composeRule.runOnIdle {
