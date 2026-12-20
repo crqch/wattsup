@@ -8,10 +8,11 @@ owned above the navigation destination so opening a session detail and returning
 the scroll position. Tapping today's push-ups card on Home opens the profile on `history`; tapping
 the `your progress` card header opens it on `progress`; the profile button opens `achievements`.
 
-A branded startup loading screen with a finite progress bar and a minimum 700 ms dwell waits for
-settings, workouts, freezes, dashboard, global cache and the initial achievement/heatmap math (all
-off the main thread), then fades into Home or Onboarding so launch count-up animations never
-compete with startup work. Profile tabs can be dragged horizontally
+A branded startup loading screen — the one-line `watts` wordmark whose up-arrow badge fills
+bottom-up in neon (no extra copy) — with a minimum 700 ms dwell waits for settings, workouts,
+freezes, dashboard, global cache and the initial achievement/heatmap math (all off the main
+thread), then fades into Home or Onboarding so launch count-up animations never compete with
+startup work. Profile tabs can be dragged horizontally
 (`achievements` ↔ `history` ↔ `progress`): content follows the finger with selector-matched
 velocity blur/stretch, resists at the edges, snaps back below threshold, and slides out/in when
 switching tabs.

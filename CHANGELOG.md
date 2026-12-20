@@ -2,6 +2,11 @@
 
 What changed in each version of watts up. APK downloads are on the [Releases page](https://github.com/crqch/wattsup/releases).
 
+## 0.4.7
+
+- **Loading screen redesign:** the loader is now just the `watts` wordmark in one line with its up-arrow badge filling bottom-up in neon (the arrow flips from muted to ink as the neon passes it). No extra loading copy or progress bar remains.
+- **Version:** bumped to 0.4.7 (versionCode 18); full suite 204 tests, lite suite 207 tests, lint 0 errors.
+
 ## 0.4.6
 
 - **Heatmap day drawer achievements:** the day drawer now lists *all* achievements earned that day (not just the single highest-priority heatmap pin) under an `ACHIEVEMENTS EARNED` heading, each with emoji, name and description (for example `hundred club` → `100+ reps in one day`, `day one` → `the first day of your tracking journey`). Duplicate repeatable rows collapse per day.
