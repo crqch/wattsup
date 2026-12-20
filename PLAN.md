@@ -1484,11 +1484,11 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
 
 ### 7.3 Release checklist
 
-1. Release candidate work stays on the `dev` branch; merge to `main` and tag only after sign-off.
-   Version is `0.4.15` / version code `26` in `app/build.gradle.kts`; the version row reads
-   `BuildConfig.APP_VERSION_LABEL` per edition (`0.4.15 (26)` full, `0.4.15-lite (26)` lite). `main`
-   stays at the last published release (`0.3.7`) until sign-off; no `0.4.15` tag or GitHub release
-   is created beforehand.
+1. Release work lands on the `dev` branch, merges via pull request, and is tagged on `main` only
+   after sign-off. Current published release is `0.4.15` / version code `26` in
+   `app/build.gradle.kts`; version rows read `BuildConfig.APP_VERSION_LABEL` per edition
+   (`0.4.15 (26)` full, `0.4.15-lite (26)` lite). Bump the version on `dev` before the next
+   release; do not create tags or GitHub releases before sign-off.
 2. Confirm the default server URL points at the deployed HTTPS endpoint
    (`https://wattsup.crqch.dev`) or override with `-PwattsupServerUrl=https://...`.
 3. Run server `bun test`, `bunx tsc --noEmit`; deploy container with persistent volume.
