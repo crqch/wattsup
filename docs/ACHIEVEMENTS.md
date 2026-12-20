@@ -2,8 +2,9 @@
 
 The former History destination is now the **profile** hub opened from the single Home profile
 button. It combines the optional name + profile-photo header (set during onboarding or edited
-later), a hero unlock meter, current-streak/total-reps/active-days stats, and three tabs:
-`achievements`, `history`, and `progress`. Scrolling and the active tab live in a `ProfileUiState`
+later), the current-streak/total-reps/active-days stats, and three tabs: `achievements`,
+`history`, and `progress`. The `X / Y UNLOCKED` count is shown only while the `achievements` tab
+is active. Scrolling and the active tab live in a `ProfileUiState`
 owned above the navigation destination so opening a session detail and returning does not reset
 the scroll position. Tapping today's push-ups card on Home opens the profile on `history`; tapping
 the `your progress` card header opens it on `progress`; the profile button opens `achievements`.
@@ -15,7 +16,8 @@ thread), then fades into Home or Onboarding so launch count-up animations never 
 startup work. Profile tabs can be dragged horizontally
 (`achievements` ↔ `history` ↔ `progress`): content follows the finger with selector-matched
 velocity blur/stretch, resists at the edges, snaps back below threshold, and slides out/in when
-switching tabs.
+switching tabs. Tapping the segmented selector uses the same slide-in plus velocity-blur transition
+from the matching side.
 Decoded profile photos stay in a small in-memory cache so returning from a session detail renders
 the picture immediately instead of flashing the placeholder monogram. The heatmap grid initialises
 its horizontal scroll at the newest week, so Home opens with today already centred instead of

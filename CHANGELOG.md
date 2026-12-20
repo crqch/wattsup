@@ -2,6 +2,12 @@
 
 What changed in each version of watts up. APK downloads are on the [Releases page](https://github.com/crqch/wattsup/releases).
 
+## 0.4.8
+
+- **Selector tab transitions:** changing profile tabs directly via the segmented selector now uses the same slide + velocity-driven horizontal blur/stretch language as a drag release, entering from the matching side and settling crisply instead of swapping instantly.
+- **Unlocked count placement:** the `X / Y UNLOCKED` meter now appears only on the `achievements` tab, and its barely visible progress track was removed.
+- **Version:** bumped to 0.4.8 (versionCode 19); full suite 204 tests, lite suite 207 tests, lint 0 errors.
+
 ## 0.4.7
 
 - **Loading screen redesign:** the loader is now just the `watts` wordmark in one line with its up-arrow badge filling bottom-up in neon (the arrow flips from muted to ink as the neon passes it). No extra loading copy or progress bar remains.
