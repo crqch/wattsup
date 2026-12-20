@@ -26,7 +26,9 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,6 +46,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -146,12 +150,18 @@ internal fun ProfilePhotoAvatar(
     }
 }
 
-/** Native photo picker actions for onboarding and the edit-profile sheet. */
+/**
+ * Interactive profile photo: pressing the picture itself opens the native photo picker. A camera
+ * badge mirrors that action, and a small X badge removes the photo when one is set.
+ */
 @Composable
-internal fun ProfilePhotoButtons(
+internal fun EditableProfilePhoto(
     photo: String,
+    name: String,
+    size: Dp,
     onPhotoChange: (String) -> Unit,
     modifier: Modifier = Modifier,
+    showRemove: Boolean = true,
 ) {
     val colors = WattsTheme.colors
     val launcher = rememberLauncherForActivityResult(
@@ -159,27 +169,61 @@ internal fun ProfilePhotoButtons(
     ) { uri ->
         if (uri != null) onPhotoChange(uri.toString())
     }
-    Row(
+    val pick: () -> Unit = {
+        launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+    val pickLabel = if (photo.isBlank()) "choose profile photo" else "change profile photo"
+    Box(
         modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
+        contentAlignment = Alignment.Center,
     ) {
-        GhostTextButton(
-            text = if (photo.isBlank()) "choose photo" else "change photo",
-            onClick = {
-                launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            },
-            color = colors.ink,
-            fontSize = 14.sp,
+        ProfilePhotoAvatar(
+            photo = photo,
+            name = name,
+            size = size,
+            modifier = Modifier.clickable(
+                role = Role.Button,
+                onClickLabel = pickLabel,
+                onClick = pick,
+            ),
         )
-        if (photo.isNotBlank()) {
-            Spacer(Modifier.width(4.dp))
-            GhostTextButton(
-                text = "remove",
-                onClick = { onPhotoChange("") },
-                color = colors.danger,
-                fontSize = 13.sp,
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .size(if (size >= 80.dp) 30.dp else 26.dp)
+                .clip(CircleShape)
+                .background(colors.volt)
+                .border(2.dp, colors.surface, CircleShape)
+                .clickable(role = Role.Button, onClick = pick)
+                .semantics { contentDescription = pickLabel },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.PhotoCamera,
+                contentDescription = null,
+                tint = colors.inkOnVolt,
+                modifier = Modifier.size(15.dp),
             )
+        }
+        if (showRemove && photo.isNotBlank()) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(colors.surfaceAlt)
+                    .border(1.dp, colors.hairline, CircleShape)
+                    .clickable(role = Role.Button) { onPhotoChange("") }
+                    .semantics { contentDescription = "remove profile photo" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = null,
+                    tint = colors.ink,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
         }
     }
 }
@@ -205,8 +249,13 @@ fun EditProfileDialog(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ProfilePhotoAvatar(photo = photo, name = name, size = 66.dp)
-            Spacer(Modifier.width(14.dp))
+            EditableProfilePhoto(
+                photo = photo,
+                name = name,
+                size = 84.dp,
+                onPhotoChange = { photo = it },
+            )
+            Spacer(Modifier.width(18.dp))
             Column(modifier = Modifier.weight(1f)) {
                 MicroLabel(text = "NAME")
                 Spacer(Modifier.height(6.dp))
@@ -217,15 +266,7 @@ fun EditProfileDialog(
                 )
             }
         }
-        Spacer(Modifier.height(14.dp))
-        MicroLabel(text = "PROFILE PHOTO")
-        Spacer(Modifier.height(4.dp))
-        ProfilePhotoButtons(
-            photo = photo,
-            onPhotoChange = { photo = it },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(20.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),

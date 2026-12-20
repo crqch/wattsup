@@ -41,6 +41,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.wattsup.app.domain.AchievementSummary
 import com.wattsup.app.domain.DashboardData
 import com.wattsup.app.domain.GlobalUiState
 import com.wattsup.app.domain.HeatmapDay
@@ -83,6 +84,7 @@ fun HomeScreen(
     onOpenProgress: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    achievements: AchievementSummary? = null,
     heatmap: PushupHeatmap = HeatmapCalculator.compute(
         workouts = dashboard.workouts,
         today = LocalDate.now(),
@@ -179,6 +181,7 @@ fun HomeScreen(
             day = day,
             workouts = dashboard.workouts,
             badges = heatmap.badges,
+            achievementsForDay = achievements?.heatmapBadgesOn(day.date).orEmpty(),
             onDismiss = { selectedDay = null },
         )
     }

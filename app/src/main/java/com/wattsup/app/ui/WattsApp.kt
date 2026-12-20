@@ -64,6 +64,7 @@ import com.wattsup.app.util.shareWorkoutText
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -94,6 +95,13 @@ fun WattsApp(viewModel: MainViewModel) {
     val profileLaunch by viewModel.profileLaunch.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val profileUiState = remember(profileLaunch) { ProfileUiState(profileLaunch.tab) }
+    // Keep the branded loading screen visible long enough to read on fast devices; startup work
+    // still runs concurrently and can extend it.
+    var minimumLoadingElapsed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(700L)
+        minimumLoadingElapsed = true
+    }
 
     val driveAuthLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult(),
@@ -174,6 +182,7 @@ fun WattsApp(viewModel: MainViewModel) {
                             onOpenHistory = { viewModel.openHistory(ProfileTab.HISTORY) },
                             onOpenProgress = { viewModel.openHistory(ProfileTab.PROGRESS) },
                             onOpenSettings = viewModel::openSettings,
+                            achievements = achievementUi.summary,
                             heatmap = achievementUi.heatmap,
                         )
 
@@ -318,63 +327,73 @@ fun WattsApp(viewModel: MainViewModel) {
             viewModel.onBack()
         }
 
+        val loading = !minimumLoadingElapsed || navStack.isEmpty() || !startupReady
         Box(modifier = Modifier.fillMaxSize()) {
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = colors.paper,
             ) {
-                if (navStack.isEmpty() || !startupReady) {
-                    StartupLoadingScreen(modifier = Modifier.fillMaxSize())
-                } else {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        val previousStack = navStack.dropLast(1)
-                        if (backPreviewActive && !pendingPredictiveNavigation && previousStack.isNotEmpty()) {
-                            // Predictive back preview: show the destination screen underneath while
-                            // the current screen follows the back gesture to the right.
-                            Box(modifier = Modifier.fillMaxSize()) {
-                                renderScreen(previousStack)
+                AnimatedContent(
+                    targetState = loading,
+                    modifier = Modifier.fillMaxSize(),
+                    transitionSpec = {
+                        fadeIn(tween(240)) togetherWith fadeOut(tween(200))
+                    },
+                    label = "startupLoading",
+                ) { isLoading ->
+                    if (isLoading) {
+                        StartupLoadingScreen(modifier = Modifier.fillMaxSize())
+                    } else {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            val previousStack = navStack.dropLast(1)
+                            if (backPreviewActive && !pendingPredictiveNavigation && previousStack.isNotEmpty()) {
+                                // Predictive back preview: show the destination screen underneath while
+                                // the current screen follows the back gesture to the right.
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    renderScreen(previousStack)
+                                }
                             }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    val progress = if (pendingPredictiveNavigation) {
-                                        0f
-                                    } else {
-                                        backProgress.value.coerceIn(0f, 1f)
-                                    }
-                                    translationX = progress * 120.dp.toPx()
-                                    val scale = 1f - progress * 0.04f
-                                    scaleX = scale
-                                    scaleY = scale
-                                    alpha = (1f - progress).coerceIn(0f, 1f)
-                                },
-                        ) {
-                            AnimatedContent(
-                                targetState = navStack,
-                                modifier = Modifier.fillMaxSize(),
-                                transitionSpec = {
-                                    if (pendingPredictiveNavigation) {
-                                        // The predictive gesture already completed the visual
-                                        // transition; swapping content must be instant.
-                                        EnterTransition.None togetherWith ExitTransition.None
-                                    } else {
-                                        val forward = targetState.size >= initialState.size
-                                        (
-                                            slideInHorizontally(tween(270)) { width ->
-                                                if (forward) width / 5 else -width / 4
-                                            } + fadeIn(tween(260))
-                                            ) togetherWith (
-                                            slideOutHorizontally(tween(220)) { width ->
-                                                if (forward) -width / 8 else width / 5
-                                            } + fadeOut(tween(160))
-                                            ) using SizeTransform(clip = false)
-                                    }
-                                },
-                                label = "appScreens",
-                            ) { stack ->
-                                renderScreen(stack)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        val progress = if (pendingPredictiveNavigation) {
+                                            0f
+                                        } else {
+                                            backProgress.value.coerceIn(0f, 1f)
+                                        }
+                                        translationX = progress * 120.dp.toPx()
+                                        val scale = 1f - progress * 0.04f
+                                        scaleX = scale
+                                        scaleY = scale
+                                        alpha = (1f - progress).coerceIn(0f, 1f)
+                                    },
+                            ) {
+                                AnimatedContent(
+                                    targetState = navStack,
+                                    modifier = Modifier.fillMaxSize(),
+                                    transitionSpec = {
+                                        if (pendingPredictiveNavigation) {
+                                            // The predictive gesture already completed the visual
+                                            // transition; swapping content must be instant.
+                                            EnterTransition.None togetherWith ExitTransition.None
+                                        } else {
+                                            val forward = targetState.size >= initialState.size
+                                            (
+                                                slideInHorizontally(tween(270)) { width ->
+                                                    if (forward) width / 5 else -width / 4
+                                                } + fadeIn(tween(260))
+                                                ) togetherWith (
+                                                slideOutHorizontally(tween(220)) { width ->
+                                                    if (forward) -width / 8 else width / 5
+                                                } + fadeOut(tween(160))
+                                                ) using SizeTransform(clip = false)
+                                        }
+                                    },
+                                    label = "appScreens",
+                                ) { stack ->
+                                    renderScreen(stack)
+                                }
                             }
                         }
                     }

@@ -1,8 +1,8 @@
 package com.wattsup.app.ui.screens
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationVector1D
+import android.os.Build
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -44,11 +44,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,11 +55,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -112,22 +112,36 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * Profile state owned above the navigation destination so scrolling, the active tab and the
- * one-time card reveal survive a trip into a workout detail and back.
+ * Profile state owned above the navigation destination so scrolling and the active tab survive a
+ * trip into a workout detail and back.
  */
 @Stable
 class ProfileUiState(initialTab: ProfileTab = ProfileTab.ACHIEVEMENTS) {
     var tabIndex by mutableIntStateOf(initialTab.ordinal.coerceIn(0, ProfileTab.entries.lastIndex))
     val scrollState = ScrollState(0)
-    private val revealedTabs = mutableStateListOf<ProfileTab>()
+}
 
-    fun isTabRevealed(tab: ProfileTab): Boolean = tab in revealedTabs
+/** Reuses horizontal blur RenderEffects across drag frames so tab motion stays smooth. */
+private class TabDragBlurCache {
+    private var lastRadius = -1f
+    private var effect: BlurEffect? = null
 
-    fun markTabRevealed(tab: ProfileTab) {
-        if (tab !in revealedTabs) revealedTabs.add(tab)
+    fun effectFor(radiusPx: Float, enabled: Boolean): BlurEffect? {
+        if (!enabled || radiusPx < 0.5f) {
+            lastRadius = -1f
+            effect = null
+            return null
+        }
+        val quantized = kotlin.math.round(radiusPx * 2f) / 2f
+        if (quantized != lastRadius) {
+            lastRadius = quantized
+            effect = BlurEffect(quantized, (quantized * 0.45f).coerceAtLeast(0.5f), TileMode.Decal)
+        }
+        return effect
     }
 }
 
@@ -172,21 +186,33 @@ fun ProfileScreen(
     val scope = rememberCoroutineScope()
     val tabIndex = state.tabIndex.coerceIn(0, ProfileTab.entries.lastIndex)
     val currentTab = ProfileTab.entries[tabIndex]
-    // One shared reveal timeline for the whole tab: no per-card animations or effects.
-    val reveal = remember { Animatable(1f) }
-    LaunchedEffect(currentTab) {
-        if (!state.isTabRevealed(currentTab)) {
-            reveal.snapTo(0f)
-            reveal.animateTo(1f, tween(durationMillis = 520, easing = FastOutSlowInEasing))
-        } else {
-            reveal.snapTo(1f)
-        }
-        state.markTabRevealed(currentTab)
-    }
     var selectedDay by remember { mutableStateOf<HeatmapDay?>(null) }
     var showEditProfile by remember { mutableStateOf(false) }
     var showFreezeSheet by remember { mutableStateOf(false) }
     var sessionSheet by remember { mutableStateOf<AchievementSheetState?>(null) }
+    // Interactive tab drag: content follows the finger, blurs with motion like the selector
+    // pill, then snaps or slides to the next tab.
+    var dragPx by remember { mutableFloatStateOf(0f) }
+    var dragVelocity by remember { mutableFloatStateOf(0f) }
+    val dragJob = remember { mutableStateOf<Job?>(null) }
+    val useRenderEffect = remember { Build.VERSION.SDK_INT >= 31 }
+    val tabBlurCache = remember { TabDragBlurCache() }
+
+    fun animateDragTo(target: Float, durationMs: Int) {
+        dragJob.value?.cancel()
+        dragJob.value = scope.launch {
+            animate(
+                initialValue = dragPx,
+                targetValue = target,
+                animationSpec = tween(durationMillis = durationMs, easing = FastOutSlowInEasing),
+            ) { value, velocity ->
+                dragPx = value
+                dragVelocity = velocity
+            }
+            dragPx = target
+            dragVelocity = 0f
+        }
+    }
 
     val fallbackSeed = abs(effectiveSince.toEpochDay().toInt())
     val displayName = profileName.ifBlank { ProfileDefaults.names[fallbackSeed % ProfileDefaults.names.size] }
@@ -352,6 +378,9 @@ fun ProfileScreen(
                 selectedIndex = tabIndex,
                 onSelect = { selected ->
                     if (selected != state.tabIndex) {
+                        dragJob.value?.cancel()
+                        dragPx = 0f
+                        dragVelocity = 0f
                         state.tabIndex = selected
                         scope.launch { state.scrollState.scrollTo(0) }
                     }
@@ -359,28 +388,100 @@ fun ProfileScreen(
             )
             Spacer(Modifier.height(16.dp))
 
-            val swipeThresholdPx = with(LocalDensity.current) { 56.dp.toPx() }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("profileTabContent")
+                    .graphicsLayer {
+                        val width = size.width.coerceAtLeast(1f)
+                        translationX = dragPx
+                        val fraction = (abs(dragPx) / width).coerceIn(0f, 1f)
+                        alpha = 1f - fraction * 0.16f
+                        val normalizedVelocity = abs(dragVelocity) / width
+                        val blurDp = (normalizedVelocity * 2.4f).coerceIn(0f, 9f)
+                        val radiusPx = blurDp.dp.toPx()
+                        renderEffect = tabBlurCache.effectFor(radiusPx, useRenderEffect)
+                        val stretch = (blurDp / 9f).coerceIn(0f, 1f)
+                        val baseScale = 1f - fraction * 0.012f
+                        scaleX = baseScale * (1f + stretch * 0.035f)
+                        scaleY = baseScale
+                    }
                     .pointerInput(tabIndex) {
+                        val widthPx = size.width.toFloat().coerceAtLeast(1f)
                         var dragTotal = 0f
+                        var lastDragTimeMs = 0L
                         detectHorizontalDragGestures(
-                            onDragStart = { dragTotal = 0f },
-                            onHorizontalDrag = { _, dragAmount -> dragTotal += dragAmount },
-                            onDragCancel = { dragTotal = 0f },
+                            onDragStart = {
+                                dragJob.value?.cancel()
+                                dragPx = 0f
+                                dragVelocity = 0f
+                                dragTotal = 0f
+                                lastDragTimeMs = 0L
+                            },
+                            onHorizontalDrag = { change, dragAmount ->
+                                dragTotal += dragAmount
+                                val atEdge = (tabIndex == 0 && dragTotal > 0f) ||
+                                    (tabIndex == ProfileTab.entries.lastIndex && dragTotal < 0f)
+                                val nextDragPx = if (atEdge) {
+                                    dragTotal * 0.26f
+                                } else {
+                                    dragTotal.coerceIn(-widthPx, widthPx)
+                                }
+                                val now = change.uptimeMillis
+                                val dt = if (lastDragTimeMs == 0L) {
+                                    16L
+                                } else {
+                                    (now - lastDragTimeMs).coerceIn(1L, 64L)
+                                }
+                                lastDragTimeMs = now
+                                val instantVelocity = (nextDragPx - dragPx) * 1000f / dt.toFloat()
+                                dragVelocity = dragVelocity * 0.4f + instantVelocity * 0.6f
+                                dragPx = nextDragPx
+                            },
+                            onDragCancel = {
+                                dragTotal = 0f
+                                animateDragTo(0f, 200)
+                            },
                             onDragEnd = {
+                                val threshold = widthPx * 0.22f
                                 val target = when {
-                                    dragTotal <= -swipeThresholdPx && tabIndex < ProfileTab.entries.lastIndex ->
+                                    dragTotal <= -threshold && tabIndex < ProfileTab.entries.lastIndex ->
                                         tabIndex + 1
-                                    dragTotal >= swipeThresholdPx && tabIndex > 0 -> tabIndex - 1
+                                    dragTotal >= threshold && tabIndex > 0 -> tabIndex - 1
                                     else -> null
                                 }
                                 dragTotal = 0f
-                                if (target != null) {
-                                    state.tabIndex = target
-                                    scope.launch { state.scrollState.scrollTo(0) }
+                                if (target == null) {
+                                    animateDragTo(0f, 200)
+                                } else {
+                                    val direction = if (target > tabIndex) -1f else 1f
+                                    val exit = direction * widthPx
+                                    val enter = -exit
+                                    dragJob.value?.cancel()
+                                    dragJob.value = scope.launch {
+                                        animate(
+                                            initialValue = dragPx,
+                                            targetValue = exit,
+                                            animationSpec = tween(140, easing = FastOutSlowInEasing),
+                                        ) { value, velocity ->
+                                            dragPx = value
+                                            dragVelocity = velocity
+                                        }
+                                        state.tabIndex = target
+                                        state.scrollState.scrollTo(0)
+                                        dragPx = enter
+                                        dragVelocity = 0f
+                                        animate(
+                                            initialValue = dragPx,
+                                            targetValue = 0f,
+                                            animationSpec = tween(220, easing = FastOutSlowInEasing),
+                                        ) { value, velocity ->
+                                            dragPx = value
+                                            dragVelocity = velocity
+                                        }
+                                        dragPx = 0f
+                                        dragVelocity = 0f
+                                    }
                                 }
                             },
                         )
@@ -393,7 +494,6 @@ fun ProfileScreen(
                     gaps = gaps,
                     heatmap = heatmap,
                     startedLabel = startedLabel,
-                    reveal = reveal,
                     onDayClick = { selectedDay = it },
                     onOpenFreeze = { showFreezeSheet = true },
                     onOpenAchievement = openAchievement,
@@ -410,6 +510,7 @@ fun ProfileScreen(
             day = day,
             workouts = dashboard.workouts,
             badges = heatmap.badges,
+            achievementsForDay = achievements.heatmapBadgesOn(day.date),
             onDismiss = { selectedDay = null },
         )
     }
@@ -454,7 +555,6 @@ private fun TabContent(
     gaps: List<MissedDayGap>,
     heatmap: PushupHeatmap,
     startedLabel: String,
-    reveal: Animatable<Float, AnimationVector1D>,
     onDayClick: (HeatmapDay) -> Unit,
     onOpenFreeze: () -> Unit,
     onOpenAchievement: (String, String, String, List<AchievementSession>) -> Unit,
@@ -465,36 +565,27 @@ private fun TabContent(
         ProfileTab.ACHIEVEMENTS -> AchievementsList(
             summary = achievements,
             gaps = gaps,
-            reveal = reveal,
             onOpenFreeze = onOpenFreeze,
             onOpenAchievement = onOpenAchievement,
         )
         ProfileTab.HISTORY -> {
             if (dashboard.workouts.isEmpty()) {
-                ProfileReveal(progress = reveal, index = 0) {
-                    ProfileEmpty(onStartWorkout = onStartWorkout)
-                }
+                ProfileEmpty(onStartWorkout = onStartWorkout)
             } else {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    ProfileReveal(progress = reveal, index = 0) {
-                        Last7DaysCard(dashboard)
-                    }
-                    var revealIndex = 1
+                    Last7DaysCard(dashboard)
                     dashboard.groups.forEach { group ->
                         Spacer(Modifier.height(20.dp))
                         MicroLabel(text = group.label)
                         Spacer(Modifier.height(9.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                             group.workouts.forEach { workout ->
-                                ProfileReveal(progress = reveal, index = revealIndex) {
-                                    HistoryWorkoutCard(
-                                        workout = workout,
-                                        onClick = { onOpenWorkout(workout.id) },
-                                    )
-                                }
-                                revealIndex += 1
+                                HistoryWorkoutCard(
+                                    workout = workout,
+                                    onClick = { onOpenWorkout(workout.id) },
+                                )
                             }
                         }
                     }
@@ -502,13 +593,11 @@ private fun TabContent(
             }
         }
         ProfileTab.PROGRESS -> {
-            ProfileReveal(progress = reveal, index = 0) {
-                HistoryHeatmapCard(
-                    heatmap = heatmap,
-                    startedLabel = startedLabel,
-                    onDayClick = onDayClick,
-                )
-            }
+            HistoryHeatmapCard(
+                heatmap = heatmap,
+                startedLabel = startedLabel,
+                onDayClick = onDayClick,
+            )
         }
     }
 }
@@ -670,64 +759,59 @@ private fun ProfileMetric(
 private fun AchievementsList(
     summary: AchievementSummary,
     gaps: List<MissedDayGap>,
-    reveal: Animatable<Float, AnimationVector1D>,
     onOpenFreeze: () -> Unit,
     onOpenAchievement: (String, String, String, List<AchievementSession>) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         var previousUnlocked: Boolean? = null
-        summary.entries.forEachIndexed { index, entry ->
+        summary.entries.forEach { entry ->
             if (entry.unlocked != previousUnlocked) {
                 val firstSection = previousUnlocked == null
                 previousUnlocked = entry.unlocked
                 if (!firstSection) Spacer(Modifier.height(4.dp))
-                ProfileReveal(progress = reveal, index = index) {
-                    MicroLabel(
-                        text = if (entry.unlocked) "EARNED" else "LOCKED",
-                        modifier = Modifier.padding(top = if (firstSection) 0.dp else 4.dp, start = 2.dp),
+                MicroLabel(
+                    text = if (entry.unlocked) "EARNED" else "LOCKED",
+                    modifier = Modifier.padding(top = if (firstSection) 0.dp else 4.dp, start = 2.dp),
+                )
+            }
+            when (entry) {
+                is AchievementListEntry.Progressive -> {
+                    val achievement = entry.achievement
+                    ProgressiveAchievementCard(
+                        achievement = achievement,
+                        gaps = gaps,
+                        onOpenFreeze = onOpenFreeze,
+                        onClick = if (entry.unlocked) {
+                            {
+                                onOpenAchievement(
+                                    achievement.title,
+                                    achievement.emoji,
+                                    achievement.description,
+                                    achievement.sessions,
+                                )
+                            }
+                        } else {
+                            null
+                        },
                     )
                 }
-            }
-            ProfileReveal(progress = reveal, index = index + 1) {
-                when (entry) {
-                    is AchievementListEntry.Progressive -> {
-                        val achievement = entry.achievement
-                        ProgressiveAchievementCard(
-                            achievement = achievement,
-                            gaps = gaps,
-                            onOpenFreeze = onOpenFreeze,
-                            onClick = if (entry.unlocked) {
-                                {
-                                    onOpenAchievement(
-                                        achievement.title,
-                                        achievement.emoji,
-                                        achievement.description,
-                                        achievement.sessions,
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                        )
-                    }
-                    is AchievementListEntry.Badge -> {
-                        val badge = entry.achievement
-                        AchievementBadgeCard(
-                            badge = badge,
-                            onClick = if (badge.unlocked) {
-                                {
-                                    onOpenAchievement(
-                                        badge.label,
-                                        badge.emoji,
-                                        badge.description,
-                                        badge.sessions,
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                        )
-                    }
+                is AchievementListEntry.Badge -> {
+                    val badge = entry.achievement
+                    AchievementBadgeCard(
+                        badge = badge,
+                        onClick = if (badge.unlocked) {
+                            {
+                                onOpenAchievement(
+                                    badge.label,
+                                    badge.emoji,
+                                    badge.description,
+                                    badge.sessions,
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                    )
                 }
             }
         }
@@ -757,27 +841,6 @@ private fun rememberPressModifier(shape: Shape, onClick: (() -> Unit)?): Modifie
             role = Role.Button,
             onClick = onClick,
         )
-}
-
-/** Shared staggered rise-in used by all three profile tabs (one timeline, deferred reads). */
-@Composable
-private fun ProfileReveal(
-    progress: Animatable<Float, AnimationVector1D>,
-    index: Int,
-    content: @Composable () -> Unit,
-) {
-    Box(
-        modifier = Modifier.graphicsLayer {
-            val delay = (index * 0.055f).coerceAtMost(0.34f)
-            val span = (1f - delay).coerceAtLeast(0.01f)
-            val local = ((progress.value - delay) / span).coerceIn(0f, 1f)
-            val eased = 1f - (1f - local) * (1f - local) * (1f - local)
-            alpha = eased
-            translationY = (1f - eased) * 16.dp.toPx()
-        },
-    ) {
-        content()
-    }
 }
 
 @Composable

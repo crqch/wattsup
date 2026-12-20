@@ -281,7 +281,7 @@ class ProfileAchievementsTest {
         composeRule.onNodeWithText("edit").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("edit profile").assertExists()
-        composeRule.onNodeWithText("choose photo").assertExists()
+        composeRule.onNodeWithContentDescription("choose profile photo").assertExists()
         composeRule.onNode(hasSetTextAction()).performTextReplacement("Jordan")
         composeRule.onNodeWithText("save").performClick()
         composeRule.waitForIdle()
@@ -323,7 +323,8 @@ class ProfileAchievementsTest {
         }
         composeRule.onNodeWithText("edit").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("change photo").assertExists()
+        composeRule.onNodeWithContentDescription("change profile photo").assertExists()
+        composeRule.onNodeWithContentDescription("remove profile photo").assertExists()
         composeRule.onNode(hasSetTextAction()).performTextReplacement("Riley")
         composeRule.onNodeWithText("save").performClick()
         composeRule.waitForIdle()
@@ -416,7 +417,47 @@ class ProfileAchievementsTest {
     }
 
     @Test
-    fun profileScrollAndRevealSurviveOpeningSessionAndReturning() {
+    fun heatmapDayDrawerListsAllAchievementsWithDescriptions() {
+        val workouts = listOf(
+            workout("a", today, 60, sets = listOf(20, 20, 20), hour = 9),
+            workout("b", today, 74, sets = listOf(25, 25, 24), hour = 10),
+        )
+        val dashboard = DashboardCalculator.compute(workouts, today, Locale.US, WeekStart.SUNDAY)
+        setContent {
+            ProfileScreen(
+                dashboard = dashboard,
+                onBack = {},
+                onStartWorkout = {},
+                onOpenWorkout = {},
+                initialTab = ProfileTab.PROGRESS,
+                trackingSince = today,
+                today = today,
+                weekStart = WeekStart.SUNDAY,
+            )
+        }
+        val todayDay = com.wattsup.app.domain.HeatmapDay(
+            date = today,
+            reps = 134,
+            level = 4,
+            isToday = true,
+            isFuture = false,
+            isBeforeTracking = false,
+            isFirstDay = true,
+        )
+        composeRule.onNodeWithContentDescription(
+            com.wattsup.app.ui.components.heatmapDayDescription(todayDay),
+        ).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("ACHIEVEMENTS EARNED").assertExists()
+        composeRule.onAllNodesWithText("hundred club").onFirst().assertExists()
+        composeRule.onNodeWithText("100+ reps in one day").assertExists()
+        composeRule.onAllNodesWithText("double day").onFirst().assertExists()
+        composeRule.onNodeWithText("logged two workouts in one day").assertExists()
+        composeRule.onNodeWithText("50+ reps in one day").assertExists()
+    }
+
+    @Test
+    fun profileScrollSurvivesOpeningSessionAndReturning() {
         val workouts = listOf(
             workout("a", today.minusDays(5), 10, sets = listOf(10)),
             workout("b", today.minusDays(4), 12),
@@ -454,7 +495,6 @@ class ProfileAchievementsTest {
 
         composeRule.runOnIdle { showDetail.value = false }
         composeRule.waitForIdle()
-        assertTrue(uiState.isTabRevealed(ProfileTab.ACHIEVEMENTS))
         assertEquals(scrolled, uiState.scrollState.value)
         composeRule.onNodeWithText("first rep").assertExists()
     }
@@ -477,12 +517,15 @@ class ProfileAchievementsTest {
             )
         }
         composeRule.onNodeWithTag("profileTabContent").performTouchInput { swipeLeft() }
+        composeRule.mainClock.advanceTimeBy(500L)
         composeRule.waitForIdle()
         composeRule.onNodeWithText("last 7 days").assertExists()
         composeRule.onNodeWithTag("profileTabContent").performTouchInput { swipeLeft() }
+        composeRule.mainClock.advanceTimeBy(500L)
         composeRule.waitForIdle()
         composeRule.onNodeWithText("your progress").assertExists()
         composeRule.onNodeWithTag("profileTabContent").performTouchInput { swipeRight() }
+        composeRule.mainClock.advanceTimeBy(500L)
         composeRule.waitForIdle()
         composeRule.onNodeWithText("last 7 days").assertExists()
     }

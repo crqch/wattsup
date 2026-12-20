@@ -29,6 +29,7 @@ data class HeatmapBadge(
     val emoji: String,
     val rotationDegrees: Float = -16f,
     val label: String = "",
+    val description: String = "",
 )
 
 /** Rolling window of daily push-up activity for the in-app heatmap and home-screen widget. */
@@ -137,6 +138,7 @@ object HeatmapCalculator {
                     emoji = "\uD83D\uDC23",
                     rotationDegrees = -16f,
                     label = "day one",
+                    description = "the first day of your tracking journey",
                 ),
             )
         } else {

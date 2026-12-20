@@ -388,8 +388,31 @@ data class AchievementSummary(
                 emoji = unlock.emoji,
                 rotationDegrees = -18f + (kotlin.math.abs(unlock.achievementId.hashCode()) % 29).toFloat(),
                 label = unlock.label,
+                description = unlock.description,
             )
         }
+    }
+
+    /** Every achievement (and day-one) earned on [date], highest-priority first, for day detail. */
+    fun heatmapBadgesOn(date: LocalDate): List<HeatmapBadge> {
+        return unlocks
+            .filter { it.date == date }
+            .distinctBy { it.key }
+            .sortedWith(
+                compareByDescending<AchievementUnlock> { it.major }
+                    .thenByDescending { priority(it) }
+                    .thenBy { it.key },
+            )
+            .map { unlock ->
+                HeatmapBadge(
+                    date = unlock.date,
+                    emoji = unlock.emoji,
+                    rotationDegrees = -18f + (kotlin.math.abs(unlock.achievementId.hashCode()) % 29).toFloat(),
+                    label = unlock.label,
+                    description = unlock.description,
+                )
+            }
+            .distinctBy { it.label to it.emoji }
     }
 
     private fun priority(unlock: AchievementUnlock): Int = when {

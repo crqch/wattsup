@@ -301,6 +301,7 @@ class AchievementsTest {
         assertEquals(badges.map { it.date }.distinct().size, badges.size)
         assertTrue(badges.any { it.date == today.minusDays(2) })
         assertTrue(badges.any { it.date == today.minusDays(1) })
+        assertTrue(badges.all { it.description.isNotBlank() })
     }
 
     @Test
@@ -382,6 +383,10 @@ class AchievementsTest {
         assertEquals("25+ reps in one day", earned.first { it.label == "quarter century" }.description)
         assertTrue(earned.first { it.label == "set of twenty" }.major)
         assertTrue(summary.achievementsForSession("missing").isEmpty())
+
+        val dayBadges = summary.heatmapBadgesOn(day)
+        assertTrue(dayBadges.map { it.label }.containsAll(listOf("day one", "first rep", "set of twenty", "quarter century")))
+        assertEquals("25+ reps in one day", dayBadges.first { it.label == "quarter century" }.description)
     }
 
     @Test

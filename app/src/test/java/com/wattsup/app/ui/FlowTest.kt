@@ -227,7 +227,7 @@ class FlowTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("continue").performClick()
         settle()
-        composeRule.onNodeWithText("choose photo").assertExists()
+        composeRule.onNodeWithContentDescription("choose profile photo").assertExists()
         composeRule.onNode(hasSetTextAction()).performTextInput("Alex")
         composeRule.onNodeWithText("start moving").performClick()
         settle()
@@ -662,6 +662,7 @@ class FlowTest {
         composeRule.onNodeWithContentDescription(firstDescription).performClick()
         settle()
         composeRule.onNodeWithText("day one").assertIsDisplayed()
+        composeRule.onNodeWithText("the first day of your tracking journey").assertIsDisplayed()
         composeRule.onAllNodesWithText("🐣").onFirst().assertExists()
     }
 

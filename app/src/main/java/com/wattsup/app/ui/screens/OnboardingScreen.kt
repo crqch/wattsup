@@ -442,18 +442,13 @@ private fun ProfileSetupPage(
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    ProfilePhotoAvatar(
+                    EditableProfilePhoto(
                         photo = photo,
                         name = name.trim(),
-                        size = 92.dp,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    ProfilePhotoButtons(
-                        photo = photo,
+                        size = 104.dp,
                         onPhotoChange = onPhotoChange,
-                        modifier = Modifier.fillMaxWidth(),
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(14.dp))
                     Text(
                         text = name.trim().ifBlank { "your name" },
                         color = if (name.isBlank()) colors.inkFaint else colors.ink,

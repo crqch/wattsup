@@ -53,6 +53,7 @@ fun HeatmapDayDetailDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     is24Hour: Boolean = false,
+    achievementsForDay: List<HeatmapBadge> = emptyList(),
 ) {
     val colors = WattsTheme.colors
     val locale = Locale.getDefault()
@@ -61,7 +62,8 @@ fun HeatmapDayDetailDialog(
     } else {
         HeatmapCalculator.workoutsForDay(workouts, day.date)
     }
-    val dayBadges = HeatmapCalculator.badgesForDay(badges, day.date)
+    val dayBadges = (achievementsForDay + HeatmapCalculator.badgesForDay(badges, day.date))
+        .distinctBy { it.label to it.emoji }
     val dateTitle = DateTimeFormatter.ofPattern("MMM d, yyyy", locale)
         .format(day.date)
         .lowercase(locale)
@@ -133,6 +135,8 @@ fun HeatmapDayDetailDialog(
 
             if (dayBadges.isNotEmpty()) {
                 Spacer(Modifier.height(16.dp))
+                MicroLabel(text = "ACHIEVEMENTS EARNED")
+                Spacer(Modifier.height(8.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     dayBadges.forEach { badge ->
                         HeatmapAchievementRow(badge = badge)
@@ -192,12 +196,21 @@ private fun HeatmapAchievementRow(badge: HeatmapBadge) {
             )
         }
         Spacer(Modifier.width(11.dp))
-        Text(
-            text = badge.label.ifBlank { "achievement" },
-            color = colors.ink,
-            style = WattsType.settingTitle.copy(fontSize = 15.sp, lineHeight = 19.sp),
-            modifier = Modifier.weight(1f),
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = badge.label.ifBlank { "achievement" },
+                color = colors.ink,
+                style = WattsType.settingTitle.copy(fontSize = 15.sp, lineHeight = 19.sp),
+            )
+            if (badge.description.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = badge.description,
+                    color = colors.inkMuted,
+                    style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
+                )
+            }
+        }
     }
 }
 
