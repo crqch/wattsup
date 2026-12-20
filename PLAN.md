@@ -10,8 +10,9 @@ required; all graphics are original to this project (vector / Canvas drawings pl
 transparent counting-guide illustrations) and all typefaces are open source.
 
 > **0.4.14 revision note:** heatmap day-drawer workout log cards open their session detail (and
-> dismiss the drawer); the session detail header drops its top-left back circle (system/predictive
-> back still works). Version is `0.4.14` / version code `25`.
+> dismiss the drawer); the session detail header drops its top-left back circle and the Summary
+> screen drops its top-right `back home` X (system/predictive back and the bottom `done` button
+> still exit). Version is `0.4.14` / version code `25`.
 >
 > **0.4.13 revision note:** profile and settings drop the top-left circular back button (system and
 > predictive back still navigate); the `earned X out of Y available` numbers use neon/ink
@@ -513,8 +514,8 @@ returning from a workout or changing settings.
 `paper` background with a soft volt radial glow top-right, no line artwork. Scrollable column,
 20 dp sides.
 
-- Top row: date (`FRI, DEC 18 · 4:17 PM`) left, right 46 dp circular `X` (`back home`) that
-  returns Home. There is no `WORKOUT COMPLETE` label.
+- Top row: date (`FRI, DEC 18 · 4:17 PM`) left; no header close/back circle. System/predictive
+  back and the bottom `done` action return Home. There is no `WORKOUT COMPLETE` label.
 - Hero: rolling total count (124 sp for 2 digits, shrinking with digit count, using the shared
   odometer) + `push-ups` label, with a 9 dp-gap `PERSONAL BEST` pill (volt, bolt glyph) when total
   reps are strictly greater than every earlier workout: the first saved workout is always a

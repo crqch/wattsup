@@ -568,13 +568,13 @@ class FlowTest {
         composeRule.onNodeWithText("PERSONAL BEST").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("28").assertIsDisplayed()
         composeRule.onNodeWithText("ACTIVE TIME").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("back home").assertDoesNotExist()
         composeRule.onNodeWithText("share result").performScrollTo().performClick()
         composeRule.onNodeWithText("done").performScrollTo().performClick()
-        composeRule.onNodeWithContentDescription("back home").performClick()
         settle()
 
         assertEquals(listOf(summaryWorkout), shared)
-        assertEquals(2, done)
+        assertEquals(1, done)
     }
 
     @Test

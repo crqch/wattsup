@@ -2,27 +2,21 @@ package com.wattsup.app.ui.screens
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -31,7 +25,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wattsup.app.domain.Workout
 import com.wattsup.app.domain.WorkoutSummary
-import com.wattsup.app.ui.components.CircleIconButton
 import com.wattsup.app.ui.components.PillButton
 import com.wattsup.app.ui.components.PillStyle
 import com.wattsup.app.ui.components.RadialGlow
@@ -79,40 +72,24 @@ fun SummaryScreen(
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(top = 10.dp, end = 12.dp)) {
-                    Text(
-                        text = formatCompactDateTime(
-                            epochMs = workout.completedAt,
-                            locale = Locale.getDefault(),
-                            is24Hour = is24Hour,
-                        ),
-                        color = colors.inkMuted,
-                        style = TextStyle(
-                            fontFamily = InterTight,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp,
-                            lineHeight = 17.sp,
-                            letterSpacing = 0.2.sp,
-                        ),
-                    )
-                }
-                CircleIconButton(
-                    icon = Icons.Rounded.Close,
-                    contentDescription = "back home",
-                    onClick = onDone,
-                    size = 46.dp,
-                    iconSize = 22.dp,
-                )
-            }
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = formatCompactDateTime(
+                    epochMs = workout.completedAt,
+                    locale = Locale.getDefault(),
+                    is24Hour = is24Hour,
+                ),
+                color = colors.inkMuted,
+                style = TextStyle(
+                    fontFamily = InterTight,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    lineHeight = 17.sp,
+                    letterSpacing = 0.2.sp,
+                ),
+            )
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(20.dp))
             HeroCount(
                 reps = workout.reps,
                 isPersonalBest = summary.isPersonalBest,
