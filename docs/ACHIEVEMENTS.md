@@ -10,11 +10,15 @@ does not reset the scroll position or replay the reveal. Tapping today's push-up
 opens the profile on `history`; tapping the `your progress` card header opens it on `progress`;
 the profile button opens `achievements`.
 
-Full achievement and profile heatmap math is computed lazily off the main thread only while the
-profile destination is visible; Home uses a lightweight base heatmap preview computed on
-`Dispatchers.Default`. The heatmap grid initialises its horizontal scroll at the newest week, so
-Home opens with today already centred instead of flashing from the right edge. Compatible APK
-architectures are cached per install so launch skips the archive scan.
+A branded startup loading screen waits for settings, workouts, freezes, dashboard, global cache and
+the initial achievement/heatmap math (all off the main thread) before revealing Home or Onboarding,
+so launch count-up animations never compete with startup work. Profile tabs also switch with
+horizontal swipes (`achievements` ↔ `history` ↔ `progress`) without clashing with vertical scroll.
+Decoded profile photos stay in a small in-memory cache so returning from a session detail renders
+the picture immediately instead of flashing the placeholder monogram. The heatmap grid initialises
+its horizontal scroll at the newest week, so Home opens with today already centred instead of
+flashing from the right edge. Compatible APK architectures are cached per install so launch skips
+the archive scan.
 
 ## Achievements
 
@@ -39,12 +43,15 @@ unlocked badges and hidden eggs) are sorted before all remaining entries.
   statistic and streak card use the same `Whatshot` flame icon as the heatmap header. Opening
   Profile uses one shared reveal timeline and static stat numbers so it opens without constructing
   dozens of per-card animations or rolling text measurers. Day One is deduplicated across
-  entries/unlocks/heatmap pins and links to the first session of the first day.
+  entries/unlocks/heatmap pins and links to the first session of the first day. Horizontal swipes
+  on the profile tab content move between the three tabs.
 - **Associated sessions:** every unlock records the workout session(s) that produced it, plus the
   milestone title for progressive checkpoints. Tapping an unlocked achievement with exactly one
   associated session navigates straight to that workout; with several sessions it opens a bottom
   sheet listing every producing workout with its date, milestone, reps, sets and duration, and each
-  row opens that workout. Locked achievements are not tappable.
+  row opens that workout. Locked achievements are not tappable. The workout detail screen shows an
+  `ACHIEVEMENTS EARNED` section listing every badge and progressive milestone produced by that
+  session, with major tiers highlighted.
 - Unlock events produce heatmap badges (highest-priority badge per date, with day one kept on the
   first tracked day) and day-drawer achievement rows.
 

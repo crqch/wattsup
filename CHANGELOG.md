@@ -2,6 +2,16 @@
 
 What changed in each version of watts up. APK downloads are on the [Releases page](https://github.com/crqch/wattsup/releases).
 
+## 0.4.5
+
+- **Rolling-number blur restored:** the anisotropic hardware `BlurEffect` (Android 12+) and directional trail fallback are back exactly as before; the real launch lag was startup work overlapping the launch animation, not the blur.
+- **Branded loading screen + startup gating:** settings, workouts, freezes, dashboard, global cache and the initial achievement/heatmap math now finish off the main thread behind a quiet `watts` loading screen, then reveal a fully populated Home/Onboarding with no background compute competing with the launch count-up animations. `ensureDefaults` skips DataStore writes when defaults already exist, `OkHttpClient` construction is lazy, and the architecture gate uses APK file mtime instead of a PackageManager call.
+- **Profile tab swipe:** horizontal swipes on the Profile content move between `achievements`, `history` and `progress` without interfering with vertical scrolling.
+- **Avatar placeholder flash fixed:** decoded profile pictures are kept in a small in-memory cache, so returning from a session detail renders the photo immediately instead of flashing the initial-letter placeholder.
+- **Profile header cleanup:** removed the small indicator dot beside `pushing since`.
+- **Session achievements:** the workout detail screen now shows an `ACHIEVEMENTS EARNED` section with every badge and progressive milestone produced by that session (major tiers highlighted, each with emoji, title and description).
+- **Version:** bumped to 0.4.5 (versionCode 16); full suite 201 tests, lite suite 204 tests, lint 0 errors.
+
 ## 0.4.4
 
 - **Streak icon consistency:** the Profile streak statistic and streak achievement card now use the same `Whatshot` flame icon as the `your progress` heatmap header instead of the 🔥 emoji.
