@@ -2,6 +2,13 @@
 
 What changed in each version of watts up. APK downloads are on the [Releases page](https://github.com/crqch/wattsup/releases).
 
+## 0.4.10
+
+- **Crop dialog fits every screen:** the photo crop editor now respects safe-drawing insets and sizes the circular preview from the available height, keeping the `cancel` / `use photo` buttons above the navigation bar on short or tall screens.
+- **Profile drag direction fixed:** tab content pointer tracking now sits outside the translating graphics layer, so the moving content can no longer feed back into drag deltas and occasionally reverse the drag direction.
+- **Roomier privacy & licences drawers:** raised the scroll height caps and widened spacing between privacy sections and licence rows so the drawers no longer feel clamped.
+- **Version:** bumped to 0.4.10 (versionCode 21); full suite 206 tests, lite suite 209 tests, lint 0 errors.
+
 ## 0.4.9
 
 - **Heatmap colours now scale to your best day:** previously intensity used fixed rep buckets (0, 1–9, 10–19, 20–34, 35+). Levels 1–4 are now quartiles relative to the highest daily total in the tracked range, so the best day always reaches full neon and lighter/harder days stay proportional even at low or high volumes.

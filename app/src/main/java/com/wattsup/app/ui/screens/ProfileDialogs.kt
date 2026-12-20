@@ -12,18 +12,20 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -319,15 +321,21 @@ internal fun ProfilePhotoCropDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .background(colors.paper)
                 .testTag("profileCropDialog")
-                .statusBarsPadding()
-                .navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 22.dp),
         ) {
+            // Leave a fixed budget for the header, hint and action buttons so the crop circle
+            // shrinks on short screens and the buttons always stay above the navigation bar.
+            val viewportSize = minOf(
+                300.dp,
+                maxWidth,
+                (maxHeight - 220.dp).coerceAtLeast(112.dp),
+            )
             Column(
                 modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -346,7 +354,7 @@ internal fun ProfilePhotoCropDialog(
                         iconSize = 22.dp,
                     )
                 }
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = "crop photo",
                     color = colors.ink,
@@ -358,10 +366,10 @@ internal fun ProfilePhotoCropDialog(
                         letterSpacing = (-0.6).sp,
                     ),
                 )
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(12.dp))
                 Box(
                     modifier = Modifier
-                        .size(300.dp)
+                        .size(viewportSize)
                         .onSizeChanged { viewportPx = it.width }
                         .clip(CircleShape)
                         .background(colors.surfaceAlt)
@@ -441,7 +449,7 @@ internal fun ProfilePhotoCropDialog(
                         }
                     }
                 }
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
                 Text(
                     text = "pinch or drag to frame your picture",
                     color = colors.inkMuted,
@@ -456,7 +464,7 @@ internal fun ProfilePhotoCropDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 16.dp),
+                        .padding(bottom = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     PillButton(

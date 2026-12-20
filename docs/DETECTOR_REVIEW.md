@@ -40,7 +40,7 @@ inside **Settings → advanced** and is gated by `BuildConfig.DETECTOR_REVIEW`.
 
 ## Recording a troubleshooting session
 
-1. Install the 0.4.9 review APK (`builds/wattsup-0.4.9-debug-arm64-review.apk` from `crqch/kalma-review`) or a local build (`./gradlew :app:assembleFullDebug` → `app/build/outputs/apk/full/debug/app-full-debug.apk`).
+1. Install the 0.4.10 review APK (`builds/wattsup-0.4.10-debug-arm64-review.apk` from `crqch/kalma-review`) or a local build (`./gradlew :app:assembleFullDebug` → `app/build/outputs/apk/full/debug/app-full-debug.apk`).
 2. Open **Settings → advanced → start review workout**. This turns on both the overlay and
    recording and starts a workout immediately. (You can also toggle `review overlay` and
    `record telemetry` separately inside **advanced**.)

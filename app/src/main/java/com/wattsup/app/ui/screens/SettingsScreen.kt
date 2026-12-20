@@ -1259,10 +1259,10 @@ private fun PrivacyDialog(onDismiss: () -> Unit) {
             style = WattsType.dialogTitle,
             color = colors.ink,
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(18.dp))
         Column(
             modifier = Modifier
-                .heightIn(max = 520.dp)
+                .heightIn(max = 640.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
             PrivacyBlock(
@@ -1303,17 +1303,17 @@ private fun PrivacyDialog(onDismiss: () -> Unit) {
 @Composable
 private fun PrivacyBlock(heading: String, body: String) {
     val colors = WattsTheme.colors
-    Column(modifier = Modifier.padding(bottom = 13.dp)) {
+    Column(modifier = Modifier.padding(bottom = 18.dp)) {
         Text(
             text = heading,
             color = colors.ink,
-            style = WattsType.settingTitle.copy(fontSize = 15.sp, lineHeight = 19.sp),
+            style = WattsType.settingTitle.copy(fontSize = 15.sp, lineHeight = 20.sp),
         )
-        Spacer(Modifier.height(3.dp))
+        Spacer(Modifier.height(5.dp))
         Text(
             text = body,
             color = colors.inkMuted,
-            style = WattsType.settingSubtitle.copy(fontSize = 14.sp, lineHeight = 19.sp),
+            style = WattsType.settingSubtitle.copy(fontSize = 14.sp, lineHeight = 21.sp),
         )
     }
 }
@@ -1327,10 +1327,10 @@ private fun LicencesDialog(onDismiss: () -> Unit) {
             style = WattsType.dialogTitle,
             color = colors.ink,
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(18.dp))
         Column(
             modifier = Modifier
-                .heightIn(max = 480.dp)
+                .heightIn(max = 600.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
             LicenceLine("watts up", "GPL-3.0")
@@ -1371,16 +1371,17 @@ private fun LicencesDialog(onDismiss: () -> Unit) {
 @Composable
 private fun LicenceLine(name: String, licence: String) {
     val colors = WattsTheme.colors
-    Column(modifier = Modifier.padding(bottom = 11.dp)) {
+    Column(modifier = Modifier.padding(bottom = 16.dp)) {
         Text(
             text = name,
             color = colors.ink,
-            style = WattsType.settingTitle.copy(fontSize = 14.5.sp, lineHeight = 18.sp),
+            style = WattsType.settingTitle.copy(fontSize = 14.5.sp, lineHeight = 20.sp),
         )
+        Spacer(Modifier.height(2.dp))
         Text(
             text = licence,
             color = colors.inkMuted,
-            style = WattsType.caption.copy(fontFamily = JetBrainsMono, fontSize = 10.sp, lineHeight = 14.sp),
+            style = WattsType.caption.copy(fontFamily = JetBrainsMono, fontSize = 10.sp, lineHeight = 15.sp),
         )
     }
 }

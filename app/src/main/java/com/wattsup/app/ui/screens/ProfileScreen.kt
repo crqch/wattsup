@@ -406,23 +406,12 @@ fun ProfileScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("profileTabContent")
-                    .onSizeChanged { tabContentWidthPx = it.width.toFloat() }
-                    .graphicsLayer {
-                        val width = size.width.coerceAtLeast(1f)
-                        translationX = dragPx
-                        val fraction = (abs(dragPx) / width).coerceIn(0f, 1f)
-                        alpha = 1f - fraction * 0.16f
-                        val normalizedVelocity = abs(dragVelocity) / width
-                        val blurDp = (normalizedVelocity * 2.4f).coerceIn(0f, 9f)
-                        val radiusPx = blurDp.dp.toPx()
-                        renderEffect = tabBlurCache.effectFor(radiusPx, useRenderEffect)
-                        val stretch = (blurDp / 9f).coerceIn(0f, 1f)
-                        val baseScale = 1f - fraction * 0.012f
-                        scaleX = baseScale * (1f + stretch * 0.035f)
-                        scaleY = baseScale
-                    }
-                    .pointerInput(tabIndex) {
-                        val widthPx = size.width.toFloat().coerceAtLeast(1f)
+                    // Pointer input sits outside graphicsLayer so drag deltas stay in fixed
+                    // coordinates while the content translates under the finger. Putting it inside
+                    // let the moving layer feed back into position deltas and occasionally flip them.
+                    .pointerInput(tabIndex, tabContentWidthPx) {
+                        val widthPx = (if (tabContentWidthPx > 0f) tabContentWidthPx else size.width.toFloat())
+                            .coerceAtLeast(1f)
                         val velocityTracker = VelocityTracker()
                         var dragTotal = 0f
                         var lastDragTimeMs = 0L
@@ -508,6 +497,21 @@ fun ProfileScreen(
                                 }
                             },
                         )
+                    }
+                    .onSizeChanged { tabContentWidthPx = it.width.toFloat() }
+                    .graphicsLayer {
+                        val width = size.width.coerceAtLeast(1f)
+                        translationX = dragPx
+                        val fraction = (abs(dragPx) / width).coerceIn(0f, 1f)
+                        alpha = 1f - fraction * 0.16f
+                        val normalizedVelocity = abs(dragVelocity) / width
+                        val blurDp = (normalizedVelocity * 2.4f).coerceIn(0f, 9f)
+                        val radiusPx = blurDp.dp.toPx()
+                        renderEffect = tabBlurCache.effectFor(radiusPx, useRenderEffect)
+                        val stretch = (blurDp / 9f).coerceIn(0f, 1f)
+                        val baseScale = 1f - fraction * 0.012f
+                        scaleX = baseScale * (1f + stretch * 0.035f)
+                        scaleY = baseScale
                     },
             ) {
                 TabContent(
