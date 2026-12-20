@@ -84,6 +84,7 @@ fun HomeScreen(
     onOpenProgress: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenWorkout: (String) -> Unit = {},
     achievements: AchievementSummary? = null,
     heatmap: PushupHeatmap = HeatmapCalculator.compute(
         workouts = dashboard.workouts,
@@ -183,6 +184,10 @@ fun HomeScreen(
             badges = heatmap.badges,
             achievementsForDay = achievements?.heatmapBadgesOn(day.date).orEmpty(),
             onDismiss = { selectedDay = null },
+            onOpenWorkout = { workoutId ->
+                selectedDay = null
+                onOpenWorkout(workoutId)
+            },
         )
     }
 }

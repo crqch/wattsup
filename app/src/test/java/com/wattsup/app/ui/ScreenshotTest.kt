@@ -590,7 +590,6 @@ class ScreenshotTest {
             HistoryDetailScreen(
                 workout = selected,
                 isPersonalBest = false,
-                onBack = {},
                 onShare = {},
                 onDelete = {},
                 achievements = summary.achievementsForSession(selected.id),

@@ -182,6 +182,7 @@ fun WattsApp(viewModel: MainViewModel) {
                             onOpenHistory = { viewModel.openHistory(ProfileTab.HISTORY) },
                             onOpenProgress = { viewModel.openHistory(ProfileTab.PROGRESS) },
                             onOpenSettings = viewModel::openSettings,
+                            onOpenWorkout = viewModel::openWorkoutDetail,
                             achievements = achievementUi.summary,
                             heatmap = achievementUi.heatmap,
                         )
@@ -259,7 +260,6 @@ fun WattsApp(viewModel: MainViewModel) {
                                 isPersonalBest = workout?.let {
                                     DashboardCalculator.isPersonalBest(it, dashboard.workouts)
                                 } ?: false,
-                                onBack = viewModel::onBack,
                                 onShare = { shareWorkout(context, it) },
                                 onDelete = { viewModel.deleteWorkout(screen.workoutId) },
                                 achievements = sessionAchievements,

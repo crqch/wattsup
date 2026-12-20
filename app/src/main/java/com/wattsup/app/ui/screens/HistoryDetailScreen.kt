@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
@@ -44,7 +43,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wattsup.app.domain.SessionAchievement
 import com.wattsup.app.domain.Workout
-import com.wattsup.app.ui.components.CircleIconButton
 import com.wattsup.app.ui.components.GhostTextButton
 import com.wattsup.app.ui.components.MicroLabel
 import com.wattsup.app.ui.components.PillButton
@@ -64,7 +62,6 @@ import java.util.Locale
 fun HistoryDetailScreen(
     workout: Workout?,
     isPersonalBest: Boolean,
-    onBack: () -> Unit,
     onShare: (Workout) -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
@@ -108,22 +105,7 @@ fun HistoryDetailScreen(
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CircleIconButton(
-                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "back",
-                    onClick = onBack,
-                    size = 46.dp,
-                    iconSize = 22.dp,
-                )
-            }
-
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(22.dp))
             HeroCount(
                 reps = workout.reps,
                 isPersonalBest = isPersonalBest,

@@ -93,7 +93,7 @@ class LiteEditionTest {
         composeRule.onNodeWithText("manual counting").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("sensitivity").assertDoesNotExist()
         composeRule.onNodeWithText("counting guide").assertDoesNotExist()
-        composeRule.onNodeWithText("0.4.13-lite (24)").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("0.4.14-lite (25)").performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithText("privacy").performScrollTo().performClick()
         composeRule.waitForIdle()

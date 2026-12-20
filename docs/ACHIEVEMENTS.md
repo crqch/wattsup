@@ -62,7 +62,8 @@ unlocked badges and hidden eggs) are sorted before all remaining entries.
 - Unlock events produce heatmap badges (highest-priority badge per date, with day one kept on the
   first tracked day). The day drawer lists *all* achievements earned that date under
   `ACHIEVEMENTS EARNED`, collapsing duplicate repeatable rows, and shows both name and unlock
-  description (for example `hundred club` — `100+ reps in one day`).
+  description (for example `hundred club` — `100+ reps in one day`). Its workout log cards open
+  the corresponding session detail and dismiss the drawer.
 
 ## Streak freeze
 

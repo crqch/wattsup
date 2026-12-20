@@ -2,6 +2,12 @@
 
 What changed in each version of watts up. APK downloads are on the [Releases page](https://github.com/crqch/wattsup/releases).
 
+## 0.4.14
+
+- **Heatmap day logs open sessions:** each workout log card in the heatmap day drawer is now tappable (with a chevron affordance), dismisses the drawer and opens that session detail from both Home and Profile.
+- **Session view header cleaned up:** removed the top-left chevron back circle from the session detail screen; system and predictive back still return to the profile/history tab you came from.
+- **Version:** bumped to 0.4.14 (versionCode 25); full suite 208 tests, lite suite 211 tests, lint 0 errors.
+
 ## 0.4.13
 
 - **Header back buttons removed:** profile and settings no longer show a top-left chevron back circle; system back and the predictive back gesture still return to the previous screen.

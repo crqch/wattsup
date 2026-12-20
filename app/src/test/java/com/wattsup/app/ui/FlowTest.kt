@@ -648,12 +648,13 @@ class FlowTest {
     @Test
     fun historyHeatmapDayOpensDayLogsAndAchievements() {
         val since = today.minusDays(4)
+        val opened = mutableListOf<String>()
         setContent {
             ProfileScreen(
                 dashboard = sampleDashboard(),
                 onBack = {},
                 onStartWorkout = {},
-                onOpenWorkout = {},
+                onOpenWorkout = { opened += it },
                 trackingSince = since,
                 weekStart = WeekStart.SUNDAY,
                 today = today,
@@ -674,8 +675,10 @@ class FlowTest {
         composeRule.onNodeWithContentDescription(todayDescription).performClick()
         settle()
         composeRule.onNodeWithText("today", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("done").performClick()
+        // The logged workout card opens the session detail and dismisses the day drawer.
+        composeRule.onNodeWithTag("heatmapWorkoutLog-today").performClick()
         settle()
+        assertEquals(listOf("today"), opened)
         composeRule.onNodeWithText("done").assertDoesNotExist()
 
         // The tracking start day carries the rotated day-one achievement badge and its log.
@@ -706,7 +709,6 @@ class FlowTest {
             HistoryDetailScreen(
                 workout = selected,
                 isPersonalBest = true,
-                onBack = {},
                 onShare = { shared += it },
                 onDelete = { deleted += 1 },
                 achievements = listOf(

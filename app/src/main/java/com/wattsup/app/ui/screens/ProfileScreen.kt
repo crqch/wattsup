@@ -526,6 +526,10 @@ fun ProfileScreen(
             badges = heatmap.badges,
             achievementsForDay = achievements.heatmapBadgesOn(day.date),
             onDismiss = { selectedDay = null },
+            onOpenWorkout = { workoutId ->
+                selectedDay = null
+                onOpenWorkout(workoutId)
+            },
         )
     }
     if (showEditProfile) {
