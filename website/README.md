@@ -50,8 +50,8 @@ The page mirrors the current app direction rather than the earlier showcase layo
   - `achievements`: profile name and circular pinch/drag photo crop, the three draggable profile
     tabs, `earned X out of Y available`, progressive streak/daily/lifetime checkpoints, repeatable
     badges, hidden easter eggs, associated sessions and the manual-accept celebration, plus private
-    streak-freeze restores. The visual pairs the profile achievements phone with a crown callout
-    reading `rare unlocks / a full-screen moment that waits for accept.`
+    streak-freeze restores. The visual shows the profile achievements phone with the earned
+    count and streak-freeze callout.
   - `progress`: at-a-glance totals, the 15-week progress heatmap (intensity scaled to the best
     day), day-one chick badge, day-drawer achievements with descriptions, list/progress history,
     widget sizes and week-start choice. The visual stacks the progress tab phone, a zoomed
@@ -159,15 +159,15 @@ website/
 │   ├── LICENSE.txt             GPL-3.0 licence for the project
 │   ├── fonts/                  Plus Jakarta Sans 400/500/600/700/800 + JetBrains Mono 500/700
 │   │   └── licenses/           OFL licence texts for both font families
-│   └── img/                    eight PNG copies derived from current app screenshots
+│   └── img/                    seven PNG copies derived from current app screenshots
 └── previews/                   headless Chromium captures (desktop 1440, mobile 390)
 ```
 
 The originals in `docs/screenshots/` are untouched. The site uses current `ScreenshotTest` renders
 (`app/build/outputs/roborazzi/`) plus derived crops. The phone screenshots include a 56 px status-bar
 inset at the top, created by extending each render's top row so the mockup content clears the
-rounded screen corners. The derived crops are the zoomed chick cell, the celebration crown badge and
-the heading-free counting guide diagram:
+rounded screen corners. The derived crops are the zoomed chick cell and the heading-free counting
+guide diagram:
 
 | Site asset | Source | Used for |
 | --- | --- | --- |
@@ -176,7 +176,6 @@ the heading-free counting guide diagram:
 | `assets/img/profile-achievements.png` | top 1830 px of Roborazzi `24-profile-achievements.png` + status-bar inset | achievements feature |
 | `assets/img/history-heatmap.png` | Roborazzi `18-history-heatmap.png` + status-bar inset | progress feature |
 | `assets/img/chick-zoom.png` | crop of `history-heatmap.png` around the chick cell | first-day callout |
-| `assets/img/crown-zoom.png` | crop of Roborazzi `26-achievement-celebration.png` around the crown badge | rare-unlock callout |
 | `assets/img/widget-wide.png` | `docs/screenshots/20-widget-heatmap.png` | progress feature |
 | `assets/img/counting-guide.png` | crop of `docs/screenshots/19-face-distance-guide-dark.png` (diagram only, heading removed) | floor-setup band |
 
