@@ -211,13 +211,17 @@ class ProfileAchievementsTest {
         composeRule.onNodeWithText("ten thousand").assertExists()
         composeRule.onNodeWithContentDescription("10,000 reps").assertExists()
         composeRule.onNodeWithText("also unlocked").assertDoesNotExist()
-        composeRule.onNodeWithText("keep going").performClick()
+        // The animation settles and waits for an explicit accept.
+        composeRule.mainClock.advanceTimeBy(4_000L)
+        composeRule.waitForIdle()
+        assertEquals(0, dismissed)
+        composeRule.onNodeWithText("accept").performClick()
         composeRule.waitForIdle()
         assertEquals(1, dismissed)
     }
 
     @Test
-    fun minorCelebrationHandsOffToNextQueuedAchievementAutomatically() {
+    fun celebrationWaitsForAcceptBeforeShowingNextQueuedAchievement() {
         var dismissed = 0
         composeRule.mainClock.autoAdvance = false
         setContent {
@@ -239,9 +243,12 @@ class ProfileAchievementsTest {
         composeRule.mainClock.advanceTimeBy(400L)
         composeRule.waitForIdle()
         composeRule.onNodeWithText("achievement unlocked").assertExists()
-        composeRule.onNodeWithText("next").assertExists()
-        // The finite animation completes and advances by itself.
-        composeRule.mainClock.advanceTimeBy(2_100L)
+        composeRule.onNodeWithText("accept & next").assertExists()
+        // The finite animation completes but never dismisses itself.
+        composeRule.mainClock.advanceTimeBy(3_000L)
+        composeRule.waitForIdle()
+        assertEquals(0, dismissed)
+        composeRule.onNodeWithText("accept & next").performClick()
         composeRule.waitForIdle()
         assertEquals(1, dismissed)
     }

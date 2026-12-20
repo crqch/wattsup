@@ -15,6 +15,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -84,7 +86,6 @@ import com.wattsup.app.ui.components.CircleIconButton
 import com.wattsup.app.ui.components.GhostTextButton
 import com.wattsup.app.ui.components.PillButton
 import com.wattsup.app.ui.components.PillStyle
-import com.wattsup.app.ui.components.WattsBottomSheet
 import com.wattsup.app.ui.components.RadialGlow
 import com.wattsup.app.ui.components.RollingNumber
 import com.wattsup.app.ui.theme.InterTight
@@ -156,9 +157,9 @@ fun WorkoutScreen(
     val context = LocalContext.current
     val haptics = remember(context) { AppHaptics(context) }
     var showFinishDialog by rememberSaveable { mutableStateOf(false) }
-    // Navigating back while a session is active opens a confirmation modal instead of ending the
-    // workout. Finishing from the modal uses the short hold action, never a single tap.
-    BackHandler(enabled = true) { showFinishDialog = true }
+    // Navigating back while a session is active opens a confirmation overlay instead of ending
+    // the workout. Finishing from the overlay uses the hold action, never a single tap.
+    BackHandler(enabled = !showFinishDialog) { showFinishDialog = true }
     val requestFinish: () -> Unit = { showFinishDialog = true }
 
     LaunchedEffect(active.repPulse) {
@@ -298,18 +299,18 @@ fun WorkoutScreen(
                     .padding(top = 62.dp, start = 12.dp, end = 12.dp),
             )
         }
-    }
 
-    if (showFinishDialog) {
-        FinishSessionDialog(
-            active = active,
-            onKeepGoing = { showFinishDialog = false },
-            onConfirmFinish = {
-                showFinishDialog = false
-                onFinishWorkout()
-            },
-            hapticsEnabled = hapticsEnabled,
-        )
+        if (showFinishDialog) {
+            FinishSessionOverlay(
+                active = active,
+                onKeepGoing = { showFinishDialog = false },
+                onConfirmFinish = {
+                    showFinishDialog = false
+                    onFinishWorkout()
+                },
+                hapticsEnabled = hapticsEnabled,
+            )
+        }
     }
 }
 
@@ -1320,13 +1321,24 @@ private fun DrawScope.drawFluidHoldFill(progress: Float, fill: Color) {
     )
 }
 
+/**
+ * In-window finish-session drawer. Composed inside the workout screen instead of a separate
+ * ModalBottomSheet/Dialog window so opening it reuses the existing composition and window with
+ * no first-frame window setup lag behind the camera preview.
+ */
 @Composable
-private fun FinishSessionDialog(
+private fun FinishSessionOverlay(
     active: ActiveWorkout,
     onKeepGoing: () -> Unit,
     onConfirmFinish: () -> Unit,
     hapticsEnabled: Boolean = true,
+    modifier: Modifier = Modifier,
 ) {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        progress.animateTo(1f, tween(durationMillis = 170, easing = FastOutSlowInEasing))
+    }
+    val scrimInteraction = remember { MutableInteractionSource() }
     val setCount = active.completedSets.size + if (active.currentReps > 0) 1 else 0
     val body = if (active.totalReps > 0) {
         val noun = if (active.totalReps == 1) "push-up" else "push-ups"
@@ -1335,55 +1347,85 @@ private fun FinishSessionDialog(
     } else {
         "nothing has been counted yet. hold finish to head home, or keep going."
     }
-    WattsBottomSheet(
-        onDismissRequest = onKeepGoing,
-        containerColor = WorkoutDock,
-        contentColor = WorkoutText,
-        handleColor = WorkoutMuted.copy(alpha = 0.55f),
-    ) {
-        Text(
-            text = if (active.totalReps > 0) "finish this session?" else "leave without a workout?",
-            color = WorkoutText,
-            style = TextStyle(
-                fontFamily = InterTight,
-                fontWeight = FontWeight.Bold,
-                fontSize = 26.sp,
-                lineHeight = 29.sp,
-                letterSpacing = (-0.7).sp,
-            ),
+    Box(modifier = modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = progress.value }
+                .background(Color.Black.copy(alpha = 0.58f))
+                .clickable(
+                    interactionSource = scrimInteraction,
+                    indication = null,
+                    onClickLabel = "keep going",
+                    onClick = onKeepGoing,
+                ),
         )
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = body,
-            color = WorkoutMuted,
-            style = TextStyle(
-                fontFamily = InterTight,
-                fontWeight = FontWeight.Medium,
-                fontSize = 15.sp,
-                lineHeight = 21.sp,
-            ),
-        )
-        Spacer(Modifier.height(20.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        BackHandler(enabled = true) { onKeepGoing() }
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .graphicsLayer {
+                    translationY = (1f - progress.value) * (size.height + 72.dp.toPx())
+                }
+                .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
+                .background(WorkoutDock)
+                .navigationBarsPadding()
+                .padding(horizontal = 22.dp)
+                .padding(top = 12.dp, bottom = 24.dp),
         ) {
-            PillButton(
-                text = "keep going",
-                onClick = onKeepGoing,
-                style = PillStyle.Glass,
-                height = 54.dp,
-                modifier = Modifier.weight(1f),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(bottom = 12.dp)
+                    .width(40.dp)
+                    .height(4.dp)
+                    .background(WorkoutMuted.copy(alpha = 0.55f), RoundedCornerShape(percent = 50)),
             )
-            HoldPillButton(
-                text = "finish",
-                onComplete = onConfirmFinish,
-                holdMillis = HOLD_TO_FINISH_MS,
-                height = 54.dp,
-                modifier = Modifier.weight(1f),
-                hapticsEnabled = hapticsEnabled,
+            Text(
+                text = if (active.totalReps > 0) "finish this session?" else "leave without a workout?",
+                color = WorkoutText,
+                style = TextStyle(
+                    fontFamily = InterTight,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 26.sp,
+                    lineHeight = 29.sp,
+                    letterSpacing = (-0.7).sp,
+                ),
             )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = body,
+                color = WorkoutMuted,
+                style = TextStyle(
+                    fontFamily = InterTight,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 15.sp,
+                    lineHeight = 21.sp,
+                ),
+            )
+            Spacer(Modifier.height(20.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                PillButton(
+                    text = "keep going",
+                    onClick = onKeepGoing,
+                    style = PillStyle.Glass,
+                    height = 54.dp,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                )
+                HoldPillButton(
+                    text = "finish",
+                    onComplete = onConfirmFinish,
+                    holdMillis = HOLD_TO_FINISH_MS,
+                    height = 54.dp,
+                    modifier = Modifier.weight(1f),
+                    hapticsEnabled = hapticsEnabled,
+                )
+            }
         }
     }
 }

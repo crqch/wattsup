@@ -73,6 +73,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -219,15 +220,18 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             extraBadges = summary.heatmapBadges(),
         )
         AchievementUiState(summary = summary, heatmap = heatmap, loaded = true)
-    }.flowOn(Dispatchers.Default).stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5_000),
-        AchievementUiState(
-            summary = AchievementCalculator.compute(emptyList(), today = LocalDate.now()),
-            heatmap = emptyHeatmap(),
-            loaded = false,
-        ),
-    )
+    }.flowOn(Dispatchers.Default)
+        // Warm the cache just after the first launch frame so opening Profile is instant.
+        .onStart { delay(250L) }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            AchievementUiState(
+                summary = AchievementCalculator.compute(emptyList(), today = LocalDate.now()),
+                heatmap = emptyHeatmap(),
+                loaded = false,
+            ),
+        )
 
     val navStack: StateFlow<List<Screen>> = _navStack.asStateFlow()
 

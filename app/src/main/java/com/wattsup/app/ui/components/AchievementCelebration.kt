@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,8 +56,9 @@ import kotlin.math.sin
 import kotlinx.coroutines.launch
 
 /**
- * AGSL celebration field (Android 13+): rotating rays, expanding shockwave rings, orbiting
- * particles, twinkling sparks and a pulsing volt glow, all driven by the animation timeline.
+ * Refined AGSL celebration field (Android 13+): a restrained volt bloom, thin shockwave rings,
+ * soft rotating rays and sparse twinkling dust over deep ink. It plays once on entrance and holds
+ * its settled frame until the user accepts the achievement.
  */
 private const val CELEBRATION_SHADER = """
 uniform float2 uSize;
@@ -72,66 +75,55 @@ half4 main(float2 fragCoord) {
     float2 safeSize = max(uSize, float2(1.0, 1.0));
     float2 uv = fragCoord / safeSize;
     float aspect = safeSize.x / safeSize.y;
-    float2 p = float2((uv.x - 0.5) * aspect, uv.y - 0.36);
+    float2 p = float2((uv.x - 0.5) * aspect, uv.y - 0.38);
     float r = length(p);
     float a = atan(p.y, p.x);
     float t = clamp(uTime, 0.0, 1.0);
-    float entry = smoothstep(0.0, 0.15, t);
-    float fadeOut = 1.0 - smoothstep(0.84, 1.0, t);
-    float alpha = entry * fadeOut;
+    float intro = smoothstep(0.0, 0.34, t);
 
     float3 volt = float3(0.808, 0.984, 0.251);
     float3 paper = float3(0.957, 0.953, 0.933);
     float3 ink = float3(0.016, 0.020, 0.016);
     float3 col = ink;
 
-    float glowR = mix(0.34, 0.64, entry) + 0.045 * sin(t * 9.0 + uIntensity);
-    float glow = smoothstep(glowR, 0.0, r) * (0.22 + 0.24 * uIntensity) * entry;
+    float glow = exp(-r * r * 18.0) * mix(0.10, 0.17, uIntensity) * intro;
     col += volt * glow;
+    float haze = exp(-r * r * 4.5) * mix(0.012, 0.026, uIntensity) * intro;
+    col += paper * haze;
 
-    float wave = fract(t * mix(1.7, 2.5, uIntensity) + 0.06);
-    float ringR = wave * mix(0.50, 0.86, uIntensity);
-    float ring = smoothstep(0.014, 0.0, abs(r - ringR)) * (1.0 - wave) * entry;
-    col += volt * ring * (0.65 + 0.35 * uIntensity);
+    float w1 = smoothstep(0.02, 0.60, t);
+    float ring1 = smoothstep(0.006, 0.0, abs(r - (0.18 + w1 * 0.62))) * (1.0 - w1);
+    col += volt * ring1 * (0.55 + 0.25 * uIntensity);
 
-    float wave2 = fract(t * 1.7 + 0.55);
-    float ring2R = wave2 * 0.68;
-    float ring2 = smoothstep(0.010, 0.0, abs(r - ring2R)) * (1.0 - wave2) * entry;
-    col += paper * ring2 * 0.22;
+    float w2 = smoothstep(0.12, 0.76, t);
+    float ring2 = smoothstep(0.004, 0.0, abs(r - (0.14 + w2 * 0.48))) * (1.0 - w2);
+    col += paper * ring2 * 0.16;
 
-    float rayCount = mix(16.0, 24.0, uIntensity);
-    float sector = floor((a + 3.14159265) / 6.2831853 * rayCount);
-    float jitter = hash21(float2(sector, 3.0));
-    float rayWave = 0.5 + 0.5 * sin(a * rayCount + t * 2.4 + jitter * 6.2831);
-    float rays = smoothstep(0.70, 1.0, rayWave);
-    float rayMask = smoothstep(0.24, 0.36, r) * (1.0 - smoothstep(0.48, 0.90, r));
-    col += volt * rays * rayMask * mix(0.10, 0.28, uIntensity) * entry;
+    float rayCount = mix(14.0, 20.0, uIntensity);
+    float ray = 0.5 + 0.5 * sin(a * rayCount + t * 1.6 + sin(a * 3.0 + t) * 1.4);
+    ray = pow(ray, 8.0);
+    float rayMask = smoothstep(0.20, 0.30, r) * (1.0 - smoothstep(0.46, 0.78, r));
+    col += volt * ray * rayMask * mix(0.035, 0.085, uIntensity) * intro;
 
-    float sparks = 0.0;
-    for (int i = 0; i < 10; i++) {
+    float dust = 0.0;
+    for (int i = 0; i < 14; i++) {
         float fi = float(i);
-        float h1 = hash21(float2(fi * 1.37 + 0.7, 2.1));
-        float h2 = hash21(float2(fi * 2.17 + 1.3, 5.3));
-        float angle = h1 * 6.2831853 + t * (0.35 + h2 * 0.55);
-        float dist = mix(0.24, 0.30 + 0.50 * h2, smoothstep(0.0, 0.6, t));
-        float2 q = float2(cos(angle), sin(angle)) * dist;
+        float h1 = hash21(float2(fi * 1.73 + 0.4, 3.2));
+        float h2 = hash21(float2(fi * 2.41 + 1.1, 7.7));
+        float h3 = hash21(float2(fi * 0.91 + 2.3, 1.9));
+        float ang = h1 * 6.2831853 + t * (0.10 + h2 * 0.16);
+        float rad = mix(0.22, 0.80, h2) + sin(t * 3.0 + h3 * 6.28) * 0.02;
+        float2 q = float2(cos(ang), sin(ang)) * rad;
         q.x /= aspect;
         float d = length(p - q);
-        sparks += smoothstep(0.017, 0.0, d) * (1.0 - smoothstep(0.55, 1.0, t));
+        float tw = 0.55 + 0.45 * sin(t * 12.0 + h3 * 25.0);
+        dust += smoothstep(0.012, 0.0, d) * tw;
     }
-    col += mix(paper, volt, 0.45) * sparks * mix(0.50, 0.95, uIntensity);
+    col += mix(paper, volt, 0.35) * dust * (0.32 + 0.30 * uIntensity) * intro;
 
-    float2 grid = uv * float2(40.0, 64.0) + float2(t * 7.0, -t * 5.0);
-    float2 cell = floor(grid);
-    float2 f = fract(grid) - 0.5;
-    float h = hash21(cell);
-    float twinkle = 0.5 + 0.5 * sin(t * 22.0 + h * 28.0);
-    float star = step(0.88, h) * smoothstep(0.13, 0.0, length(f)) * twinkle;
-    col += paper * star * 0.50 * entry;
-
-    float vig = smoothstep(0.55, 1.15, length(float2((uv.x - 0.5) * aspect, uv.y - 0.5)));
-    col *= 1.0 - 0.38 * vig;
-    return half4(col * alpha, alpha);
+    float vig = smoothstep(0.45, 1.15, length(float2((uv.x - 0.5) * aspect, uv.y - 0.5)));
+    col *= 1.0 - 0.55 * vig;
+    return half4(col, 1.0);
 }
 """
 
@@ -165,10 +157,9 @@ private class CelebrationApi33Shader : CelebrationBackgroundShader {
 }
 
 /**
- * Full-screen finite celebration overlay shown once for every newly unlocked achievement.
- * Multiple unlocks are queued by the ViewModel and play back-to-back. An AGSL RuntimeShader
- * (Android 13+) drives the rotating rays, shockwaves, particles and glow; older releases use a
- * Canvas fallback with the same timeline. Major milestones run longer and brighter.
+ * Full-screen celebration card shown once for every newly unlocked achievement. The finite shader
+ * entrance plays and then holds; nothing auto-dismisses. The user must tap accept to move on to
+ * the next queued achievement (or close the overlay after the last one).
  */
 @Composable
 fun AchievementCelebrationOverlay(
@@ -189,16 +180,15 @@ fun AchievementCelebrationOverlay(
         progress.snapTo(0f)
         pop.snapTo(0.55f)
         wobble.snapTo(if (major) -14f else -10f)
-        launch { pop.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 230f)) }
-        launch { wobble.animateTo(0f, spring(dampingRatio = 0.32f, stiffness = 140f)) }
+        launch { pop.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 220f)) }
+        launch { wobble.animateTo(0f, spring(dampingRatio = 0.38f, stiffness = 150f)) }
         progress.animateTo(
             targetValue = 1f,
             animationSpec = tween(
-                durationMillis = if (major) 3_100 else 2_300,
+                durationMillis = if (major) 2_100 else 1_600,
                 easing = LinearEasing,
             ),
         )
-        onDismiss()
     }
 
     Box(
@@ -219,7 +209,7 @@ fun AchievementCelebrationOverlay(
                 .fillMaxSize()
                 .graphicsLayer {
                     val t = progress.value
-                    alpha = (1f - ((t - 0.84f) / 0.16f).coerceIn(0f, 1f))
+                    alpha = ((t - 0.04f) / 0.26f).coerceIn(0f, 1f)
                 }
                 .padding(horizontal = 28.dp, vertical = 34.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -229,18 +219,17 @@ fun AchievementCelebrationOverlay(
                 text = if (major) "rare achievement" else "achievement unlocked",
                 color = WorkoutVolt,
             )
-            Spacer(Modifier.height(22.dp))
-            val badgeSize = if (major) 178.dp else 144.dp
+            Spacer(Modifier.height(24.dp))
+            val badgeSize = if (major) 164.dp else 138.dp
             Box(
                 modifier = Modifier.size(badgeSize),
                 contentAlignment = Alignment.Center,
             ) {
-                // Rotating energy ring + soft halo behind the emoji badge.
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            rotationZ = progress.value * 110f
+                            rotationZ = progress.value * 90f
                         },
                 ) {
                     val pad = 3.dp.toPx()
@@ -249,22 +238,22 @@ fun AchievementCelebrationOverlay(
                         size.height - pad * 2f,
                     )
                     drawArc(
-                        color = WorkoutVolt.copy(alpha = if (major) 0.95f else 0.72f),
+                        color = WorkoutVolt.copy(alpha = if (major) 0.92f else 0.70f),
                         startAngle = 0f,
-                        sweepAngle = if (major) 300f else 250f,
+                        sweepAngle = if (major) 280f else 235f,
                         useCenter = false,
                         topLeft = Offset(pad, pad),
                         size = ringSize,
-                        style = Stroke(width = if (major) 3.dp.toPx() else 2.dp.toPx(), cap = StrokeCap.Round),
+                        style = Stroke(width = if (major) 2.6.dp.toPx() else 2.dp.toPx(), cap = StrokeCap.Round),
                     )
                     drawArc(
-                        color = WorkoutText.copy(alpha = 0.30f),
+                        color = WorkoutText.copy(alpha = 0.26f),
                         startAngle = 180f,
-                        sweepAngle = 120f,
+                        sweepAngle = 110f,
                         useCenter = false,
                         topLeft = Offset(pad, pad),
                         size = ringSize,
-                        style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round),
+                        style = Stroke(width = 1.2.dp.toPx(), cap = StrokeCap.Round),
                     )
                 }
                 Box(
@@ -279,14 +268,14 @@ fun AchievementCelebrationOverlay(
                         .background(
                             Brush.radialGradient(
                                 colors = listOf(
-                                    WorkoutVolt.copy(alpha = 0.20f),
+                                    WorkoutVolt.copy(alpha = 0.18f),
                                     WorkoutDock,
                                 ),
                             ),
                         )
                         .border(
-                            width = if (major) 2.5.dp else 2.dp,
-                            color = WorkoutVolt.copy(alpha = if (major) 0.95f else 0.72f),
+                            width = if (major) 2.2.dp else 1.6.dp,
+                            color = WorkoutVolt.copy(alpha = if (major) 0.92f else 0.68f),
                             shape = CircleShape,
                         ),
                     contentAlignment = Alignment.Center,
@@ -294,25 +283,25 @@ fun AchievementCelebrationOverlay(
                     Text(
                         text = unlock.emoji,
                         style = TextStyle(
-                            fontSize = if (major) 86.sp else 62.sp,
-                            lineHeight = if (major) 92.sp else 66.sp,
+                            fontSize = if (major) 78.sp else 58.sp,
+                            lineHeight = if (major) 84.sp else 62.sp,
                         ),
                     )
                 }
             }
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(24.dp))
             unlock.threshold?.let { threshold ->
                 RollingNumber(
                     value = threshold,
                     style = TextStyle(
                         fontFamily = InterTight,
                         fontWeight = FontWeight.Black,
-                        fontSize = if (major) 62.sp else 38.sp,
-                        lineHeight = if (major) 64.sp else 40.sp,
+                        fontSize = if (major) 60.sp else 38.sp,
+                        lineHeight = if (major) 62.sp else 40.sp,
                         letterSpacing = (-2f).sp,
                     ),
                     color = WorkoutVolt,
-                    durationMs = if (major) 1_500 else 760,
+                    durationMs = if (major) 1_400 else 720,
                     formatter = { formatCount(it) },
                     contentDescription = "${formatCount(threshold)} ${unlock.unit.orEmpty()}",
                 )
@@ -344,10 +333,12 @@ fun AchievementCelebrationOverlay(
             )
             Spacer(Modifier.height(30.dp))
             PillButton(
-                text = if (hasNext) "next" else "keep going",
+                text = if (hasNext) "accept & next" else "accept",
                 onClick = onDismiss,
                 style = PillStyle.Volt,
                 height = 54.dp,
+                leadingIcon = Icons.Rounded.Check,
+                leadingIconInBadge = false,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -356,18 +347,16 @@ fun AchievementCelebrationOverlay(
 
 /** Canvas fallback for pre-Android 13 devices and immediate shader failure. */
 private fun DrawScope.drawFallbackCelebration(t: Float, major: Boolean, animationKey: String) {
-    val entry = (t / 0.15f).coerceIn(0f, 1f)
-    val fadeOut = 1f - ((t - 0.84f) / 0.16f).coerceIn(0f, 1f)
-    val alpha = entry * fadeOut
-    drawRect(color = Color(0xFF040504).copy(alpha = alpha))
-    val center = Offset(size.width / 2f, size.height * 0.36f)
-    val baseRadius = size.minDimension * if (major) 0.22f else 0.16f
-    val glowRadius = baseRadius * (1.1f + entry * (if (major) 1.6f else 1.0f))
+    val intro = (t / 0.34f).coerceIn(0f, 1f)
+    drawRect(color = Color(0xFF040504))
+    val center = Offset(size.width / 2f, size.height * 0.38f)
+    val baseRadius = size.minDimension * if (major) 0.19f else 0.15f
+    val glowRadius = baseRadius * (0.9f + intro * (if (major) 0.8f else 0.55f))
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(
-                WorkoutVolt.copy(alpha = (if (major) 0.36f else 0.24f) * entry * fadeOut),
-                WorkoutVolt.copy(alpha = 0.10f * entry * fadeOut),
+                WorkoutVolt.copy(alpha = (if (major) 0.18f else 0.12f) * intro),
+                WorkoutVolt.copy(alpha = 0.035f * intro),
                 Color.Transparent,
             ),
             center = center,
@@ -378,45 +367,43 @@ private fun DrawScope.drawFallbackCelebration(t: Float, major: Boolean, animatio
     )
     val ringCount = if (major) 3 else 2
     repeat(ringCount) { index ->
-        val wave = ((t * (if (major) 2.4f else 1.8f)) + index * 0.22f) % 1f
-        if (entry > 0f) {
-            drawCircle(
-                color = WorkoutVolt.copy(alpha = (1f - wave) * 0.38f * fadeOut),
-                radius = baseRadius * (0.45f + wave * (if (major) 1.55f else 1.05f)),
-                center = center,
-                style = Stroke(width = 2.4.dp.toPx()),
-            )
-        }
+        val wave = ((t * (if (major) 1.6f else 1.2f)) + index * 0.22f) % 1f
+        drawCircle(
+            color = WorkoutVolt.copy(alpha = (1f - wave) * 0.26f * intro),
+            radius = baseRadius * (0.45f + wave * (if (major) 1.45f else 1.0f)),
+            center = center,
+            style = Stroke(width = 2.dp.toPx()),
+        )
     }
-    val rayCount = if (major) 24 else 14
+    val rayCount = if (major) 20 else 14
     repeat(rayCount) { index ->
         val seed = ((animationKey.hashCode() + index * 7_919) and 0x7fffffff).toFloat() / 0x7fffffff.toFloat()
-        val angle = (index.toFloat() / rayCount) * 6.2831853f + t * 0.5f + seed * 0.25f
-        val inner = baseRadius * (1.05f + 0.06f * sin(t * 18f + seed * 6f))
-        val outer = inner * (1.14f + 0.36f * entry + seed * 0.24f)
+        val angle = (index.toFloat() / rayCount) * 6.2831853f + t * 0.4f + seed * 0.25f
+        val inner = baseRadius * 1.12f
+        val outer = inner * (1.10f + 0.28f * intro + seed * 0.18f)
         drawLine(
-            color = WorkoutVolt.copy(alpha = (if (major) 0.34f else 0.20f) * entry * fadeOut),
+            color = WorkoutVolt.copy(alpha = (if (major) 0.11f else 0.06f) * intro),
             start = Offset(center.x + cos(angle) * inner, center.y + sin(angle) * inner),
             end = Offset(center.x + cos(angle) * outer, center.y + sin(angle) * outer),
-            strokeWidth = (if (major) 2.4f else 1.7f).dp.toPx(),
+            strokeWidth = (if (major) 2f else 1.5f).dp.toPx(),
             cap = StrokeCap.Round,
         )
     }
-    val particleCount = if (major) 32 else 16
+    val particleCount = if (major) 24 else 14
     val seedBase = animationKey.hashCode()
     repeat(particleCount) { index ->
         val seed = ((seedBase + index * 7_919) and 0x7fffffff).toFloat() / 0x7fffffff.toFloat()
-        val angle = (index.toFloat() / particleCount) * 6.2831853f + seed * 0.65f + t * 0.8f
-        val distance = baseRadius * (1.05f + t * (1.0f + seed * (if (major) 1.75f else 1.15f)))
+        val angle = (index.toFloat() / particleCount) * 6.2831853f + seed * 0.65f + t * 0.35f
+        val distance = baseRadius * (1.05f + t * (0.8f + seed * (if (major) 1.55f else 1.05f)))
         val position = Offset(
             x = center.x + cos(angle) * distance,
-            y = center.y + sin(angle) * distance - t * t * (if (major) 44f else 22f),
+            y = center.y + sin(angle) * distance - t * t * (if (major) 30f else 16f),
         )
-        val radius = (if (major) 4.6f else 3.2f).dp.toPx() * (0.5f + seed * 0.85f) * (1f - t * 0.45f)
+        val radius = (if (major) 3.4f else 2.4f).dp.toPx() * (0.45f + seed * 0.7f)
         val particleColor = if (index % 3 == 0) WorkoutText else WorkoutVolt
         drawCircle(
-            color = particleColor.copy(alpha = (1f - t * 0.85f) * 0.88f * entry),
-            radius = radius.coerceAtLeast(0.8f),
+            color = particleColor.copy(alpha = 0.55f * intro),
+            radius = radius.coerceAtLeast(0.7f),
             center = position,
         )
     }

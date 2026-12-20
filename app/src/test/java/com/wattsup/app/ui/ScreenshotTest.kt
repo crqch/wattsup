@@ -536,7 +536,7 @@ class ScreenshotTest {
                 onDismiss = {},
             )
         }
-        composeRule.mainClock.advanceTimeBy(200L)
+        composeRule.mainClock.advanceTimeBy(650L)
         composeRule.waitForIdle()
         capture("26-achievement-celebration")
     }

@@ -1,5 +1,8 @@
 package com.wattsup.app.ui.screens
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -165,8 +168,17 @@ fun ProfileScreen(
     val scope = rememberCoroutineScope()
     val tabIndex = state.tabIndex.coerceIn(0, ProfileTab.entries.lastIndex)
     val currentTab = ProfileTab.entries[tabIndex]
-    val animateReveal = !state.isTabRevealed(currentTab)
-    LaunchedEffect(currentTab) { state.markTabRevealed(currentTab) }
+    // One shared reveal timeline for the whole tab: no per-card animations or effects.
+    val reveal = remember { Animatable(1f) }
+    LaunchedEffect(currentTab) {
+        if (!state.isTabRevealed(currentTab)) {
+            reveal.snapTo(0f)
+            reveal.animateTo(1f, tween(durationMillis = 520, easing = FastOutSlowInEasing))
+        } else {
+            reveal.snapTo(1f)
+        }
+        state.markTabRevealed(currentTab)
+    }
     var selectedDay by remember { mutableStateOf<HeatmapDay?>(null) }
     var showEditProfile by remember { mutableStateOf(false) }
     var showFreezeSheet by remember { mutableStateOf(false) }
@@ -356,20 +368,20 @@ fun ProfileScreen(
                 ProfileTab.ACHIEVEMENTS -> AchievementsList(
                     summary = achievements,
                     gaps = gaps,
-                    animateReveal = animateReveal,
+                    reveal = reveal,
                     onOpenFreeze = { showFreezeSheet = true },
                     onOpenAchievement = openAchievement,
                 )
                 ProfileTab.HISTORY -> {
                     if (dashboard.workouts.isEmpty()) {
-                        ProfileReveal(index = 0, animate = animateReveal) {
+                        ProfileReveal(progress = reveal, index = 0) {
                             ProfileEmpty(onStartWorkout = onStartWorkout)
                         }
                     } else {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            ProfileReveal(index = 0, animate = animateReveal) {
+                            ProfileReveal(progress = reveal, index = 0) {
                                 Last7DaysCard(dashboard)
                             }
                             var revealIndex = 1
@@ -379,7 +391,7 @@ fun ProfileScreen(
                                 Spacer(Modifier.height(9.dp))
                                 Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                     group.workouts.forEach { workout ->
-                                        ProfileReveal(index = revealIndex, animate = animateReveal) {
+                                        ProfileReveal(progress = reveal, index = revealIndex) {
                                             HistoryWorkoutCard(
                                                 workout = workout,
                                                 onClick = { onOpenWorkout(workout.id) },
@@ -393,7 +405,7 @@ fun ProfileScreen(
                     }
                 }
                 ProfileTab.PROGRESS -> {
-                    ProfileReveal(index = 0, animate = animateReveal) {
+                    ProfileReveal(progress = reveal, index = 0) {
                         HistoryHeatmapCard(
                             heatmap = heatmap,
                             startedLabel = startedLabel,
@@ -517,8 +529,8 @@ private fun ProfileStatsStrip(achievements: AchievementSummary) {
         ) {
             ProfileMetric(
                 value = achievements.currentStreak,
-                label = if (achievements.currentStreak == 1) "day streak" else "day streak",
-                icon = "🔥",
+                label = "day streak",
+                showFlame = true,
                 modifier = Modifier.weight(1f),
             )
             ProfileMetricDivider()
@@ -553,7 +565,7 @@ private fun ProfileMetric(
     value: Int,
     label: String,
     modifier: Modifier = Modifier,
-    icon: String? = null,
+    showFlame: Boolean = false,
     compact: Boolean = false,
 ) {
     val colors = WattsTheme.colors
@@ -562,12 +574,18 @@ private fun ProfileMetric(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) {
-                Text(text = icon, style = TextStyle(fontSize = 14.sp, lineHeight = 16.sp))
+            if (showFlame) {
+                Icon(
+                    imageVector = Icons.Rounded.Whatshot,
+                    contentDescription = null,
+                    tint = if (colors.isDark) colors.volt else colors.ink,
+                    modifier = Modifier.size(16.dp),
+                )
                 Spacer(Modifier.width(4.dp))
             }
-            RollingNumber(
-                value = value,
+            Text(
+                text = if (compact) formatCompactCount(value) else value.toString(),
+                color = colors.ink,
                 style = TextStyle(
                     fontFamily = InterTight,
                     fontWeight = FontWeight.Black,
@@ -575,10 +593,9 @@ private fun ProfileMetric(
                     lineHeight = 27.sp,
                     letterSpacing = (-0.7).sp,
                 ),
-                color = colors.ink,
-                durationMs = 480,
-                formatter = if (compact) ({ formatCompactCount(it) }) else ({ it.toString() }),
-                contentDescription = if (compact) formatCount(value) else value.toString(),
+                modifier = Modifier.semantics {
+                    contentDescription = if (compact) formatCount(value) else value.toString()
+                },
             )
         }
         Spacer(Modifier.height(3.dp))
@@ -599,7 +616,7 @@ private fun ProfileMetric(
 private fun AchievementsList(
     summary: AchievementSummary,
     gaps: List<MissedDayGap>,
-    animateReveal: Boolean,
+    reveal: Animatable<Float, AnimationVector1D>,
     onOpenFreeze: () -> Unit,
     onOpenAchievement: (String, String, String, List<AchievementSession>) -> Unit,
 ) {
@@ -610,14 +627,14 @@ private fun AchievementsList(
                 val firstSection = previousUnlocked == null
                 previousUnlocked = entry.unlocked
                 if (!firstSection) Spacer(Modifier.height(4.dp))
-                ProfileReveal(index = index, animate = animateReveal) {
+                ProfileReveal(progress = reveal, index = index) {
                     MicroLabel(
                         text = if (entry.unlocked) "EARNED" else "LOCKED",
                         modifier = Modifier.padding(top = if (firstSection) 0.dp else 4.dp, start = 2.dp),
                     )
                 }
             }
-            ProfileReveal(index = index + 1, animate = animateReveal) {
+            ProfileReveal(progress = reveal, index = index + 1) {
                 when (entry) {
                     is AchievementListEntry.Progressive -> {
                         val achievement = entry.achievement
@@ -688,30 +705,21 @@ private fun rememberPressModifier(shape: Shape, onClick: (() -> Unit)?): Modifie
         )
 }
 
-/** Shared staggered rise-in used by all three profile tabs. */
+/** Shared staggered rise-in used by all three profile tabs (one timeline, deferred reads). */
 @Composable
 private fun ProfileReveal(
+    progress: Animatable<Float, AnimationVector1D>,
     index: Int,
-    animate: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    var visible by remember { mutableStateOf(!animate) }
-    LaunchedEffect(Unit) { if (!visible) visible = true }
-    val delay = (index * 26).coerceAtMost(260)
-    val alpha by animateFloatAsState(
-        targetValue = if (visible) 1f else 0f,
-        animationSpec = tween(durationMillis = 260, delayMillis = delay),
-        label = "profileRevealAlpha",
-    )
-    val offset by animateFloatAsState(
-        targetValue = if (visible) 0f else 16f,
-        animationSpec = tween(durationMillis = 300, delayMillis = delay),
-        label = "profileRevealOffset",
-    )
     Box(
         modifier = Modifier.graphicsLayer {
-            this.alpha = alpha
-            translationY = offset.dp.toPx()
+            val delay = (index * 0.055f).coerceAtMost(0.34f)
+            val span = (1f - delay).coerceAtLeast(0.01f)
+            val local = ((progress.value - delay) / span).coerceIn(0f, 1f)
+            val eased = 1f - (1f - local) * (1f - local) * (1f - local)
+            alpha = eased
+            translationY = (1f - eased) * 16.dp.toPx()
         },
     ) {
         content()
@@ -747,10 +755,19 @@ private fun ProgressiveAchievementCard(
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = achievement.emoji,
-                        style = TextStyle(fontSize = 24.sp, lineHeight = 27.sp),
-                    )
+                    if (achievement.id == "streak") {
+                        Icon(
+                            imageVector = Icons.Rounded.Whatshot,
+                            contentDescription = null,
+                            tint = if (colors.isDark) colors.volt else colors.ink,
+                            modifier = Modifier.size(27.dp),
+                        )
+                    } else {
+                        Text(
+                            text = achievement.emoji,
+                            style = TextStyle(fontSize = 24.sp, lineHeight = 27.sp),
+                        )
+                    }
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -940,19 +957,19 @@ private fun ProgressiveMetric(
     val colors = WattsTheme.colors
     Column(modifier = modifier) {
         Row(verticalAlignment = Alignment.Bottom) {
-            RollingNumber(
-                value = value,
+            Text(
+                text = if (compact) formatCompactCount(value) else value.toString(),
+                color = colors.ink,
                 style = TextStyle(
                     fontFamily = InterTight,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Black,
                     fontSize = 24.sp,
                     lineHeight = 26.sp,
                     letterSpacing = (-0.6).sp,
                 ),
-                color = colors.ink,
-                durationMs = 480,
-                formatter = if (compact) ({ formatCompactCount(it) }) else ({ it.toString() }),
-                contentDescription = if (compact) formatCount(value) else value.toString(),
+                modifier = Modifier.semantics {
+                    contentDescription = if (compact) formatCount(value) else value.toString()
+                },
             )
             if (suffix.isNotEmpty()) {
                 Text(
@@ -1018,11 +1035,6 @@ private fun AchievementCheckpoints(
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         checkpoints.forEach { checkpoint ->
-            val scale by animateFloatAsState(
-                targetValue = if (checkpoint.achieved) 1f else 0.88f,
-                animationSpec = spring(dampingRatio = 0.55f, stiffness = 380f),
-                label = "checkpointScale",
-            )
             val achievedTile = checkpoint.achieved
             val label = when {
                 unit == "days" -> "${checkpoint.threshold}d"
@@ -1042,6 +1054,7 @@ private fun AchievementCheckpoints(
                     modifier = Modifier
                         .size(26.dp)
                         .graphicsLayer {
+                            val scale = if (achievedTile) 1f else 0.88f
                             scaleX = scale
                             scaleY = scale
                         }
