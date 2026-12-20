@@ -2,6 +2,15 @@
 
 What changed in each version of watts up. APK downloads are on the [Releases page](https://github.com/crqch/wattsup/releases).
 
+## 0.4.6
+
+- **Heatmap day drawer achievements:** the day drawer now lists *all* achievements earned that day (not just the single highest-priority heatmap pin) under an `ACHIEVEMENTS EARNED` heading, each with emoji, name and description (for example `hundred club` → `100+ reps in one day`, `day one` → `the first day of your tracking journey`). Duplicate repeatable rows collapse per day.
+- **Visible branded loading screen:** the startup screen now has a finite progress bar and a minimum 700 ms dwell (extended by real startup work) with a fade transition into Home/Onboarding, so it is actually visible on fast devices and masks the first Home composition.
+- **Interactive profile tab drag:** removed the old pull-up stagger reveal entirely. Profile tab content now follows the finger while dragging, applies velocity-driven horizontal blur/stretch like the segmented selector pill, resists at the first/last tab, snaps back below threshold, and slides out/in when switching tabs.
+- **Photo picker on the picture itself:** removed the `change photo` / `remove` text buttons from the edit-profile sheet and onboarding. Pressing the profile picture (or its camera badge) opens the native picker; a small X badge removes the photo when one is set.
+- **RollingNumber blur cache:** restored blur render effects reuse quantized `BlurEffect` instances across frames instead of allocating a new blur every frame, reducing residual launch animation cost while keeping the blur.
+- **Version:** bumped to 0.4.6 (versionCode 17); full suite 202 tests, lite suite 205 tests, lint 0 errors.
+
 ## 0.4.5
 
 - **Rolling-number blur restored:** the anisotropic hardware `BlurEffect` (Android 12+) and directional trail fallback are back exactly as before; the real launch lag was startup work overlapping the launch animation, not the blur.

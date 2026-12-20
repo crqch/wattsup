@@ -9,6 +9,14 @@ data shapes and API contracts) lives here. No external artwork, screenshots, fon
 required; all graphics are original to this project (vector / Canvas drawings plus generated
 transparent counting-guide illustrations) and all typefaces are open source.
 
+> **0.4.6 revision note:** heatmap day drawers list every achievement earned that day with
+> descriptions beneath each label/emoji; the branded loading screen has a finite progress bar and
+> minimum 700 ms dwell with fade into the app; profile pull-up reveal animations are removed and
+> replaced by finger-following tab dragging with velocity-driven horizontal blur/stretch and slide
+> transitions; profile photo editing is triggered by pressing the picture/camera badge (small X
+> removes it) instead of text buttons; rolling-number blur render effects are cached per quantized
+> radius. Version is `0.4.6` / version code `17`.
+>
 > **0.4.5 revision note:** rolling-number hardware blur and trail fallback are restored; a branded
 > startup loading screen gates settings/Room/dashboard/global-cache/achievement warmup so Home's
 > launch animation runs alone, profile tabs support horizontal swipe, profile photos use an
@@ -601,7 +609,7 @@ Black lower field, in order:
 
 6. **about** (dark themed even in light mode): section label in `WorkoutMuted`, then a rounded-28
    `WorkoutDock` card with a `WorkoutGlassBorder` hairline and `WorkoutText`/`WorkoutMuted` rows:
-   `version` (`0.4.5 (16)` full, `0.4.5-lite (16)` lite, read from `BuildConfig.APP_VERSION_LABEL`),
+   `version` (`0.4.6 (17)` full, `0.4.6-lite (17)` lite, read from `BuildConfig.APP_VERSION_LABEL`),
    `open source` (`GPL-3.0 · view the code on GitHub`), `privacy` (`what leaves your phone, in plain
    words`, chevron → plain-language privacy dialog), `licences` (`open-source software and fonts`,
    chevron → dialog listing Plus Jakarta Sans OFL, JetBrains Mono OFL, AndroidX, OkHttp, Kotlin,
@@ -1319,7 +1327,7 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
   failure.
 - **Lite edition tests (`LiteEditionTest`, 3 tests in `src/testLite`):** manual-only onboarding copy
   and footer, settings with `manual counting` copy and no sensitivity/camera guide plus the
-  `0.4.5-lite (16)` version row, and `WorkoutRoute` reporting camera inactive with no camera controls
+  `0.4.6-lite (17)` version row, and `WorkoutRoute` reporting camera inactive with no camera controls
   while manual `+1` still fires.
 - **End-to-end wiring tests (6 tests):** `AppIntegrationTest` drives the real `WattsApp` +
   `MainViewModel` + `AppContainer` (DataStore, Room, repositories) through onboarding -> keep it
@@ -1421,9 +1429,9 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
 ### 7.3 Release checklist
 
 1. Release candidate work stays on the `dev` branch; merge to `main` and tag only after sign-off.
-   Version is `0.4.5` / version code `16` in `app/build.gradle.kts`; the version row reads
-   `BuildConfig.APP_VERSION_LABEL` per edition (`0.4.5 (16)` full, `0.4.5-lite (16)` lite). `main`
-   stays at the last published release (`0.3.7`) until sign-off; no `0.4.5` tag or GitHub release
+   Version is `0.4.6` / version code `17` in `app/build.gradle.kts`; the version row reads
+   `BuildConfig.APP_VERSION_LABEL` per edition (`0.4.6 (17)` full, `0.4.6-lite (17)` lite). `main`
+   stays at the last published release (`0.3.7`) until sign-off; no `0.4.6` tag or GitHub release
    is created beforehand.
 2. Confirm the default server URL points at the deployed HTTPS endpoint
    (`https://wattsup.crqch.dev`) or override with `-PwattsupServerUrl=https://...`.
@@ -1452,7 +1460,7 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
 
 ---
 
-## 8. Out of scope for 0.4.5 / next ideas
+## 8. Out of scope for 0.4.6 / next ideas
 
 - Saving additional heatmap achievement emojis from the UI beyond the first-day chick: the
   `(date, emoji, rotationDegrees, label)` badge list and day drawer already render any pinned

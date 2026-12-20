@@ -3,17 +3,18 @@
 The former History destination is now the **profile** hub opened from the single Home profile
 button. It combines the optional name + profile-photo header (set during onboarding or edited
 later), a hero unlock meter, current-streak/total-reps/active-days stats, and three tabs:
-`achievements`, `history`, and `progress`. All three tabs stagger their cards in with the same
-rise-in reveal animation, while scrolling, the active tab and already-revealed tabs live in a
-`ProfileUiState` owned above the navigation destination so opening a session detail and returning
-does not reset the scroll position or replay the reveal. Tapping today's push-ups card on Home
-opens the profile on `history`; tapping the `your progress` card header opens it on `progress`;
-the profile button opens `achievements`.
+`achievements`, `history`, and `progress`. Scrolling and the active tab live in a `ProfileUiState`
+owned above the navigation destination so opening a session detail and returning does not reset
+the scroll position. Tapping today's push-ups card on Home opens the profile on `history`; tapping
+the `your progress` card header opens it on `progress`; the profile button opens `achievements`.
 
-A branded startup loading screen waits for settings, workouts, freezes, dashboard, global cache and
-the initial achievement/heatmap math (all off the main thread) before revealing Home or Onboarding,
-so launch count-up animations never compete with startup work. Profile tabs also switch with
-horizontal swipes (`achievements` ↔ `history` ↔ `progress`) without clashing with vertical scroll.
+A branded startup loading screen with a finite progress bar and a minimum 700 ms dwell waits for
+settings, workouts, freezes, dashboard, global cache and the initial achievement/heatmap math (all
+off the main thread), then fades into Home or Onboarding so launch count-up animations never
+compete with startup work. Profile tabs can be dragged horizontally
+(`achievements` ↔ `history` ↔ `progress`): content follows the finger with selector-matched
+velocity blur/stretch, resists at the edges, snaps back below threshold, and slides out/in when
+switching tabs.
 Decoded profile photos stay in a small in-memory cache so returning from a session detail renders
 the picture immediately instead of flashing the placeholder monogram. The heatmap grid initialises
 its horizontal scroll at the newest week, so Home opens with today already centred instead of
@@ -53,7 +54,9 @@ unlocked badges and hidden eggs) are sorted before all remaining entries.
   `ACHIEVEMENTS EARNED` section listing every badge and progressive milestone produced by that
   session, with major tiers highlighted.
 - Unlock events produce heatmap badges (highest-priority badge per date, with day one kept on the
-  first tracked day) and day-drawer achievement rows.
+  first tracked day). The day drawer lists *all* achievements earned that date under
+  `ACHIEVEMENTS EARNED`, collapsing duplicate repeatable rows, and shows both name and unlock
+  description (for example `hundred club` — `100+ reps in one day`).
 
 ## Streak freeze
 
@@ -95,5 +98,6 @@ photo picker. Picked images are copied and downscaled into private app storage
 (`ProfilePhotoStore`); without a photo the header shows a clean initial-letter avatar. Skipping the
 step or leaving the name blank generates a neutral fallback (`Alex`, `Jordan`, `Sam`, `Riley`, …)
 persisted in DataStore; legacy auto-generated 0.4.1 names are refreshed on upgrade without blocking
-the first Home frame. The profile header's avatar pencil badge and `edit` action let the user
-change the name, choose/change a photo or remove it later.
+the first Home frame. Pressing the profile picture itself (or its camera badge) opens the picker in
+both onboarding and the edit-profile sheet; a small X badge removes an existing photo. The profile
+header's avatar pencil badge and `edit` action open the edit sheet.
