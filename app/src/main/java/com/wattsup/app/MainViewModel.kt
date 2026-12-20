@@ -81,10 +81,17 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Profile-tab inputs derived off the main thread so Home and Profile share one calculation. */
+/** Profile-tab inputs derived lazily off the main thread only while the profile is visible. */
 data class AchievementUiState(
     val summary: AchievementSummary,
     val heatmap: PushupHeatmap,
+    val loaded: Boolean = false,
+)
+
+/** Identifies one fresh push onto the profile stack entry so its UI state can persist across detail. */
+data class ProfileLaunch(
+    val id: Int = 0,
+    val tab: ProfileTab = ProfileTab.ACHIEVEMENTS,
 )
 
 /**
@@ -119,12 +126,14 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     private val _telemetryRecordEnabled = MutableStateFlow(false)
     private val _recordingSampleCount = MutableStateFlow(0)
     private val _celebrations = MutableStateFlow<List<AchievementCelebration>>(emptyList())
+    private val _profileLaunch = MutableStateFlow(ProfileLaunch())
 
     private var lastTickRealtime = 0L
     private var pendingGoogleDriveAction: GoogleDriveAction? = null
     private var pendingGoogleDriveRestore: GoogleDriveRestore? = null
     private var seenAchievementKeys: MutableSet<String> = mutableSetOf()
     private val reviewMutex = Mutex()
+    private val launchAtMs = System.currentTimeMillis()
     private val seedJob: Job
 
     val settings: StateFlow<Settings> = settingsRepository.settings
@@ -149,7 +158,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             weekStart = weekStart,
             frozenDates = StreakCalculator.frozenDates(freezeList),
         )
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         viewModelScope,
         SharingStarted.Eagerly,
         DashboardCalculator.compute(emptyList(), LocalDate.now(), Locale.getDefault(), WeekStart.SUNDAY),
@@ -157,6 +166,30 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     val global: StateFlow<GlobalUiState> = globalRepository.state
         .stateIn(viewModelScope, SharingStarted.Eagerly, GlobalUiState(ConnectionState.CONNECTING))
+
+    /** Home only needs the cheap base heatmap; full achievement math waits until profile opens. */
+    val homeHeatmap: StateFlow<PushupHeatmap> = combine(
+        workouts,
+        freezes,
+        _today,
+        settings.map { HeatmapSettingsInput(it.trackingSince, it.weekStart) }.distinctUntilChanged(),
+    ) { list, freezeList, today, input ->
+        val trackingSince = input.trackingSince.takeIf { it.isNotBlank() }
+            ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        HeatmapCalculator.compute(
+            workouts = list,
+            today = today,
+            weeks = HeatmapCalculator.DEFAULT_WEEKS,
+            weekStart = input.weekStart,
+            trackingSince = trackingSince,
+            scrollableHistory = true,
+            frozenDates = StreakCalculator.frozenDates(freezeList),
+        )
+    }.flowOn(Dispatchers.Default).stateIn(
+        viewModelScope,
+        SharingStarted.Eagerly,
+        emptyHeatmap(),
+    )
 
     val achievementUi: StateFlow<AchievementUiState> = combine(
         workouts,
@@ -185,17 +218,14 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             frozenDates = StreakCalculator.frozenDates(freezeList),
             extraBadges = summary.heatmapBadges(),
         )
-        AchievementUiState(summary = summary, heatmap = heatmap)
+        AchievementUiState(summary = summary, heatmap = heatmap, loaded = true)
     }.flowOn(Dispatchers.Default).stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
         AchievementUiState(
             summary = AchievementCalculator.compute(emptyList(), today = LocalDate.now()),
-            heatmap = HeatmapCalculator.compute(
-                workouts = emptyList(),
-                today = LocalDate.now(),
-                scrollableHistory = true,
-            ),
+            heatmap = emptyHeatmap(),
+            loaded = false,
         ),
     )
 
@@ -228,6 +258,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     val telemetryRecordEnabled: StateFlow<Boolean> = _telemetryRecordEnabled.asStateFlow()
     val recordingSampleCount: StateFlow<Int> = _recordingSampleCount.asStateFlow()
     val celebrations: StateFlow<List<AchievementCelebration>> = _celebrations.asStateFlow()
+    val profileLaunch: StateFlow<ProfileLaunch> = _profileLaunch.asStateFlow()
 
     /** One-shot consent IntentSender that the UI launches; cleared by [onGoogleDriveAuthIntentLaunched]. */
     val googleDriveAuthIntent: StateFlow<IntentSender?> = _googleDriveAuthIntent.asStateFlow()
@@ -245,10 +276,11 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 val needsName = initial.profileName.isBlank() ||
                     ProfileDefaults.isLegacyGeneratedName(initial.profileName)
                 if (needsName) {
-                    settingsRepository.setProfile(
-                        ProfileDefaults.generateName(Random(System.currentTimeMillis())),
-                        initial.profilePhoto,
-                    )
+                    // Never wait for a profile-name migration write before showing Home.
+                    val generated = ProfileDefaults.generateName(Random(System.currentTimeMillis()))
+                    viewModelScope.launch {
+                        settingsRepository.setProfile(generated, initial.profilePhoto)
+                    }
                 }
             }
             setNavStack(listOf(if (initial.onboarded) Screen.Home else Screen.Onboarding))
@@ -275,11 +307,17 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             seenAchievementKeys = initialSettings.achievementSeenKeys.toMutableSet()
             // Seed historical unlocks once so an app update does not replay old achievements.
             if (seenAchievementKeys.isEmpty()) {
-                val (existing, freezes) = withContext(Dispatchers.IO) {
+                val (storedWorkouts, storedFreezes) = withContext(Dispatchers.IO) {
                     workoutRepository.workouts.first() to streakFreezeRepository.getAll()
                 }
-                if (existing.isNotEmpty()) {
-                    seedSeenAchievements(existing, freezes, initialSettings)
+                // Only history that existed at launch is historical; a workout finished while
+                // seeding is still new and must keep its celebration.
+                val historical = storedWorkouts.filter { it.completedAt <= launchAtMs }
+                val historicalFreezes = storedFreezes.filter { it.createdAt <= launchAtMs }
+                if (historical.isNotEmpty()) {
+                    // Let the launch frame and home count-up settle before scanning old history.
+                    delay(1_200L)
+                    seedSeenAchievements(historical, historicalFreezes, initialSettings)
                 }
             }
         }
@@ -354,7 +392,9 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     fun openHistory(tab: ProfileTab = ProfileTab.ACHIEVEMENTS) {
         val target = Screen.History(tab)
-        updateNavStack { stack -> if (stack.lastOrNull() == target) stack else stack + target }
+        if (_navStack.value.lastOrNull() == target) return
+        _profileLaunch.update { ProfileLaunch(id = it.id + 1, tab = tab) }
+        updateNavStack { stack -> stack + target }
     }
 
     fun openSettings() {
@@ -1166,6 +1206,17 @@ private data class AchievementSettingsInput(
     val trackingSince: String,
     val weekStart: WeekStart,
     val sharedWorkoutDates: List<LocalDate>,
+)
+
+private data class HeatmapSettingsInput(
+    val trackingSince: String,
+    val weekStart: WeekStart,
+)
+
+private fun emptyHeatmap(): PushupHeatmap = HeatmapCalculator.compute(
+    workouts = emptyList(),
+    today = LocalDate.now(),
+    scrollableHistory = true,
 )
 
 class MainViewModelFactory(private val container: AppContainer) : ViewModelProvider.Factory {

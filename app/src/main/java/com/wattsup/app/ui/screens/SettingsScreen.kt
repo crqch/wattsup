@@ -364,7 +364,7 @@ fun SettingsScreen(
                         SettingsDivider()
                         SettingRow(
                             title = "haptic feedback",
-                            subtitle = "a soft pulse for every rep and hold",
+                            subtitle = "vibrations on some actions",
                             trailing = {
                                 WattsSwitch(
                                     checked = settings.hapticsEnabled,

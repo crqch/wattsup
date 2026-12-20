@@ -66,6 +66,7 @@ import com.wattsup.app.ui.theme.InterTight
 import com.wattsup.app.ui.theme.JetBrainsMono
 import com.wattsup.app.ui.theme.WattsTheme
 import com.wattsup.app.ui.theme.WattsType
+import com.wattsup.app.util.formatCount
 import com.wattsup.app.util.formatDuration
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -332,13 +333,26 @@ fun AchievementSessionsSheet(
             }
         }
         Spacer(Modifier.height(16.dp))
-        MicroLabel(
-            text = when (rows.size) {
-                0 -> "NO SESSIONS LINKED"
-                1 -> "1 SESSION"
-                else -> "${rows.size} SESSIONS"
-            },
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            MicroLabel(
+                text = when (rows.size) {
+                    0 -> "NO SESSIONS LINKED"
+                    1 -> "1 SESSION"
+                    else -> "${rows.size} SESSIONS"
+                },
+            )
+            if (rows.isNotEmpty()) {
+                Text(
+                    text = "${formatCount(rows.sumOf { it.second.reps })} REPS",
+                    color = colors.inkMuted,
+                    style = WattsType.label.copy(fontSize = 10.sp, lineHeight = 12.sp),
+                )
+            }
+        }
         Spacer(Modifier.height(8.dp))
         Column(
             modifier = Modifier

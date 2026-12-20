@@ -4,9 +4,13 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,11 +21,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -29,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.Icon
@@ -36,16 +41,19 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -97,6 +105,24 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
+import kotlinx.coroutines.launch
+
+/**
+ * Profile state owned above the navigation destination so scrolling, the active tab and the
+ * one-time card reveal survive a trip into a workout detail and back.
+ */
+@Stable
+class ProfileUiState(initialTab: ProfileTab = ProfileTab.ACHIEVEMENTS) {
+    var tabIndex by mutableIntStateOf(initialTab.ordinal.coerceIn(0, ProfileTab.entries.lastIndex))
+    val scrollState = ScrollState(0)
+    private val revealedTabs = mutableStateListOf<ProfileTab>()
+
+    fun isTabRevealed(tab: ProfileTab): Boolean = tab in revealedTabs
+
+    fun markTabRevealed(tab: ProfileTab) {
+        if (tab !in revealedTabs) revealedTabs.add(tab)
+    }
+}
 
 private data class AchievementSheetState(
     val title: String,
@@ -118,6 +144,7 @@ fun ProfileScreen(
     onOpenWorkout: (String) -> Unit,
     modifier: Modifier = Modifier,
     initialTab: ProfileTab = ProfileTab.ACHIEVEMENTS,
+    uiState: ProfileUiState? = null,
     profileName: String = "",
     profilePhoto: String = "",
     freezes: List<StreakFreeze> = emptyList(),
@@ -134,7 +161,12 @@ fun ProfileScreen(
     val colors = WattsTheme.colors
     val effectiveSince = if (trackingSince.isAfter(today)) today else trackingSince
     val locale = Locale.getDefault()
-    var tab by rememberSaveable(initialTab) { mutableIntStateOf(initialTab.ordinal) }
+    val state = uiState ?: remember(initialTab) { ProfileUiState(initialTab) }
+    val scope = rememberCoroutineScope()
+    val tabIndex = state.tabIndex.coerceIn(0, ProfileTab.entries.lastIndex)
+    val currentTab = ProfileTab.entries[tabIndex]
+    val animateReveal = !state.isTabRevealed(currentTab)
+    LaunchedEffect(currentTab) { state.markTabRevealed(currentTab) }
     var selectedDay by remember { mutableStateOf<HeatmapDay?>(null) }
     var showEditProfile by remember { mutableStateOf(false) }
     var showFreezeSheet by remember { mutableStateOf(false) }
@@ -213,7 +245,7 @@ fun ProfileScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(state.scrollState)
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp),
@@ -232,40 +264,71 @@ fun ProfileScreen(
                     size = 46.dp,
                     iconSize = 22.dp,
                 )
-                MicroLabel(text = "${achievements.earnedTotal} / ${achievements.total} UNLOCKED")
+                ProfileUnlockedMeter(
+                    earned = achievements.earnedTotal,
+                    total = achievements.total,
+                )
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ProfilePhotoAvatar(
-                    photo = profilePhoto,
-                    name = displayName,
-                    size = 72.dp,
-                )
-                Spacer(Modifier.width(14.dp))
+                Box {
+                    ProfilePhotoAvatar(
+                        photo = profilePhoto,
+                        name = displayName,
+                        size = 84.dp,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .offset(x = 3.dp, y = 3.dp)
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(colors.volt)
+                            .border(2.dp, colors.paper, CircleShape)
+                            .clickable(role = Role.Button) { showEditProfile = true }
+                            .semantics { contentDescription = "edit profile" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = null,
+                            tint = colors.inkOnVolt,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.width(16.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    MicroLabel(text = "YOUR PROFILE")
-                    Spacer(Modifier.height(4.dp))
                     Text(
                         text = displayName,
                         color = colors.ink,
                         style = TextStyle(
                             fontFamily = InterTight,
                             fontWeight = FontWeight.Black,
-                            fontSize = 30.sp,
-                            lineHeight = 32.sp,
-                            letterSpacing = (-1.0).sp,
+                            fontSize = 34.sp,
+                            lineHeight = 35.sp,
+                            letterSpacing = (-1.4).sp,
                         ),
                         maxLines = 2,
                     )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = startedLabel,
-                        color = colors.inkMuted,
-                        style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 16.sp),
-                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(colors.volt),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = startedLabel,
+                            color = colors.inkMuted,
+                            style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 16.sp),
+                        )
+                    }
                 }
                 GhostTextButton(
                     text = "edit",
@@ -276,31 +339,37 @@ fun ProfileScreen(
             }
             Spacer(Modifier.height(16.dp))
             ProfileStatsStrip(achievements)
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
             SegmentedControl(
                 options = ProfileTab.entries.map { it.label },
-                selectedIndex = tab,
-                onSelect = { tab = it },
+                selectedIndex = tabIndex,
+                onSelect = { selected ->
+                    if (selected != state.tabIndex) {
+                        state.tabIndex = selected
+                        scope.launch { state.scrollState.scrollTo(0) }
+                    }
+                },
             )
             Spacer(Modifier.height(16.dp))
 
-            when (ProfileTab.entries[tab.coerceIn(0, ProfileTab.entries.lastIndex)]) {
+            when (currentTab) {
                 ProfileTab.ACHIEVEMENTS -> AchievementsList(
                     summary = achievements,
                     gaps = gaps,
+                    animateReveal = animateReveal,
                     onOpenFreeze = { showFreezeSheet = true },
                     onOpenAchievement = openAchievement,
                 )
                 ProfileTab.HISTORY -> {
                     if (dashboard.workouts.isEmpty()) {
-                        ProfileReveal(index = 0) {
+                        ProfileReveal(index = 0, animate = animateReveal) {
                             ProfileEmpty(onStartWorkout = onStartWorkout)
                         }
                     } else {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            ProfileReveal(index = 0) {
+                            ProfileReveal(index = 0, animate = animateReveal) {
                                 Last7DaysCard(dashboard)
                             }
                             var revealIndex = 1
@@ -310,7 +379,7 @@ fun ProfileScreen(
                                 Spacer(Modifier.height(9.dp))
                                 Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                     group.workouts.forEach { workout ->
-                                        ProfileReveal(index = revealIndex) {
+                                        ProfileReveal(index = revealIndex, animate = animateReveal) {
                                             HistoryWorkoutCard(
                                                 workout = workout,
                                                 onClick = { onOpenWorkout(workout.id) },
@@ -324,7 +393,7 @@ fun ProfileScreen(
                     }
                 }
                 ProfileTab.PROGRESS -> {
-                    ProfileReveal(index = 0) {
+                    ProfileReveal(index = 0, animate = animateReveal) {
                         HistoryHeatmapCard(
                             heatmap = heatmap,
                             startedLabel = startedLabel,
@@ -379,13 +448,71 @@ fun ProfileScreen(
 }
 
 @Composable
+private fun ProfileUnlockedMeter(earned: Int, total: Int) {
+    val colors = WattsTheme.colors
+    val target = if (total <= 0) 0f else (earned.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+    val fraction by animateFloatAsState(
+        targetValue = target,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 170f),
+        label = "profileUnlockedMeter",
+    )
+    Column(horizontalAlignment = Alignment.End) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                text = earned.toString(),
+                color = colors.ink,
+                style = TextStyle(
+                    fontFamily = InterTight,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 22.sp,
+                    lineHeight = 23.sp,
+                    letterSpacing = (-0.7).sp,
+                ),
+            )
+            Text(
+                text = " / $total",
+                color = colors.inkMuted,
+                style = TextStyle(
+                    fontFamily = InterTight,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.5.sp,
+                    lineHeight = 15.sp,
+                    letterSpacing = (-0.1).sp,
+                ),
+                modifier = Modifier.padding(bottom = 2.dp),
+            )
+        }
+        Spacer(Modifier.height(1.dp))
+        MicroLabel(text = "UNLOCKED")
+        Spacer(Modifier.height(6.dp))
+        Box(
+            modifier = Modifier
+                .width(88.dp)
+                .height(4.dp)
+                .clip(RoundedCornerShape(percent = 50))
+                .background(colors.surfaceAlt),
+        ) {
+            if (fraction > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(if (earned >= total && total > 0) colors.volt else colors.ink),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun ProfileStatsStrip(achievements: AchievementSummary) {
     val colors = WattsTheme.colors
-    WattsCard(modifier = Modifier.fillMaxWidth(), radius = 24.dp) {
+    WattsCard(modifier = Modifier.fillMaxWidth(), radius = 26.dp) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 14.dp),
+                .padding(horizontal = 14.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ProfileMetric(
@@ -443,10 +570,10 @@ private fun ProfileMetric(
                 value = value,
                 style = TextStyle(
                     fontFamily = InterTight,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 22.sp,
-                    lineHeight = 24.sp,
-                    letterSpacing = (-0.5).sp,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 25.sp,
+                    lineHeight = 27.sp,
+                    letterSpacing = (-0.7).sp,
                 ),
                 color = colors.ink,
                 durationMs = 480,
@@ -454,14 +581,14 @@ private fun ProfileMetric(
                 contentDescription = if (compact) formatCount(value) else value.toString(),
             )
         }
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(3.dp))
         Text(
             text = label,
             color = colors.inkMuted,
             style = TextStyle(
                 fontFamily = InterTight,
                 fontWeight = FontWeight.Medium,
-                fontSize = 11.5.sp,
+                fontSize = 12.sp,
                 lineHeight = 14.sp,
             ),
         )
@@ -472,12 +599,25 @@ private fun ProfileMetric(
 private fun AchievementsList(
     summary: AchievementSummary,
     gaps: List<MissedDayGap>,
+    animateReveal: Boolean,
     onOpenFreeze: () -> Unit,
     onOpenAchievement: (String, String, String, List<AchievementSession>) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        var previousUnlocked: Boolean? = null
         summary.entries.forEachIndexed { index, entry ->
-            ProfileReveal(index = index) {
+            if (entry.unlocked != previousUnlocked) {
+                val firstSection = previousUnlocked == null
+                previousUnlocked = entry.unlocked
+                if (!firstSection) Spacer(Modifier.height(4.dp))
+                ProfileReveal(index = index, animate = animateReveal) {
+                    MicroLabel(
+                        text = if (entry.unlocked) "EARNED" else "LOCKED",
+                        modifier = Modifier.padding(top = if (firstSection) 0.dp else 4.dp, start = 2.dp),
+                    )
+                }
+            }
+            ProfileReveal(index = index + 1, animate = animateReveal) {
                 when (entry) {
                     is AchievementListEntry.Progressive -> {
                         val achievement = entry.achievement
@@ -523,14 +663,40 @@ private fun AchievementsList(
     }
 }
 
+/** Shared press-scale + ripple feedback for tappable achievement cards. */
+@Composable
+private fun rememberPressModifier(shape: Shape, onClick: (() -> Unit)?): Modifier {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && onClick != null) 0.985f else 1f,
+        animationSpec = tween(durationMillis = 90),
+        label = "profileCardPress",
+    )
+    if (onClick == null) return Modifier
+    return Modifier
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .clip(shape)
+        .clickable(
+            interactionSource = interactionSource,
+            indication = LocalIndication.current,
+            role = Role.Button,
+            onClick = onClick,
+        )
+}
+
 /** Shared staggered rise-in used by all three profile tabs. */
 @Composable
 private fun ProfileReveal(
     index: Int,
+    animate: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { visible = true }
+    var visible by remember { mutableStateOf(!animate) }
+    LaunchedEffect(Unit) { if (!visible) visible = true }
     val delay = (index * 26).coerceAtMost(260)
     val alpha by animateFloatAsState(
         targetValue = if (visible) 1f else 0f,
@@ -561,29 +727,29 @@ private fun ProgressiveAchievementCard(
 ) {
     val colors = WattsTheme.colors
     val cardShape = RoundedCornerShape(26.dp)
+    val active = achievement.achievedCount > 0
     val cardModifier = Modifier
         .fillMaxWidth()
-        .clip(cardShape)
-        .then(
-            if (onClick != null) {
-                Modifier.clickable(role = Role.Button, onClick = onClick)
-            } else {
-                Modifier
-            },
-        )
+        .then(rememberPressModifier(cardShape, onClick))
     WattsCard(modifier = cardModifier, radius = 26.dp) {
         Column(modifier = Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(46.dp)
+                        .size(48.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(colors.surfaceAlt),
+                        .background(
+                            if (active) {
+                                colors.volt.copy(alpha = if (colors.isDark) 0.18f else 0.34f)
+                            } else {
+                                colors.surfaceAlt
+                            },
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = achievement.emoji,
-                        style = TextStyle(fontSize = 23.sp, lineHeight = 26.sp),
+                        style = TextStyle(fontSize = 24.sp, lineHeight = 27.sp),
                     )
                 }
                 Spacer(Modifier.width(12.dp))
@@ -591,7 +757,7 @@ private fun ProgressiveAchievementCard(
                     Text(
                         text = achievement.title,
                         color = colors.ink,
-                        style = WattsType.cardTitle.copy(fontSize = 20.sp, lineHeight = 23.sp),
+                        style = WattsType.cardTitle.copy(fontSize = 21.sp, lineHeight = 24.sp),
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
@@ -827,7 +993,7 @@ private fun AchievementProgressBar(progress: Float) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(6.dp)
+            .height(7.dp)
             .clip(RoundedCornerShape(percent = 50))
             .background(colors.surfaceAlt),
     ) {
@@ -857,6 +1023,7 @@ private fun AchievementCheckpoints(
                 animationSpec = spring(dampingRatio = 0.55f, stiffness = 380f),
                 label = "checkpointScale",
             )
+            val achievedTile = checkpoint.achieved
             val label = when {
                 unit == "days" -> "${checkpoint.threshold}d"
                 checkpoint.threshold >= 1_000 -> formatCompactCount(checkpoint.threshold)
@@ -873,21 +1040,21 @@ private fun AchievementCheckpoints(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(24.dp)
+                        .size(26.dp)
                         .graphicsLayer {
                             scaleX = scale
                             scaleY = scale
                         }
                         .clip(CircleShape)
-                        .background(if (checkpoint.achieved) colors.volt else colors.surfaceAlt)
+                        .background(if (achievedTile) colors.volt else colors.surfaceAlt)
                         .border(
                             width = 1.dp,
-                            color = if (checkpoint.achieved) Color.Transparent else colors.hairline,
+                            color = if (achievedTile) Color.Transparent else colors.hairline,
                             shape = CircleShape,
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (checkpoint.achieved) {
+                    if (achievedTile) {
                         Icon(
                             imageVector = Icons.Rounded.Check,
                             contentDescription = null,
@@ -902,8 +1069,8 @@ private fun AchievementCheckpoints(
                     color = if (checkpoint.achieved) colors.ink else colors.inkMuted,
                     style = TextStyle(
                         fontFamily = JetBrainsMono,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 9.5.sp,
+                        fontWeight = if (checkpoint.achieved) FontWeight.Bold else FontWeight.Medium,
+                        fontSize = 10.sp,
                         lineHeight = 12.sp,
                         letterSpacing = 0.1.sp,
                     ),
@@ -927,37 +1094,37 @@ private fun AchievementBadgeCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .then(
-                if (onClick != null) {
-                    Modifier.clickable(role = Role.Button, onClick = onClick)
-                } else {
-                    Modifier
-                },
-            ),
+            .then(rememberPressModifier(shape, onClick)),
         shape = shape,
         color = colors.surface,
         contentColor = colors.ink,
-        border = if (badge.unlocked && badge.major) {
-            BorderStroke(1.2.dp, colors.volt.copy(alpha = 0.75f))
-        } else {
-            null
+        border = when {
+            badge.unlocked && badge.major -> BorderStroke(1.2.dp, colors.volt.copy(alpha = 0.80f))
+            badge.unlocked -> BorderStroke(1.dp, colors.volt.copy(alpha = 0.38f))
+            else -> null
         },
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 15.dp, vertical = 13.dp),
+                .padding(
+                    start = 15.dp,
+                    end = 15.dp,
+                    top = if (badge.unlocked) 13.dp else 11.dp,
+                    bottom = if (badge.unlocked) 13.dp else 11.dp,
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .size(46.dp)
+                    .size(if (badge.unlocked) 48.dp else 44.dp)
                     .clip(RoundedCornerShape(15.dp))
                     .background(
                         when {
-                            badge.unlocked && badge.major -> colors.volt.copy(alpha = 0.24f)
-                            badge.unlocked -> colors.surfaceAlt
+                            badge.unlocked && badge.major ->
+                                colors.volt.copy(alpha = if (colors.isDark) 0.24f else 0.42f)
+                            badge.unlocked ->
+                                colors.volt.copy(alpha = if (colors.isDark) 0.14f else 0.30f)
                             else -> colors.surfaceAlt.copy(alpha = 0.72f)
                         },
                     ),
@@ -967,7 +1134,7 @@ private fun AchievementBadgeCard(
                     text = if (masked) "?" else badge.emoji,
                     color = if (masked) colors.inkFaint else colors.ink,
                     style = TextStyle(
-                        fontSize = if (masked) 22.sp else 22.sp,
+                        fontSize = 22.sp,
                         lineHeight = 25.sp,
                         fontWeight = if (masked) FontWeight.Black else FontWeight.Normal,
                     ),

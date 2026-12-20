@@ -68,7 +68,7 @@ class DetectorTelemetryTest {
         sessionId = sessionId,
         startedAtWallMs = 1_000_000L,
         startedAtElapsedMs = 0L,
-        appVersion = "0.4.2 (13)",
+        appVersion = "0.4.3 (14)",
         deviceManufacturer = "TestMaker",
         deviceModel = "TestPhone",
         androidSdk = 35,

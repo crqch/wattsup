@@ -144,7 +144,8 @@ object HeatmapCalculator {
         }
         val extraInRange = extraBadges
             .filter { badge ->
-                badge.date != firstDay &&
+                badge.label != "day one" &&
+                    badge.date != firstDay &&
                     !badge.date.isBefore(startDate) &&
                     !badge.date.isAfter(today) &&
                     (effectiveTracking == null || !badge.date.isBefore(effectiveTracking))
@@ -159,7 +160,10 @@ object HeatmapCalculator {
             bestDayReps = bestDayReps,
             currentStreak = currentStreak(workouts, today, effectiveTracking, frozenDates),
             firstDay = firstDay,
-            badges = dayOneBadges + extraInRange,
+            // One pin per day; day one is owned solely by HeatmapCalculator so it never doubles.
+            badges = (dayOneBadges + extraInRange)
+                .filter { it.label != "day one" || it.date == firstDay }
+                .distinctBy { it.date },
         )
     }
 

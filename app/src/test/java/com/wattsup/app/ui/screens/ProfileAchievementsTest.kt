@@ -2,6 +2,8 @@ package com.wattsup.app.ui.screens
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Text
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -20,6 +22,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.wattsup.app.domain.AchievementCelebration
 import com.wattsup.app.domain.AchievementUnlock
 import com.wattsup.app.domain.DashboardCalculator
+import com.wattsup.app.domain.ProfileTab
 import com.wattsup.app.domain.StreakFreeze
 import com.wattsup.app.domain.WeekStart
 import com.wattsup.app.domain.Workout
@@ -399,6 +402,50 @@ class ProfileAchievementsTest {
         composeRule.onNodeWithText("seven straight", substring = true).performClick()
         composeRule.waitForIdle()
         assertEquals("s6", opened)
+    }
+
+    @Test
+    fun profileScrollAndRevealSurviveOpeningSessionAndReturning() {
+        val workouts = listOf(
+            workout("a", today.minusDays(5), 10, sets = listOf(10)),
+            workout("b", today.minusDays(4), 12),
+            workout("c", today.minusDays(3), 14),
+            workout("d", today.minusDays(2), 16),
+            workout("e", today.minusDays(1), 20),
+        )
+        val dashboard = DashboardCalculator.compute(workouts, today, Locale.US, WeekStart.SUNDAY)
+        val uiState = ProfileUiState(ProfileTab.ACHIEVEMENTS)
+        val showDetail = mutableStateOf(false)
+        setContent {
+            if (showDetail.value) {
+                Text("detail stub")
+            } else {
+                ProfileScreen(
+                    dashboard = dashboard,
+                    onBack = {},
+                    onStartWorkout = {},
+                    onOpenWorkout = { showDetail.value = true },
+                    initialTab = ProfileTab.ACHIEVEMENTS,
+                    uiState = uiState,
+                    trackingSince = today.minusDays(5),
+                    today = today,
+                    weekStart = WeekStart.SUNDAY,
+                )
+            }
+        }
+        composeRule.onNodeWithText("first rep").performScrollTo()
+        composeRule.waitForIdle()
+        val scrolled = uiState.scrollState.value
+        assertTrue(scrolled > 0)
+        composeRule.onNodeWithText("first rep").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("detail stub").assertExists()
+
+        composeRule.runOnIdle { showDetail.value = false }
+        composeRule.waitForIdle()
+        assertTrue(uiState.isTabRevealed(ProfileTab.ACHIEVEMENTS))
+        assertEquals(scrolled, uiState.scrollState.value)
+        composeRule.onNodeWithText("first rep").assertExists()
     }
 
     @Test

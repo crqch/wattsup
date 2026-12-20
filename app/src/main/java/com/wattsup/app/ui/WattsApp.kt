@@ -51,6 +51,7 @@ import com.wattsup.app.ui.screens.HistoryDetailScreen
 import com.wattsup.app.ui.screens.HomeScreen
 import com.wattsup.app.ui.screens.OnboardingScreen
 import com.wattsup.app.ui.screens.ProfileScreen
+import com.wattsup.app.ui.screens.ProfileUiState
 import com.wattsup.app.ui.screens.SettingsScreen
 import com.wattsup.app.ui.screens.SummaryScreen
 import com.wattsup.app.ui.screens.WorkoutRoute
@@ -87,8 +88,10 @@ fun WattsApp(viewModel: MainViewModel) {
     val reviewSampleCount by viewModel.recordingSampleCount.collectAsStateWithLifecycle()
     val freezes by viewModel.freezes.collectAsStateWithLifecycle()
     val celebrations by viewModel.celebrations.collectAsStateWithLifecycle()
-    val achievementUi by viewModel.achievementUi.collectAsStateWithLifecycle()
+    val homeHeatmap by viewModel.homeHeatmap.collectAsStateWithLifecycle()
+    val profileLaunch by viewModel.profileLaunch.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val profileUiState = remember(profileLaunch) { ProfileUiState(profileLaunch.tab) }
 
     val driveAuthLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult(),
@@ -169,7 +172,7 @@ fun WattsApp(viewModel: MainViewModel) {
                             onOpenHistory = { viewModel.openHistory(ProfileTab.HISTORY) },
                             onOpenProgress = { viewModel.openHistory(ProfileTab.PROGRESS) },
                             onOpenSettings = viewModel::openSettings,
-                            heatmap = achievementUi.heatmap,
+                            heatmap = homeHeatmap,
                         )
 
                         Screen.Workout -> {
@@ -214,25 +217,30 @@ fun WattsApp(viewModel: MainViewModel) {
                             }
                         }
 
-                        is Screen.History -> ProfileScreen(
-                            dashboard = dashboard,
-                            onBack = viewModel::onBack,
-                            onStartWorkout = viewModel::startWorkout,
-                            onOpenWorkout = viewModel::openWorkoutDetail,
-                            initialTab = screen.initialTab,
-                            profileName = settings.profileName,
-                            profilePhoto = settings.profilePhoto,
-                            freezes = freezes,
-                            onUpdateProfile = viewModel::updateProfile,
-                            onAddFreeze = viewModel::addStreakFreeze,
-                            onRemoveFreeze = viewModel::removeStreakFreeze,
-                            trackingSince = trackingSince,
-                            weekStart = settings.weekStart,
-                            today = today,
-                            sharedWorkoutDates = settings.sharedWorkoutDates,
-                            precomputedAchievements = achievementUi.summary,
-                            precomputedHeatmap = achievementUi.heatmap,
-                        )
+                        is Screen.History -> {
+                            // Full achievement math starts only when the profile is actually on screen.
+                            val achievementUi by viewModel.achievementUi.collectAsStateWithLifecycle()
+                            ProfileScreen(
+                                dashboard = dashboard,
+                                onBack = viewModel::onBack,
+                                onStartWorkout = viewModel::startWorkout,
+                                onOpenWorkout = viewModel::openWorkoutDetail,
+                                initialTab = screen.initialTab,
+                                uiState = profileUiState,
+                                profileName = settings.profileName,
+                                profilePhoto = settings.profilePhoto,
+                                freezes = freezes,
+                                onUpdateProfile = viewModel::updateProfile,
+                                onAddFreeze = viewModel::addStreakFreeze,
+                                onRemoveFreeze = viewModel::removeStreakFreeze,
+                                trackingSince = trackingSince,
+                                weekStart = settings.weekStart,
+                                today = today,
+                                sharedWorkoutDates = settings.sharedWorkoutDates,
+                                precomputedAchievements = achievementUi.summary.takeIf { achievementUi.loaded },
+                                precomputedHeatmap = achievementUi.heatmap.takeIf { achievementUi.loaded },
+                            )
+                        }
 
                         is Screen.HistoryDetail -> {
                             val workout = dashboard.workouts.firstOrNull { it.id == screen.workoutId }

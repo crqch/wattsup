@@ -307,7 +307,7 @@ data class AchievementSummary(
     fun heatmapBadges(): List<HeatmapBadge> {
         val bestByDate = LinkedHashMap<LocalDate, AchievementUnlock>()
         unlocks
-            .filter { it.achievementId != "day_one" }
+            .filter { it.achievementId != "day_one" && it.label != "day one" }
             .forEach { unlock ->
                 val current = bestByDate[unlock.date]
                 if (current == null || priority(unlock) >= priority(current)) {
@@ -642,18 +642,18 @@ object AchievementCalculator {
         val progressives = listOf(streakProgressive, dailyProgressive, lifetimeProgressive)
         val visibleBadges = badges.filter { !it.hidden }
         val hiddenBadges = badges.filter { it.hidden }
-        val allEntries = progressives.map { AchievementListEntry.Progressive(it) } +
+        val allEntries = (progressives.map { AchievementListEntry.Progressive(it) } +
             visibleBadges.map { AchievementListEntry.Badge(it) } +
-            hiddenBadges.map { AchievementListEntry.Badge(it) }
+            hiddenBadges.map { AchievementListEntry.Badge(it) }).distinctBy { it.id }
         // Earned achievements always lead the list; earned visible rows, earned hidden eggs,
         // locked visible rows and locked hidden eggs keep their relative order after that.
         val (earnedEntries, remainingEntries) = allEntries.partition { it.unlocked }
         val entries = earnedEntries + remainingEntries
         return AchievementSummary(
             progressives = progressives,
-            badges = badges,
+            badges = badges.distinctBy { it.id },
             entries = entries,
-            unlocks = unlocks.sortedWith(compareBy({ it.date }, { it.key })),
+            unlocks = unlocks.distinctBy { it.key }.sortedWith(compareBy({ it.date }, { it.key })),
             currentStreak = currentStreak,
             bestStreak = bestStreak,
             totalReps = totalReps,
@@ -776,7 +776,11 @@ object AchievementCalculator {
 
         val sortedWorkouts = parsed.sortedWith(WORKOUT_ORDER)
         val firstDay = effectiveTracking ?: activeDates.firstOrNull()
-        if (firstDay != null && !firstDay.isAfter(today)) add("day_one", firstDay, sessionsOn(firstDay))
+        if (firstDay != null && !firstDay.isAfter(today)) {
+            // Day one is a single-time calendar badge: point it at the first session that day.
+            val firstSession = sessionsOn(firstDay).firstOrNull()?.let(::listOf).orEmpty()
+            add("day_one", firstDay, firstSession)
+        }
         sortedWorkouts.firstOrNull()?.let { add("first_rep", it.date, listOf(it.toSession())) }
 
         val sortedActive = activeDates.toList()
@@ -850,7 +854,10 @@ object AchievementCalculator {
                 add("month_of_movement", dates[19], items.sortedWith(WORKOUT_ORDER).map { it.toSession() })
             }
         }
-        if (sortedActive.size >= 100) add("century_days", sortedActive[99], sessionsOn(sortedActive[99]))
+        if (sortedActive.size >= 100) {
+            val centurySession = sessionsOn(sortedActive[99]).lastOrNull()?.let(::listOf).orEmpty()
+            add("century_days", sortedActive[99], centurySession)
+        }
 
         workoutsByDate.forEach { (date, list) ->
             val timed = list.map { item ->
@@ -897,10 +904,14 @@ object AchievementCalculator {
         }
 
         val shared = sharedWorkoutDates.sorted()
-        if (shared.isNotEmpty()) add("world_push", shared.first(), sessionsOn(shared.first()))
+        if (shared.isNotEmpty()) {
+            val firstShared = sessionsOn(shared.first()).lastOrNull()?.let(::listOf).orEmpty()
+            add("world_push", shared.first(), firstShared)
+        }
         var index = 9
         while (index < shared.size) {
-            add("regular_contributor", shared[index], sessionsOn(shared[index]))
+            val contributed = sessionsOn(shared[index]).lastOrNull()?.let(::listOf).orEmpty()
+            add("regular_contributor", shared[index], contributed)
             index += 10
         }
         return events

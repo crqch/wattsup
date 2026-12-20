@@ -361,6 +361,38 @@ class AchievementsTest {
     }
 
     @Test
+    fun dayOneAppearsOnceAndLinksToTheFirstSession() {
+        val day1 = today.minusDays(3)
+        val day2 = today.minusDays(2)
+        val workouts = listOf(
+            workout("a", day1, 10),
+            workout("b", day1, 5),
+            workout("c", day2, 10),
+        )
+        val summary = AchievementCalculator.compute(
+            workouts = workouts,
+            trackingSince = day1,
+            today = today,
+            weekStart = WeekStart.SUNDAY,
+            zoneId = ZoneOffset.UTC,
+        )
+        assertEquals(1, summary.entries.count { it.id == "day_one" })
+        assertEquals(1, summary.badges.count { it.id == "day_one" })
+        assertEquals(1, summary.unlocks.count { it.achievementId == "day_one" })
+        val dayOne = badge(summary, "day_one")
+        assertEquals(listOf("a"), dayOne.sessions.map { it.workoutId })
+        val heatmap = HeatmapCalculator.compute(
+            workouts = workouts,
+            today = today,
+            weekStart = WeekStart.SUNDAY,
+            trackingSince = day1,
+            scrollableHistory = true,
+            extraBadges = summary.heatmapBadges(),
+        )
+        assertEquals(1, heatmap.badges.count { it.label == "day one" })
+    }
+
+    @Test
     fun streakProgressiveSessionsListEachMilestoneDate() {
         val start = today.minusDays(6)
         val workouts = (0..6).map { offset ->

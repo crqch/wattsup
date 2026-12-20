@@ -10,13 +10,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
@@ -25,6 +23,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -43,7 +42,7 @@ import com.wattsup.app.ui.theme.WattsTheme
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlinx.coroutines.flow.first
+import kotlin.math.roundToInt
 
 internal data class HeatmapMonthLabel(val column: Int, val label: String)
 
@@ -117,17 +116,17 @@ fun PushupHeatmapGrid(
         val visibleColumns = minOf(columns, HeatmapCalculator.DEFAULT_WEEKS)
         val slotWidth = totalWidth / visibleColumns
         val contentWidth = slotWidth * columns
-        val scrollState = rememberScrollState()
+        val density = LocalDensity.current
+        // Start the horizontal window pinned to the newest week on the very first frame,
+        // instead of painting at scroll 0 (current day on the right) and jumping to the end.
+        val maxScrollPx = with(density) {
+            (contentWidth - totalWidth).toPx().roundToInt().coerceAtLeast(0)
+        }
+        val scrollState = remember(columns, maxScrollPx) { ScrollState(maxScrollPx) }
         val monthLabels = remember(heatmap) { heatmapMonthLabels(heatmap) }
         val gap = 3.dp
         val stepY = gridHeight / 7f
         val cellSize = minOf(slotWidth - gap, stepY - gap).coerceAtLeast(1.dp)
-        LaunchedEffect(columns, totalWidth) {
-            if (columns > visibleColumns) {
-                snapshotFlow { scrollState.maxValue }.first { it > 0 }
-                scrollState.scrollTo(scrollState.maxValue)
-            }
-        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
