@@ -677,11 +677,22 @@ class FlowTest {
                 onBack = {},
                 onShare = { shared += it },
                 onDelete = { deleted += 1 },
+                achievements = listOf(
+                    com.wattsup.app.domain.SessionAchievement(
+                        key = "badge:set_of_twenty:wed",
+                        emoji = "🔥",
+                        label = "set of twenty",
+                        description = "completed a single set of 20+ reps",
+                        major = true,
+                    ),
+                ),
             )
         }
 
         composeRule.onNodeWithText("PERSONAL BEST").assertIsDisplayed()
         composeRule.onNodeWithText("WORKOUT").assertDoesNotExist()
+        composeRule.onNodeWithText("ACHIEVEMENTS EARNED").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("set of twenty").assertExists()
         composeRule.onNodeWithText("share result").performScrollTo().performClick()
         settle()
         assertEquals(listOf(selected), shared)

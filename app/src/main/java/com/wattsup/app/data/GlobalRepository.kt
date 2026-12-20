@@ -53,15 +53,19 @@ class GlobalRepository(
     private val api: GlobalApi,
     private val scope: CoroutineScope,
 ) {
-    private val sseClient: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        // Server sends a heartbeat every 20 s by default; 45 s detects silent dead streams.
-        .readTimeout(45, TimeUnit.SECONDS)
-        .retryOnConnectionFailure(true)
-        .build()
+    private val sseClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            // Server sends a heartbeat every 20 s by default; 45 s detects silent dead streams.
+            .readTimeout(45, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
+    }
 
     private val _state = MutableStateFlow(GlobalUiState(connection = ConnectionState.CONNECTING))
     val state: StateFlow<GlobalUiState> = _state.asStateFlow()
+    private val _cacheLoaded = MutableStateFlow(false)
+    val cacheLoaded: StateFlow<Boolean> = _cacheLoaded.asStateFlow()
 
     private val drainMutex = Mutex()
 
@@ -122,6 +126,7 @@ class GlobalRepository(
                 lastUpdatedAt = initial.cachedGlobalAt,
             )
         }
+        _cacheLoaded.value = true
 
         var firstUrl = true
         settingsRepository.settings

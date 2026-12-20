@@ -18,6 +18,27 @@ object ProfilePhotoStore {
     private const val PREFIX = "avatar_"
     const val TARGET_SIZE = 512
 
+    // Small in-memory cache so returning from a workout detail never flashes the monogram while
+    // the same profile picture decodes again.
+    private val bitmapCache = object : LinkedHashMap<String, Bitmap>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?): Boolean =
+            size > 4
+    }
+
+    fun cachedBitmap(ref: String): Bitmap? = synchronized(bitmapCache) {
+        if (ref.isBlank()) null else bitmapCache[ref]
+    }
+
+    private fun cacheBitmap(ref: String, bitmap: Bitmap) {
+        if (ref.isBlank()) return
+        synchronized(bitmapCache) { bitmapCache[ref] = bitmap }
+    }
+
+    private fun forgetBitmap(ref: String) {
+        if (ref.isBlank()) return
+        synchronized(bitmapCache) { bitmapCache.remove(ref) }
+    }
+
     fun fileFor(context: Context, ref: String): File? {
         if (ref.isBlank() || ref.contains('/') || ref.contains(':')) return null
         return File(File(context.filesDir, DIR), ref).takeIf { it.isFile }
@@ -40,20 +61,23 @@ object ProfilePhotoStore {
             FileOutputStream(File(dir, name)).use { stream ->
                 bitmap.compress(Bitmap.CompressFormat.JPEG, 90, stream)
             }
-            bitmap.recycle()
+            cacheBitmap(name, bitmap)
+            cacheBitmap(trimmed, bitmap)
             name
         }.getOrNull()
     }
 
     /** Deletes a stored picture; safe to call with blank or already-missing references. */
     fun delete(context: Context, ref: String) {
+        forgetBitmap(ref)
         fileFor(context, ref)?.delete()
     }
 
     /** Decodes a stored filename or picked URI into a downscaled bitmap; null when unavailable. */
     fun decode(context: Context, ref: String, maxSize: Int = TARGET_SIZE): Bitmap? {
         if (ref.isBlank()) return null
-        return runCatching {
+        cachedBitmap(ref)?.let { return it }
+        val decoded = runCatching {
             val stored = fileFor(context, ref)
             when {
                 stored != null -> decodeFile(stored, maxSize)
@@ -61,7 +85,9 @@ object ProfilePhotoStore {
                     decodeUri(context, Uri.parse(ref), maxSize)
                 else -> null
             }
-        }.getOrNull()
+        }.getOrNull() ?: return null
+        cacheBitmap(ref, decoded)
+        return decoded
     }
 
     private fun decodeUri(context: Context, uri: Uri, maxSize: Int): Bitmap? {

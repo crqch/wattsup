@@ -285,6 +285,15 @@ data class AchievementCelebration(
     val animationKey: String get() = unlock.key
 }
 
+/** One achievement earned inside a specific workout session, shown on the session detail screen. */
+data class SessionAchievement(
+    val key: String,
+    val emoji: String,
+    val label: String,
+    val description: String,
+    val major: Boolean = false,
+)
+
 data class AchievementSummary(
     val progressives: List<ProgressiveAchievement>,
     val badges: List<AchievementBadge>,
@@ -302,6 +311,65 @@ data class AchievementSummary(
 ) {
     val earnedTotal: Int get() = checkpointsEarned + badgesEarned
     val total: Int get() = checkpointsTotal + badgesTotal
+
+    /** Achievements and progressive milestones whose producing session is [workoutId]. */
+    fun achievementsForSession(workoutId: String): List<SessionAchievement> {
+        val out = ArrayList<SessionAchievement>()
+        progressives.forEach { achievement ->
+            val session = achievement.sessions.firstOrNull { it.workoutId == workoutId } ?: return@forEach
+            val milestones = session.milestone.split(" · ").filter { it.isNotBlank() }
+            if (milestones.isEmpty()) {
+                out += SessionAchievement(
+                    key = "progressive:${achievement.id}:$workoutId",
+                    emoji = achievement.emoji,
+                    label = achievement.title,
+                    description = achievement.description,
+                )
+                return@forEach
+            }
+            milestones.forEach { milestone ->
+                val checkpoint = achievement.checkpoints.firstOrNull { it.title == milestone }
+                if (checkpoint != null) {
+                    out += SessionAchievement(
+                        key = "progressive:${achievement.id}:${checkpoint.threshold}:$workoutId",
+                        emoji = checkpoint.emoji,
+                        label = checkpoint.title,
+                        description = progressiveCheckpointDescription(achievement.id, checkpoint.threshold),
+                        major = checkpoint.major,
+                    )
+                } else {
+                    out += SessionAchievement(
+                        key = "progressive:${achievement.id}:$milestone:$workoutId",
+                        emoji = achievement.emoji,
+                        label = milestone,
+                        description = achievement.description,
+                    )
+                }
+            }
+        }
+        badges.forEach { badge ->
+            if (badge.sessions.any { it.workoutId == workoutId }) {
+                out += SessionAchievement(
+                    key = "badge:${badge.id}:$workoutId",
+                    emoji = badge.emoji,
+                    label = badge.label,
+                    description = badge.description,
+                    major = badge.major,
+                )
+            }
+        }
+        return out.distinctBy { it.key }
+            .sortedWith(compareByDescending<SessionAchievement> { it.major }.thenBy { it.label })
+    }
+
+    private fun progressiveCheckpointDescription(id: String, threshold: Int): String {
+        val formatted = String.format(Locale.US, "%,d", threshold)
+        return when (id) {
+            "streak" -> "$formatted-day streak"
+            "daily_reps" -> "$formatted+ reps in one day"
+            else -> "$formatted lifetime reps"
+        }
+    }
 
     /** One highest-priority unlock badge per date for the heatmap (day one is added separately). */
     fun heatmapBadges(): List<HeatmapBadge> {

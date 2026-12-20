@@ -361,6 +361,30 @@ class AchievementsTest {
     }
 
     @Test
+    fun sessionAchievementsListMilestonesAndBadgesForThatWorkout() {
+        val day = today.minusDays(1)
+        val solo = workout("solo", day, reps = 30, sets = listOf(10, 20))
+        val summary = AchievementCalculator.compute(
+            workouts = listOf(solo),
+            trackingSince = day,
+            today = today,
+            weekStart = WeekStart.SUNDAY,
+            zoneId = ZoneOffset.UTC,
+        )
+        val earned = summary.achievementsForSession("solo")
+        val labels = earned.map { it.label }.toSet()
+        assertTrue("day one" in labels)
+        assertTrue("first rep" in labels)
+        assertTrue("set of twenty" in labels)
+        assertTrue("double digits" in labels)
+        assertTrue("quarter century" in labels)
+        assertTrue("personal best" in labels)
+        assertEquals("25+ reps in one day", earned.first { it.label == "quarter century" }.description)
+        assertTrue(earned.first { it.label == "set of twenty" }.major)
+        assertTrue(summary.achievementsForSession("missing").isEmpty())
+    }
+
+    @Test
     fun dayOneAppearsOnceAndLinksToTheFirstSession() {
         val day1 = today.minusDays(3)
         val day2 = today.minusDays(2)

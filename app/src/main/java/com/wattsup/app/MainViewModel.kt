@@ -73,7 +73,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -136,6 +135,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     private val reviewMutex = Mutex()
     private val launchAtMs = System.currentTimeMillis()
     private val seedJob: Job
+    private val dashboardReady = MutableStateFlow(false)
 
     val settings: StateFlow<Settings> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, Settings())
@@ -147,10 +147,10 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val dashboard: StateFlow<DashboardData> = combine(
-        workouts,
+        workoutRepository.workouts,
         _today,
-        settings.map { it.weekStart }.distinctUntilChanged(),
-        freezes,
+        settingsRepository.settings.map { it.weekStart }.distinctUntilChanged(),
+        streakFreezeRepository.freezes,
     ) { list, today, weekStart, freezeList ->
         DashboardCalculator.compute(
             workouts = list,
@@ -158,7 +158,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             locale = Locale.getDefault(),
             weekStart = weekStart,
             frozenDates = StreakCalculator.frozenDates(freezeList),
-        )
+        ).also { dashboardReady.value = true }
     }.flowOn(Dispatchers.Default).stateIn(
         viewModelScope,
         SharingStarted.Eagerly,
@@ -168,35 +168,16 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     val global: StateFlow<GlobalUiState> = globalRepository.state
         .stateIn(viewModelScope, SharingStarted.Eagerly, GlobalUiState(ConnectionState.CONNECTING))
 
-    /** Home only needs the cheap base heatmap; full achievement math waits until profile opens. */
-    val homeHeatmap: StateFlow<PushupHeatmap> = combine(
-        workouts,
-        freezes,
-        _today,
-        settings.map { HeatmapSettingsInput(it.trackingSince, it.weekStart) }.distinctUntilChanged(),
-    ) { list, freezeList, today, input ->
-        val trackingSince = input.trackingSince.takeIf { it.isNotBlank() }
-            ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-        HeatmapCalculator.compute(
-            workouts = list,
-            today = today,
-            weeks = HeatmapCalculator.DEFAULT_WEEKS,
-            weekStart = input.weekStart,
-            trackingSince = trackingSince,
-            scrollableHistory = true,
-            frozenDates = StreakCalculator.frozenDates(freezeList),
-        )
-    }.flowOn(Dispatchers.Default).stateIn(
-        viewModelScope,
-        SharingStarted.Eagerly,
-        emptyHeatmap(),
-    )
-
+    /**
+     * One off-main calculation warms both Profile and Home (including heatmap achievement pins)
+     * while the branded startup screen is visible, then stays cached for instant navigation.
+     */
     val achievementUi: StateFlow<AchievementUiState> = combine(
-        workouts,
-        freezes,
+        workoutRepository.workouts,
+        streakFreezeRepository.freezes,
         _today,
-        settings.map { AchievementSettingsInput(it.trackingSince, it.weekStart, it.sharedWorkoutDates) }
+        settingsRepository.settings
+            .map { AchievementSettingsInput(it.trackingSince, it.weekStart, it.sharedWorkoutDates) }
             .distinctUntilChanged(),
     ) { list, freezeList, today, input ->
         val trackingSince = input.trackingSince.takeIf { it.isNotBlank() }
@@ -220,20 +201,27 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             extraBadges = summary.heatmapBadges(),
         )
         AchievementUiState(summary = summary, heatmap = heatmap, loaded = true)
-    }.flowOn(Dispatchers.Default)
-        // Warm the cache just after the first launch frame so opening Profile is instant.
-        .onStart { delay(250L) }
-        .stateIn(
-            viewModelScope,
-            SharingStarted.Eagerly,
-            AchievementUiState(
-                summary = AchievementCalculator.compute(emptyList(), today = LocalDate.now()),
-                heatmap = emptyHeatmap(),
-                loaded = false,
-            ),
-        )
+    }.flowOn(Dispatchers.Default).stateIn(
+        viewModelScope,
+        SharingStarted.Eagerly,
+        AchievementUiState(
+            summary = AchievementCalculator.compute(emptyList(), today = LocalDate.now()),
+            heatmap = emptyHeatmap(),
+            loaded = false,
+        ),
+    )
 
     val navStack: StateFlow<List<Screen>> = _navStack.asStateFlow()
+
+    /** True once settings, dashboard, global cache and achievements are ready to render. */
+    val startupReady: StateFlow<Boolean> = combine(
+        _navStack,
+        achievementUi,
+        dashboardReady,
+        globalRepository.cacheLoaded,
+    ) { stack, ui, dataReady, cacheReady ->
+        stack.isNotEmpty() && ui.loaded && dataReady && cacheReady
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     private fun setNavStack(newStack: List<Screen>) {
         val oldStack = _navStack.value
@@ -320,7 +308,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 val historicalFreezes = storedFreezes.filter { it.createdAt <= launchAtMs }
                 if (historical.isNotEmpty()) {
                     // Let the launch frame and home count-up settle before scanning old history.
-                    delay(1_200L)
+                    delay(1_800L)
                     seedSeenAchievements(historical, historicalFreezes, initialSettings)
                 }
             }
@@ -1210,11 +1198,6 @@ private data class AchievementSettingsInput(
     val trackingSince: String,
     val weekStart: WeekStart,
     val sharedWorkoutDates: List<LocalDate>,
-)
-
-private data class HeatmapSettingsInput(
-    val trackingSince: String,
-    val weekStart: WeekStart,
 )
 
 private fun emptyHeatmap(): PushupHeatmap = HeatmapCalculator.compute(

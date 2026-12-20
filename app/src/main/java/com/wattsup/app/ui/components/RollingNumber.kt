@@ -1,5 +1,6 @@
 package com.wattsup.app.ui.components
 
+import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -15,8 +16,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
@@ -64,10 +67,10 @@ import kotlin.math.sign
  * target values, so proportional fonts such as Plus Jakarta Sans do not jitter horizontally while
  * digits change. The final settled frame is the exact formatted target.
  *
- * Motion cues stay cheap enough for several counters to roll at once: velocity drives the drum
- * tilt and shading without per-frame render effects or extra text samples. A recomposition with
- * an unchanged [value] never restarts the roll, and a value change mid-flight continues from the
- * currently displayed point.
+ * Blur uses a hardware anisotropic [BlurEffect] (vertical radius scaled by pixel velocity) on
+ * Android 12+; older releases fall back to a small directional trail drawn on the canvas. A
+ * recomposition with an unchanged [value] never restarts the roll, and a value change mid-flight
+ * continues from the currently displayed point.
  *
  * Semantics are replaced by one node exposing [contentDescription] or the final formatted value,
  * so screen readers never hear intermediate values or individual digit cells.
@@ -181,6 +184,7 @@ fun RollingNumber(
     }
     // Cap the smear so fast multi-value rolls read as a vertical streak instead of disappearing.
     val maxBlurPx = min(boxHeightPx * 0.20f, fontSizePx * 0.14f).coerceAtLeast(1f)
+    val useRenderEffect = remember { Build.VERSION.SDK_INT >= 31 }
     val cameraDistancePx = CAMERA_DISTANCE_DP * density.density
 
     Box(
@@ -214,12 +218,24 @@ fun RollingNumber(
                     if (rolling) {
                         val velocity = animated.velocity
                         val blur = motionBlurRadiusPx(velocity, boxHeightPx, maxBlurPx)
+                        if (useRenderEffect) {
+                            renderEffect = if (blur >= MIN_BLUR_PX) {
+                                BlurEffect(
+                                    max(0.1f, blur * 0.06f),
+                                    blur,
+                                    TileMode.Decal,
+                                )
+                            } else {
+                                null
+                            }
+                        }
                         val depth = rollDepthAmount(blur, maxBlurPx)
                         val direction = rollDirection(velocity, targetFloat - displayed)
                         rotationX = direction * MAX_ROLL_TILT_DEGREES * depth
                         cameraDistance = cameraDistancePx
                         clip = true
                     } else {
+                        renderEffect = null
                         rotationX = 0f
                         clip = false
                     }
@@ -231,7 +247,9 @@ fun RollingNumber(
             val highText = formatter(change.high)
             if (lowText == highText) return@Canvas
             val velocity = animated.velocity
-            val depth = rollDepthAmount(motionBlurRadiusPx(velocity, boxHeightPx, maxBlurPx), maxBlurPx)
+            val blurPx = motionBlurRadiusPx(velocity, boxHeightPx, maxBlurPx)
+            val depth = rollDepthAmount(blurPx, maxBlurPx)
+            val trailDirection = sign(velocity).let { if (it == 0f) 1f else it }
             val diff = rollingTextDiff(lowText, highText)
             if (diff.sameLength) {
                 val lowLayout = measurer.measure(lowText, tabularStyle, softWrap = false, maxLines = 1)
@@ -242,6 +260,22 @@ fun RollingNumber(
                 val regionRight = (layoutLeft + middle.endInclusive).coerceIn(regionLeft, size.width)
                 if (regionRight <= regionLeft) return@Canvas
                 clipRect(left = regionLeft, top = 0f, right = regionRight, bottom = size.height) {
+                    if (!useRenderEffect && blurPx >= MIN_BLUR_PX) {
+                        val samples = 4
+                        for (index in samples downTo 1) {
+                            val t = index / samples.toFloat()
+                            val alpha = 0.22f * (1f - t * 0.65f)
+                            drawSelectiveRollingFrame(
+                                displayed = displayed,
+                                lowLayout = lowLayout,
+                                highLayout = highLayout,
+                                pitchPx = boxHeightPx,
+                                extraY = trailDirection * t * blurPx,
+                                alpha = alpha,
+                                color = color,
+                            )
+                        }
+                    }
                     drawSelectiveRollingFrame(
                         displayed = displayed,
                         lowLayout = lowLayout,
@@ -255,6 +289,23 @@ fun RollingNumber(
                 }
             } else {
                 clipRect(left = 0f, top = 0f, right = size.width, bottom = size.height) {
+                    if (!useRenderEffect && blurPx >= MIN_BLUR_PX) {
+                        val samples = 4
+                        for (index in samples downTo 1) {
+                            val t = index / samples.toFloat()
+                            val alpha = 0.22f * (1f - t * 0.65f)
+                            drawRollingFrame(
+                                displayed = displayed,
+                                pitchPx = boxHeightPx,
+                                extraY = trailDirection * t * blurPx,
+                                alpha = alpha,
+                                measurer = measurer,
+                                style = tabularStyle,
+                                color = color,
+                                formatter = formatter,
+                            )
+                        }
+                    }
                     drawRollingFrame(
                         displayed = displayed,
                         pitchPx = boxHeightPx,
@@ -315,6 +366,7 @@ private fun cacheRollingValue(scope: String, identity: String, value: Float) {
     }
 }
 
+private const val MIN_BLUR_PX = 0.5f
 private const val MOTION_BLUR_EXPOSURE_SECONDS = 0.022f
 private const val FRACTION_EPSILON = 0.0005f
 

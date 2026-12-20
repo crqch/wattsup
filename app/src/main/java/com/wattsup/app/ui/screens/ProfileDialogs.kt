@@ -78,8 +78,11 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun rememberProfilePhotoBitmap(photo: String): ImageBitmap? {
     val context = LocalContext.current
-    var bitmap by remember(photo, context) { mutableStateOf<ImageBitmap?>(null) }
+    var bitmap by remember(photo, context) {
+        mutableStateOf(ProfilePhotoStore.cachedBitmap(photo)?.asImageBitmap())
+    }
     LaunchedEffect(photo, context) {
+        if (bitmap != null) return@LaunchedEffect
         bitmap = if (photo.isBlank()) {
             null
         } else {

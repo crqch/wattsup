@@ -19,6 +19,7 @@ import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -112,6 +113,13 @@ class SettingsRepository(
      * see existing workouts, so upgrading from 0.1.0 keeps earlier history visible in the calendar.
      */
     suspend fun ensureDefaults() {
+        // Read first: on normal starts every default already exists, so skip the write transaction
+        // that would otherwise contend with the first settings read at launch.
+        val current = dataStore.data.first()
+        val needsDevice = current[Keys.DEVICE_ID].isNullOrBlank()
+        val needsServer = current[Keys.SERVER_URL].isNullOrBlank() && defaultServerUrl.isNotBlank()
+        val needsWeek = current[Keys.WEEK_START].isNullOrBlank()
+        if (!needsDevice && !needsServer && !needsWeek) return
         dataStore.edit { prefs ->
             if (prefs[Keys.DEVICE_ID].isNullOrBlank()) {
                 prefs[Keys.DEVICE_ID] = UUID.randomUUID().toString()

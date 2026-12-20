@@ -12,6 +12,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -58,6 +59,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -327,20 +331,11 @@ fun ProfileScreen(
                         maxLines = 2,
                     )
                     Spacer(Modifier.height(6.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(colors.volt),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = startedLabel,
-                            color = colors.inkMuted,
-                            style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 16.sp),
-                        )
-                    }
+                    Text(
+                        text = startedLabel,
+                        color = colors.inkMuted,
+                        style = WattsType.settingSubtitle.copy(fontSize = 12.5.sp, lineHeight = 16.sp),
+                    )
                 }
                 GhostTextButton(
                     text = "edit",
@@ -364,55 +359,47 @@ fun ProfileScreen(
             )
             Spacer(Modifier.height(16.dp))
 
-            when (currentTab) {
-                ProfileTab.ACHIEVEMENTS -> AchievementsList(
-                    summary = achievements,
+            val swipeThresholdPx = with(LocalDensity.current) { 56.dp.toPx() }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("profileTabContent")
+                    .pointerInput(tabIndex) {
+                        var dragTotal = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = { dragTotal = 0f },
+                            onHorizontalDrag = { _, dragAmount -> dragTotal += dragAmount },
+                            onDragCancel = { dragTotal = 0f },
+                            onDragEnd = {
+                                val target = when {
+                                    dragTotal <= -swipeThresholdPx && tabIndex < ProfileTab.entries.lastIndex ->
+                                        tabIndex + 1
+                                    dragTotal >= swipeThresholdPx && tabIndex > 0 -> tabIndex - 1
+                                    else -> null
+                                }
+                                dragTotal = 0f
+                                if (target != null) {
+                                    state.tabIndex = target
+                                    scope.launch { state.scrollState.scrollTo(0) }
+                                }
+                            },
+                        )
+                    },
+            ) {
+                TabContent(
+                    currentTab = currentTab,
+                    achievements = achievements,
+                    dashboard = dashboard,
                     gaps = gaps,
+                    heatmap = heatmap,
+                    startedLabel = startedLabel,
                     reveal = reveal,
+                    onDayClick = { selectedDay = it },
                     onOpenFreeze = { showFreezeSheet = true },
                     onOpenAchievement = openAchievement,
+                    onOpenWorkout = onOpenWorkout,
+                    onStartWorkout = onStartWorkout,
                 )
-                ProfileTab.HISTORY -> {
-                    if (dashboard.workouts.isEmpty()) {
-                        ProfileReveal(progress = reveal, index = 0) {
-                            ProfileEmpty(onStartWorkout = onStartWorkout)
-                        }
-                    } else {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            ProfileReveal(progress = reveal, index = 0) {
-                                Last7DaysCard(dashboard)
-                            }
-                            var revealIndex = 1
-                            dashboard.groups.forEach { group ->
-                                Spacer(Modifier.height(20.dp))
-                                MicroLabel(text = group.label)
-                                Spacer(Modifier.height(9.dp))
-                                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                                    group.workouts.forEach { workout ->
-                                        ProfileReveal(progress = reveal, index = revealIndex) {
-                                            HistoryWorkoutCard(
-                                                workout = workout,
-                                                onClick = { onOpenWorkout(workout.id) },
-                                            )
-                                        }
-                                        revealIndex += 1
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                ProfileTab.PROGRESS -> {
-                    ProfileReveal(progress = reveal, index = 0) {
-                        HistoryHeatmapCard(
-                            heatmap = heatmap,
-                            startedLabel = startedLabel,
-                            onDayClick = { selectedDay = it },
-                        )
-                    }
-                }
             }
             Spacer(Modifier.height(28.dp))
         }
@@ -456,6 +443,73 @@ fun ProfileScreen(
             onOpenWorkout = onOpenWorkout,
             onDismiss = { sessionSheet = null },
         )
+    }
+}
+
+@Composable
+private fun TabContent(
+    currentTab: ProfileTab,
+    achievements: AchievementSummary,
+    dashboard: DashboardData,
+    gaps: List<MissedDayGap>,
+    heatmap: PushupHeatmap,
+    startedLabel: String,
+    reveal: Animatable<Float, AnimationVector1D>,
+    onDayClick: (HeatmapDay) -> Unit,
+    onOpenFreeze: () -> Unit,
+    onOpenAchievement: (String, String, String, List<AchievementSession>) -> Unit,
+    onOpenWorkout: (String) -> Unit,
+    onStartWorkout: () -> Unit,
+) {
+    when (currentTab) {
+        ProfileTab.ACHIEVEMENTS -> AchievementsList(
+            summary = achievements,
+            gaps = gaps,
+            reveal = reveal,
+            onOpenFreeze = onOpenFreeze,
+            onOpenAchievement = onOpenAchievement,
+        )
+        ProfileTab.HISTORY -> {
+            if (dashboard.workouts.isEmpty()) {
+                ProfileReveal(progress = reveal, index = 0) {
+                    ProfileEmpty(onStartWorkout = onStartWorkout)
+                }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    ProfileReveal(progress = reveal, index = 0) {
+                        Last7DaysCard(dashboard)
+                    }
+                    var revealIndex = 1
+                    dashboard.groups.forEach { group ->
+                        Spacer(Modifier.height(20.dp))
+                        MicroLabel(text = group.label)
+                        Spacer(Modifier.height(9.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                            group.workouts.forEach { workout ->
+                                ProfileReveal(progress = reveal, index = revealIndex) {
+                                    HistoryWorkoutCard(
+                                        workout = workout,
+                                        onClick = { onOpenWorkout(workout.id) },
+                                    )
+                                }
+                                revealIndex += 1
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        ProfileTab.PROGRESS -> {
+            ProfileReveal(progress = reveal, index = 0) {
+                HistoryHeatmapCard(
+                    heatmap = heatmap,
+                    startedLabel = startedLabel,
+                    onDayClick = onDayClick,
+                )
+            }
+        }
     }
 }
 

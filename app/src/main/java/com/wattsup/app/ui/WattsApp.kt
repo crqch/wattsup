@@ -57,6 +57,7 @@ import com.wattsup.app.ui.screens.SummaryScreen
 import com.wattsup.app.ui.screens.WorkoutRoute
 import com.wattsup.app.ui.components.AchievementCelebrationOverlay
 import com.wattsup.app.ui.components.LocalRollingNumberScope
+import com.wattsup.app.ui.components.StartupLoadingScreen
 import com.wattsup.app.ui.components.screenRollingScope
 import com.wattsup.app.ui.theme.WattsTheme
 import com.wattsup.app.util.shareWorkoutText
@@ -88,7 +89,8 @@ fun WattsApp(viewModel: MainViewModel) {
     val reviewSampleCount by viewModel.recordingSampleCount.collectAsStateWithLifecycle()
     val freezes by viewModel.freezes.collectAsStateWithLifecycle()
     val celebrations by viewModel.celebrations.collectAsStateWithLifecycle()
-    val homeHeatmap by viewModel.homeHeatmap.collectAsStateWithLifecycle()
+    val achievementUi by viewModel.achievementUi.collectAsStateWithLifecycle()
+    val startupReady by viewModel.startupReady.collectAsStateWithLifecycle()
     val profileLaunch by viewModel.profileLaunch.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val profileUiState = remember(profileLaunch) { ProfileUiState(profileLaunch.tab) }
@@ -172,7 +174,7 @@ fun WattsApp(viewModel: MainViewModel) {
                             onOpenHistory = { viewModel.openHistory(ProfileTab.HISTORY) },
                             onOpenProgress = { viewModel.openHistory(ProfileTab.PROGRESS) },
                             onOpenSettings = viewModel::openSettings,
-                            heatmap = homeHeatmap,
+                            heatmap = achievementUi.heatmap,
                         )
 
                         Screen.Workout -> {
@@ -217,33 +219,32 @@ fun WattsApp(viewModel: MainViewModel) {
                             }
                         }
 
-                        is Screen.History -> {
-                            // Full achievement math starts only when the profile is actually on screen.
-                            val achievementUi by viewModel.achievementUi.collectAsStateWithLifecycle()
-                            ProfileScreen(
-                                dashboard = dashboard,
-                                onBack = viewModel::onBack,
-                                onStartWorkout = viewModel::startWorkout,
-                                onOpenWorkout = viewModel::openWorkoutDetail,
-                                initialTab = screen.initialTab,
-                                uiState = profileUiState,
-                                profileName = settings.profileName,
-                                profilePhoto = settings.profilePhoto,
-                                freezes = freezes,
-                                onUpdateProfile = viewModel::updateProfile,
-                                onAddFreeze = viewModel::addStreakFreeze,
-                                onRemoveFreeze = viewModel::removeStreakFreeze,
-                                trackingSince = trackingSince,
-                                weekStart = settings.weekStart,
-                                today = today,
-                                sharedWorkoutDates = settings.sharedWorkoutDates,
-                                precomputedAchievements = achievementUi.summary.takeIf { achievementUi.loaded },
-                                precomputedHeatmap = achievementUi.heatmap.takeIf { achievementUi.loaded },
-                            )
-                        }
+                        is Screen.History -> ProfileScreen(
+                            dashboard = dashboard,
+                            onBack = viewModel::onBack,
+                            onStartWorkout = viewModel::startWorkout,
+                            onOpenWorkout = viewModel::openWorkoutDetail,
+                            initialTab = screen.initialTab,
+                            uiState = profileUiState,
+                            profileName = settings.profileName,
+                            profilePhoto = settings.profilePhoto,
+                            freezes = freezes,
+                            onUpdateProfile = viewModel::updateProfile,
+                            onAddFreeze = viewModel::addStreakFreeze,
+                            onRemoveFreeze = viewModel::removeStreakFreeze,
+                            trackingSince = trackingSince,
+                            weekStart = settings.weekStart,
+                            today = today,
+                            sharedWorkoutDates = settings.sharedWorkoutDates,
+                            precomputedAchievements = achievementUi.summary,
+                            precomputedHeatmap = achievementUi.heatmap,
+                        )
 
                         is Screen.HistoryDetail -> {
                             val workout = dashboard.workouts.firstOrNull { it.id == screen.workoutId }
+                            val sessionAchievements = remember(achievementUi.summary, screen.workoutId) {
+                                achievementUi.summary.achievementsForSession(screen.workoutId)
+                            }
                             HistoryDetailScreen(
                                 workout = workout,
                                 isPersonalBest = workout?.let {
@@ -252,6 +253,7 @@ fun WattsApp(viewModel: MainViewModel) {
                                 onBack = viewModel::onBack,
                                 onShare = { shareWorkout(context, it) },
                                 onDelete = { viewModel.deleteWorkout(screen.workoutId) },
+                                achievements = sessionAchievements,
                             )
                         }
 
@@ -321,13 +323,8 @@ fun WattsApp(viewModel: MainViewModel) {
                 modifier = Modifier.fillMaxSize(),
                 color = colors.paper,
             ) {
-                if (navStack.isEmpty()) {
-                    // First frame while DataStore loads the onboarded flag: plain paper, no flash.
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(colors.paper),
-                    )
+                if (navStack.isEmpty() || !startupReady) {
+                    StartupLoadingScreen(modifier = Modifier.fillMaxSize())
                 } else {
                     Box(modifier = Modifier.fillMaxSize()) {
                         val previousStack = navStack.dropLast(1)

@@ -41,6 +41,7 @@ import com.wattsup.app.domain.ArchitectureReport
 import com.wattsup.app.ui.components.MicroLabel
 import com.wattsup.app.ui.components.PillButton
 import com.wattsup.app.ui.components.RadialGlow
+import com.wattsup.app.ui.components.StartupLoadingScreen
 import com.wattsup.app.ui.theme.InterTight
 import com.wattsup.app.ui.theme.JetBrainsMono
 import com.wattsup.app.ui.theme.WattsTheme
@@ -62,9 +63,7 @@ private const val KEY_COMPATIBLE = "compatible"
 fun ArchitectureGate(viewModel: MainViewModel) {
     val context = LocalContext.current
     val updateTime = remember(context) {
-        runCatching {
-            context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
-        }.getOrDefault(0L)
+        runCatching { java.io.File(context.applicationInfo.sourceDir).lastModified() }.getOrDefault(0L)
     }
     var report by remember(context, updateTime) {
         val prefs = context.getSharedPreferences(ARCHITECTURE_PREFS, Context.MODE_PRIVATE)
@@ -102,11 +101,7 @@ fun ArchitectureGate(viewModel: MainViewModel) {
     when (val current = report) {
         null -> {
             WattsTheme(darkTheme = isSystemInDarkTheme()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(WattsTheme.colors.paper),
-                )
+                StartupLoadingScreen()
             }
         }
 

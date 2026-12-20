@@ -11,9 +11,13 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -453,6 +457,34 @@ class ProfileAchievementsTest {
         assertTrue(uiState.isTabRevealed(ProfileTab.ACHIEVEMENTS))
         assertEquals(scrolled, uiState.scrollState.value)
         composeRule.onNodeWithText("first rep").assertExists()
+    }
+
+    @Test
+    fun profileTabsSwitchWithHorizontalSwipe() {
+        val workouts = listOf(
+            workout("a", today.minusDays(1), 10),
+        )
+        val dashboard = DashboardCalculator.compute(workouts, today, Locale.US, WeekStart.SUNDAY)
+        setContent {
+            ProfileScreen(
+                dashboard = dashboard,
+                onBack = {},
+                onStartWorkout = {},
+                onOpenWorkout = {},
+                trackingSince = today.minusDays(1),
+                today = today,
+                weekStart = WeekStart.SUNDAY,
+            )
+        }
+        composeRule.onNodeWithTag("profileTabContent").performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("last 7 days").assertExists()
+        composeRule.onNodeWithTag("profileTabContent").performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("your progress").assertExists()
+        composeRule.onNodeWithTag("profileTabContent").performTouchInput { swipeRight() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("last 7 days").assertExists()
     }
 
     @Test

@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.wattsup.app.domain.AchievementCalculator
 import com.wattsup.app.domain.ActiveWorkout
 import com.wattsup.app.domain.ConnectionState
 import com.wattsup.app.domain.DashboardCalculator
@@ -578,6 +579,13 @@ class ScreenshotTest {
     @Test
     fun historyDetail() {
         val selected = sampleWorkouts().first { it.localDate == "2026-12-16" }
+        val summary = AchievementCalculator.compute(
+            workouts = sampleWorkouts(),
+            trackingSince = LocalDate.of(2026, 11, 1),
+            today = today,
+            weekStart = WeekStart.SUNDAY,
+            zoneId = ZoneOffset.UTC,
+        )
         setScreen(dark = false) {
             HistoryDetailScreen(
                 workout = selected,
@@ -585,6 +593,7 @@ class ScreenshotTest {
                 onBack = {},
                 onShare = {},
                 onDelete = {},
+                achievements = summary.achievementsForSession(selected.id),
             )
         }
         capture("13-history-detail")
