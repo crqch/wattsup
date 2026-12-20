@@ -68,6 +68,8 @@ object HeatmapCalculator {
         weekStart: WeekStart = WeekStart.SUNDAY,
         trackingSince: LocalDate? = null,
         scrollableHistory: Boolean = false,
+        frozenDates: Set<LocalDate> = emptySet(),
+        extraBadges: List<HeatmapBadge> = emptyList(),
     ): PushupHeatmap {
         val requestedWeeks = weeks.coerceIn(4, MAX_HISTORY_WEEKS)
         val startOfCurrentWeek = startOfWeek(today, weekStart)
@@ -128,7 +130,7 @@ object HeatmapCalculator {
             }
             columns += HeatmapWeek(days)
         }
-        val badges = if (firstDay != null && !firstDay.isBefore(startDate) && !firstDay.isAfter(today)) {
+        val dayOneBadges = if (firstDay != null && !firstDay.isBefore(startDate) && !firstDay.isAfter(today)) {
             listOf(
                 HeatmapBadge(
                     date = firstDay,
@@ -140,6 +142,14 @@ object HeatmapCalculator {
         } else {
             emptyList()
         }
+        val extraInRange = extraBadges
+            .filter { badge ->
+                badge.date != firstDay &&
+                    !badge.date.isBefore(startDate) &&
+                    !badge.date.isAfter(today) &&
+                    (effectiveTracking == null || !badge.date.isBefore(effectiveTracking))
+            }
+            .distinctBy { it.date }
         return PushupHeatmap(
             weeks = columns,
             startDate = startDate,
@@ -147,9 +157,9 @@ object HeatmapCalculator {
             totalReps = totalReps,
             activeDays = activeDays,
             bestDayReps = bestDayReps,
-            currentStreak = currentStreak(workouts, today, effectiveTracking),
+            currentStreak = currentStreak(workouts, today, effectiveTracking, frozenDates),
             firstDay = firstDay,
-            badges = badges,
+            badges = dayOneBadges + extraInRange,
         )
     }
 
@@ -185,10 +195,12 @@ object HeatmapCalculator {
         workouts: List<Workout>,
         today: LocalDate,
         trackingSince: LocalDate?,
+        frozenDates: Set<LocalDate>,
     ): Int {
         val activeDates = workouts.mapNotNull { workout ->
             runCatching { LocalDate.parse(workout.localDate) }.getOrNull()
         }.filter { it <= today && (trackingSince == null || !it.isBefore(trackingSince)) }.toHashSet()
+        activeDates += frozenDates.filter { it <= today && (trackingSince == null || !it.isBefore(trackingSince)) }
         if (activeDates.isEmpty()) return 0
         var cursor = when {
             today in activeDates -> today

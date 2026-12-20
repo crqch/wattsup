@@ -75,7 +75,24 @@ data class Settings(
     val reviewOverlayEnabled: Boolean = false,
     /** Temporary telemetry recording for workout detector sessions. */
     val telemetryRecordingEnabled: Boolean = false,
+    val profileName: String = "",
+    val profileAvatar: String = "",
+    /** Local dates of workouts whose contributions were accepted by the global counter. */
+    val sharedWorkoutDates: List<LocalDate> = emptyList(),
+    /** Unlock keys already shown/celebrated so historical badges are not replayed. */
+    val achievementSeenKeys: Set<String> = emptySet(),
 )
+
+/** A user-chosen no-workout day range that preserves streak continuity. */
+data class StreakFreeze(
+    val id: String,
+    val startDate: LocalDate,
+    val endDate: LocalDate,
+    val reason: String = "",
+    val createdAt: Long = 0L,
+) {
+    val days: Int get() = if (endDate.isBefore(startDate)) 0 else (endDate.toEpochDay() - startDate.toEpochDay() + 1).toInt()
+}
 
 data class Workout(
     val id: String,

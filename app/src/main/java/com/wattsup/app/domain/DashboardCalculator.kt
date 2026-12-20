@@ -20,6 +20,7 @@ object DashboardCalculator {
         today: LocalDate,
         locale: Locale = Locale.US,
         weekStart: WeekStart? = null,
+        frozenDates: Set<LocalDate> = emptySet(),
     ): DashboardData {
         val sorted = workouts.sortedByDescending { it.completedAt }
         val byDate: Map<LocalDate, List<Workout>> = sorted.groupBy { LocalDate.parse(it.localDate) }
@@ -79,7 +80,7 @@ object DashboardCalculator {
             weekReps = weekReps,
             monthReps = monthReps,
             allTimeReps = allTimeReps,
-            streak = streakFrom(repsByDate, today),
+            streak = streakFrom(repsByDate, today, frozenDates),
             weekDays = weekDays,
             last7Days = last7Days,
             groups = groups,
@@ -92,17 +93,21 @@ object DashboardCalculator {
      * Consecutive days with at least one rep, anchored at today when today is active, otherwise
      * at yesterday so a streak stays alive until the end of the current day.
      */
-    fun streakFrom(repsByDate: Map<LocalDate, Int>, today: LocalDate): Int {
-        val activeToday = (repsByDate[today] ?: 0) > 0
+    fun streakFrom(
+        repsByDate: Map<LocalDate, Int>,
+        today: LocalDate,
+        frozenDates: Set<LocalDate> = emptySet(),
+    ): Int {
+        fun active(date: LocalDate): Boolean = (repsByDate[date] ?: 0) > 0 || date in frozenDates
         val yesterday = today.minusDays(1)
         val anchor = when {
-            activeToday -> today
-            (repsByDate[yesterday] ?: 0) > 0 -> yesterday
+            active(today) -> today
+            active(yesterday) -> yesterday
             else -> return 0
         }
         var streak = 0
         var cursor = anchor
-        while ((repsByDate[cursor] ?: 0) > 0) {
+        while (active(cursor)) {
             streak += 1
             cursor = cursor.minusDays(1)
         }
