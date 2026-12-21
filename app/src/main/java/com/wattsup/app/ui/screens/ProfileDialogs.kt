@@ -94,6 +94,8 @@ import com.wattsup.app.ui.components.MicroLabel
 import com.wattsup.app.ui.components.PillButton
 import com.wattsup.app.ui.components.PillStyle
 import com.wattsup.app.ui.components.WattsBottomSheet
+import com.wattsup.app.ui.components.rememberSheetDismiss
+import com.wattsup.app.ui.components.rememberSheetDismissThen
 import com.wattsup.app.ui.theme.InterTight
 import com.wattsup.app.ui.theme.JetBrainsMono
 import com.wattsup.app.ui.theme.WattsTheme
@@ -552,6 +554,8 @@ fun EditProfileDialog(
     var name by remember { mutableStateOf(initialName) }
     var photo by remember { mutableStateOf(initialPhoto) }
     WattsBottomSheet(onDismissRequest = onDismiss) {
+        val dismissSheet = rememberSheetDismiss(onDismiss)
+        val dismissThen = rememberSheetDismissThen()
         Text(
             text = "edit profile",
             style = WattsType.dialogTitle,
@@ -586,14 +590,14 @@ fun EditProfileDialog(
         ) {
             PillButton(
                 text = "cancel",
-                onClick = onDismiss,
+                onClick = dismissSheet,
                 style = PillStyle.Surface,
                 height = 52.dp,
                 modifier = Modifier.weight(1f),
             )
             PillButton(
                 text = "save",
-                onClick = { onSave(name, photo) },
+                onClick = { dismissThen { onSave(name, photo) } },
                 height = 52.dp,
                 modifier = Modifier.weight(1f),
             )
@@ -661,6 +665,8 @@ fun AchievementSessionsSheet(
     val colors = WattsTheme.colors
     val rows = sessions.mapNotNull { session -> workouts[session.workoutId]?.let { session to it } }
     WattsBottomSheet(onDismissRequest = onDismiss) {
+        val dismissSheet = rememberSheetDismiss(onDismiss)
+        val dismissThen = rememberSheetDismissThen()
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -738,8 +744,10 @@ fun AchievementSessionsSheet(
                             .clip(RoundedCornerShape(18.dp))
                             .background(colors.surfaceAlt)
                             .clickable(role = Role.Button) {
-                                onDismiss()
-                                onOpenWorkout(workout.id)
+                                dismissThen {
+                                    onDismiss()
+                                    onOpenWorkout(workout.id)
+                                }
                             }
                             .padding(start = 14.dp, end = 10.dp, top = 11.dp, bottom = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -787,7 +795,7 @@ fun AchievementSessionsSheet(
         Spacer(Modifier.height(14.dp))
         PillButton(
             text = "done",
-            onClick = onDismiss,
+            onClick = dismissSheet,
             modifier = Modifier.fillMaxWidth(),
             height = 52.dp,
         )
@@ -810,6 +818,7 @@ fun StreakFreezeSheet(
     val colors = WattsTheme.colors
     var pendingGap by remember { mutableStateOf<MissedDayGap?>(null) }
     WattsBottomSheet(onDismissRequest = onDismiss) {
+        val dismissSheet = rememberSheetDismiss(onDismiss)
         Text(
             text = "restore your streak",
             style = WattsType.dialogTitle,
@@ -944,7 +953,7 @@ fun StreakFreezeSheet(
         Spacer(Modifier.height(14.dp))
         PillButton(
             text = "done",
-            onClick = onDismiss,
+            onClick = dismissSheet,
             modifier = Modifier.fillMaxWidth(),
             height = 52.dp,
         )
@@ -971,6 +980,8 @@ private fun FreezeReasonDialog(
     val colors = WattsTheme.colors
     var reason by remember { mutableStateOf("") }
     WattsBottomSheet(onDismissRequest = onDismiss) {
+        val dismissSheet = rememberSheetDismiss(onDismiss)
+        val dismissThen = rememberSheetDismissThen()
         Text(
             text = "restore these days?",
             style = WattsType.dialogTitle,
@@ -995,14 +1006,14 @@ private fun FreezeReasonDialog(
         ) {
             PillButton(
                 text = "cancel",
-                onClick = onDismiss,
+                onClick = dismissSheet,
                 style = PillStyle.Surface,
                 height = 50.dp,
                 modifier = Modifier.weight(1f),
             )
             PillButton(
                 text = "restore",
-                onClick = { onConfirm(reason) },
+                onClick = { dismissThen { onConfirm(reason) } },
                 height = 50.dp,
                 modifier = Modifier.weight(1f),
             )

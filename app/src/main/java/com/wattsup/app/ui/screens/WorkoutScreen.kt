@@ -84,6 +84,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.ui.unit.sp
 import com.wattsup.app.domain.ActiveWorkout
 import com.wattsup.app.domain.TrackingPhase
@@ -113,6 +114,7 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -168,6 +170,8 @@ fun WorkoutScreen(
     // the workout. Finishing from the overlay uses the hold action, never a single tap.
     BackHandler(enabled = !showFinishDialog) { showFinishDialog = true }
     val requestFinish: () -> Unit = { showFinishDialog = true }
+    // 0 = normal, 1 = recessed behind the finish drawer. Driven by the drawer's drag/animation.
+    val finishBackdrop = remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(active.repPulse) {
         if (active.repPulse > 0 && !active.preparing && hapticsEnabled) {
@@ -180,142 +184,163 @@ fun WorkoutScreen(
             .fillMaxSize()
             .background(WorkoutBg),
     ) {
-        if (preview != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .alpha(0.40f),
-            ) {
-                preview()
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.25f)),
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0.0f to WorkoutBg.copy(alpha = 0.18f),
-                                0.42f to WorkoutBg.copy(alpha = 0.40f),
-                                0.78f to WorkoutBg.copy(alpha = 0.86f),
-                                1.0f to WorkoutBg.copy(alpha = 0.97f),
-                            ),
-                        ),
-                    ),
-            )
-        } else {
-            RadialGlow(
-                modifier = Modifier.matchParentSize(),
-                color = WorkoutVolt,
-                alpha = 0.10f,
-                centerXFraction = 0.5f,
-                centerYFraction = 0.36f,
-                radiusFraction = 0.62f,
-            )
-        }
-
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding(),
+                .testTag("workoutScaledContent")
+                .graphicsLayer {
+                    val fraction = finishBackdrop.floatValue.coerceIn(0f, 1f)
+                    val scale = 1f - 0.08f * fraction
+                    scaleX = scale
+                    scaleY = scale
+                    shape = RoundedCornerShape(24.dp * fraction)
+                    clip = fraction > 0f
+                },
         ) {
-            WorkoutTopBar(
-                active = active,
-                tracking = tracking,
-                cameraActive = cameraActive,
-                cameraSupported = cameraSupported,
-                onToggleCamera = onToggleCamera,
-                onRequestFinish = requestFinish,
-            )
-
-            if (showCameraNudge) {
-                CameraNudge(
-                    text = nudgeText,
-                    actionLabel = nudgeActionLabel,
-                    onAction = onNudgeAction,
+            if (preview != null) {
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                        .fillMaxSize()
+                        .alpha(0.40f),
+                ) {
+                    preview()
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.25f)),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0.0f to WorkoutBg.copy(alpha = 0.18f),
+                                    0.42f to WorkoutBg.copy(alpha = 0.40f),
+                                    0.78f to WorkoutBg.copy(alpha = 0.86f),
+                                    1.0f to WorkoutBg.copy(alpha = 0.97f),
+                                ),
+                            ),
+                        ),
+                )
+            } else {
+                RadialGlow(
+                    modifier = Modifier.matchParentSize(),
+                    color = WorkoutVolt,
+                    alpha = 0.10f,
+                    centerXFraction = 0.5f,
+                    centerYFraction = 0.36f,
+                    radiusFraction = 0.62f,
                 )
             }
 
-            Box(
+            Column(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.Center,
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
             ) {
-                if (active.preparing) {
-                    PrepareCenterStage(active = active, cameraSupported = cameraSupported)
-                } else {
-                    WorkoutCenterStage(
-                        active = active,
-                        tracking = tracking,
-                        cameraActive = cameraActive,
+                WorkoutTopBar(
+                    active = active,
+                    tracking = tracking,
+                    cameraActive = cameraActive,
+                    cameraSupported = cameraSupported,
+                    onToggleCamera = onToggleCamera,
+                    onRequestFinish = requestFinish,
+                )
+
+                if (showCameraNudge) {
+                    CameraNudge(
+                        text = nudgeText,
+                        actionLabel = nudgeActionLabel,
+                        onAction = onNudgeAction,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 6.dp),
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (active.preparing) {
+                        PrepareCenterStage(active = active, cameraSupported = cameraSupported)
+                    } else {
+                        WorkoutCenterStage(
+                            active = active,
+                            tracking = tracking,
+                            cameraActive = cameraActive,
+                            cameraSupported = cameraSupported,
+                        )
+                    }
+                }
+
+                when {
+                    active.preparing -> PrepareDock(
+                        onSkipPrepare = onSkipPrepare,
                         cameraSupported = cameraSupported,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    )
+
+                    active.resting -> RestSheet(
+                        active = active,
+                        onAddRest = onAddRest,
+                        onSkipRest = {
+                            if (hapticsEnabled) haptics.controlTick()
+                            onSkipRest()
+                        },
+                        onFinishWorkout = requestFinish,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    )
+
+                    else -> WorkoutDock(
+                        active = active,
+                        onTogglePause = {
+                            if (hapticsEnabled) haptics.controlTick()
+                            onTogglePause()
+                        },
+                        onAddRep = onAddRep,
+                        onFinishSet = onFinishSet,
+                        hapticsEnabled = hapticsEnabled,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                     )
                 }
             }
 
-            when {
-                active.preparing -> PrepareDock(
-                    onSkipPrepare = onSkipPrepare,
-                    cameraSupported = cameraSupported,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                )
-
-                active.resting -> RestSheet(
+            if (reviewOverlay) {
+                DetectorReviewOverlay(
                     active = active,
-                    onAddRest = onAddRest,
-                    onSkipRest = {
-                        if (hapticsEnabled) haptics.controlTick()
-                        onSkipRest()
-                    },
-                    onFinishWorkout = requestFinish,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                )
-
-                else -> WorkoutDock(
-                    active = active,
-                    onTogglePause = {
-                        if (hapticsEnabled) haptics.controlTick()
-                        onTogglePause()
-                    },
-                    onAddRep = onAddRep,
-                    onFinishSet = onFinishSet,
-                    hapticsEnabled = hapticsEnabled,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    tracking = tracking,
+                    recording = reviewRecording,
+                    sampleCount = reviewSampleCount,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(top = 62.dp, start = 12.dp, end = 12.dp),
                 )
             }
-        }
-
-        if (reviewOverlay) {
-            DetectorReviewOverlay(
-                active = active,
-                tracking = tracking,
-                recording = reviewRecording,
-                sampleCount = reviewSampleCount,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(top = 62.dp, start = 12.dp, end = 12.dp),
-            )
         }
 
         if (showFinishDialog) {
             FinishSessionOverlay(
                 active = active,
-                onKeepGoing = { showFinishDialog = false },
+                onKeepGoing = {
+                    finishBackdrop.floatValue = 0f
+                    showFinishDialog = false
+                },
                 onConfirmFinish = {
+                    finishBackdrop.floatValue = 0f
                     showFinishDialog = false
                     onFinishWorkout()
                 },
                 hapticsEnabled = hapticsEnabled,
+                onBackdropFraction = { fraction ->
+                    finishBackdrop.floatValue = fraction.coerceIn(0f, 1f)
+                },
             )
         }
     }
@@ -1340,6 +1365,7 @@ private fun FinishSessionOverlay(
     onConfirmFinish: () -> Unit,
     hapticsEnabled: Boolean = true,
     modifier: Modifier = Modifier,
+    onBackdropFraction: (Float) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     // 0 = fully open, 1 = fully below the screen edge. Drives both sheet slide and scrim fade.
@@ -1354,8 +1380,12 @@ private fun FinishSessionOverlay(
                 initialValue = sheetFraction,
                 targetValue = target,
                 animationSpec = spec,
-            ) { value, _ -> sheetFraction = value }
+            ) { value, _ ->
+                sheetFraction = value
+                onBackdropFraction(1f - value)
+            }
             sheetFraction = target
+            onBackdropFraction(1f - target)
             if (target >= 1f) then?.invoke()
         }
     }
@@ -1397,7 +1427,25 @@ private fun FinishSessionOverlay(
                     onClick = dismiss,
                 ),
         )
-        BackHandler(enabled = true) { dismiss() }
+        PredictiveBackHandler(enabled = true) { backEvents ->
+            sheetJob.value?.cancel()
+            val start = sheetFraction
+            try {
+                backEvents.collect { event ->
+                    val progress = event.progress.coerceIn(0f, 1f)
+                    val preview = (start + (1f - start) * progress).coerceIn(0f, 1f)
+                    sheetFraction = preview
+                    onBackdropFraction(1f - preview)
+                }
+            } catch (cancelled: CancellationException) {
+                animateSheet(
+                    target = 0f,
+                    spec = spring(dampingRatio = 0.9f, stiffness = 420f),
+                )
+                throw cancelled
+            }
+            closeSheet(onKeepGoing)
+        }
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -1417,6 +1465,7 @@ private fun FinishSessionOverlay(
                             velocityTracker.addPosition(change.uptimeMillis, change.position)
                             val heightPx = size.height.toFloat().coerceAtLeast(1f)
                             sheetFraction = (sheetFraction + dragAmount / heightPx).coerceIn(0f, 1f)
+                            onBackdropFraction(1f - sheetFraction)
                         },
                         onDragEnd = {
                             val heightPx = size.height.toFloat().coerceAtLeast(1f)

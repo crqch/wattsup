@@ -2,6 +2,13 @@
 
 What changed in each version of watts up. APK downloads are on the [Releases page](https://github.com/crqch/wattsup/releases).
 
+## 0.4.16
+
+- **iOS-style drawer backdrop:** opening any bottom drawer scales the whole app to 92% into a 24 dp rounded card over a near-black backdrop with light system bar icons. The zoom tracks the drawer's live offset frame for frame while dragging, settling, dismissing from the scrim and during predictive back gestures, and zooms back in immediately without trailing delay; the finish-session drawer mirrors the same drag and predictive back behavior. Drawers use an edge-to-edge fullscreen window so the scrim covers the status bar and tall drawers keep their buttons on screen, and buttons inside a drawer slide it down before dismissing it.
+- **Progress tab fills the viewport:** the tab content area in Profile now stretches to the remaining screen height on every tab, so horizontal tab drags work anywhere down to the bottom of the Progress tab instead of only on top of the heatmap card.
+- **Distinct debug builds:** debug APKs now install as `watts up debug` with an inverted volt launcher icon, making them easy to tell apart from release installs side by side.
+- **Version:** bumped to 0.4.16 (versionCode 27); full suite 215 tests, lite suite 218 tests, lint 0 errors.
+
 ## 0.4.15
 
 - **Classier achievement celebration:** replaced the shader rays and particles with a quiet ink field, soft radial volt bloom, fine concentric hairlines, one restrained landing ripple, a spring-settled medallion, the app-style rolling milestone number and staggered copy/accept button. Plays once and holds; reduced-motion / animator scale 0 snaps to the settled frame.

@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -39,11 +38,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -685,54 +681,6 @@ fun SettingRow(
             Spacer(Modifier.width(12.dp))
             trailing()
         }
-    }
-}
-
-/**
- * Bottom drawer used for contextual details and confirmations. Slides up from the bottom edge with
- * a drag handle and dismisses on scrim tap or system Back.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun WattsBottomSheet(
-    onDismissRequest: () -> Unit,
-    modifier: Modifier = Modifier,
-    containerColor: Color = WattsTheme.colors.surface,
-    contentColor: Color = WattsTheme.colors.ink,
-    handleColor: Color = WattsTheme.colors.inkFaint.copy(alpha = 0.55f),
-    partiallyExpanded: Boolean = false,
-    fillAvailableHeight: Boolean = false,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = !partiallyExpanded)
-    ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
-        modifier = modifier,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        containerColor = containerColor,
-        contentColor = contentColor,
-        scrimColor = Color.Black.copy(alpha = 0.50f),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .then(if (fillAvailableHeight) Modifier.statusBarsPadding() else Modifier)
-                    .padding(top = 12.dp, bottom = 10.dp)
-                    .width(40.dp)
-                    .height(4.dp)
-                    .background(handleColor, RoundedCornerShape(percent = 50)),
-            )
-        },
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (fillAvailableHeight) Modifier.fillMaxHeight() else Modifier)
-                .navigationBarsPadding()
-                .padding(horizontal = 22.dp)
-                .padding(bottom = 24.dp),
-            content = content,
-        )
     }
 }
 
