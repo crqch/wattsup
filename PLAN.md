@@ -9,6 +9,17 @@ data shapes and API contracts) lives here. No external artwork, screenshots, fon
 required; all graphics are original to this project (vector / Canvas drawings plus generated
 transparent counting-guide illustrations) and all typefaces are open source.
 
+> **0.4.16 revision note:** every bottom drawer now applies an iOS-style card-stack
+> presentation: the whole app scales to 92% into a 24 dp rounded card over a near-black backdrop
+> (with light system bar icons even in the light theme), driven frame for frame from the drawer's
+> live offset so dragging, settling, scrim dismissal and predictive back zoom the card in and out
+> in sync with no trailing delay. The finish-session drawer shares the same drag-synced recede and
+> predictive back preview. Bottom drawers use an edge-to-edge fullscreen dialog window so the
+> scrim covers the status bar and tall sheets keep their actions on screen, and buttons inside a
+> drawer slide it down before dismissing it. Debug builds install
+> alongside release under the label `watts up debug` with an inverted volt launcher icon. Version
+> is `0.4.16` / version code `27`.
+>
 > **0.4.15 revision note:** the achievement celebration is now a restrained ink/volt bloom with
 > hairline rings, a single landing ripple, spring-settled badge, rolling milestone number and
 > staggered type instead of shader rays/particles; it holds until accept and snaps under reduced
@@ -659,7 +670,7 @@ Black lower field, in order:
 
 6. **about** (dark themed even in light mode): section label in `WorkoutMuted`, then a rounded-28
    `WorkoutDock` card with a `WorkoutGlassBorder` hairline and `WorkoutText`/`WorkoutMuted` rows:
-   `version` (`0.4.15 (26)` full, `0.4.15-lite (26)` lite, read from `BuildConfig.APP_VERSION_LABEL`),
+   `version` (`0.4.16 (27)` full, `0.4.16-lite (27)` lite, read from `BuildConfig.APP_VERSION_LABEL`),
    `open source` (`GPL-3.0 · view the code on GitHub`), `privacy` (`what leaves your phone, in plain
    words`, chevron → plain-language privacy bottom drawer), `licences` (`open-source software and
    fonts`, chevron → bottom drawer listing Plus Jakarta Sans OFL, JetBrains Mono OFL, AndroidX,
@@ -706,12 +717,22 @@ centre dot or indicator dot.
 
 ### 3.8 Dialogs & system UI
 
-Custom `WattsBottomSheet`: Material 3 modal bottom drawer with 32 dp top corners, scrim, drag
-handle and navigation-bar padding. Every popup uses it: privacy, licences, counting guide,
+Custom `WattsBottomSheet`: dialog-hosted modal bottom drawer with 32 dp top corners, offset-linked
+scrim, anchored drag, drag handle, navigation-bar padding and its own predictive back handler. Its
+dialog uses an edge-to-edge non-floating window theme (`WattsSheetDialogTheme`, short-edge cutout
+support) so the scrim extends under the status bar and tall drawer content anchors to the real
+display bottom instead of overflowing past it. It
+reports its live offset to the root host (`SheetBackdropHost`) so the app scales to 92% toward its
+center, clips to 24 dp rounded corners over a near-black backdrop and keeps system bar icons light
+in lockstep with drags, settling animations, scrim dismissal (immediate zoom back in) and
+predictive back progress; removing a sheet programmatically glides the card back over 180 ms. The
+finish-session drawer drives the same recede directly from its drag and predictive back preview.
+Debug builds override the launcher label to `watts up debug` and swap to an inverted volt icon so
+they are easy to tell apart from release installs. Every popup uses `WattsBottomSheet`: privacy, licences, counting guide,
 server editor, daily nudge time picker, restore-streak reason, backup/import/restore
 confirmations, backup/telemetry messages, workout deletion, clear-history confirmation,
 achievement sessions, edit profile, heatmap day detail and the finish-session confirmation
-(dark `WorkoutDock` surface where noted). The only `Dialog` left is the full-screen profile-photo
+(dark `WorkoutDock` surface where noted). The only other `Dialog` is the full-screen profile-photo
 crop editor; achievement celebrations and the finish drawer are in-window overlays. The day detail drawer opens at the partially-expanded anchor and can be swiped up to
 maximize to full screen, with status-bar top padding on the drag handle so the title clears the
 clock and status icons; the delete and clear-history drawers use normal expanded sheets (clear
@@ -1379,11 +1400,20 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
   server URL validation and empty-history disabled clear row; and the `WrongArchitectureScreen` mismatch explanation plus releases link.
   `WorkoutBackTest` drives AndroidX back dispatch while a workout is active: system Back opens the
   finish drawer without finishing, quick taps do nothing and only the full hold ends the session.
+  `SheetBackdropTest` (5 tests) verifies that the root backdrop host scales the app card
+  proportionally with live progress, that dragging the sheet down and back up zooms the card in
+  and out live, that scrim dismissal zooms back in during the collapse animation, that content
+  dismiss buttons slide the sheet down before invoking the parent dismiss callback, and that
+  predictive back started/progressed/cancelled/committed drives the sheet and card together.
+  `WorkoutBackdropTest` verifies the finish-session drawer keeps the workout zoomed out while
+  recording samples trigger recompositions, and restores full size when the drawer closes.
+  `ProfileAchievementsTest` also checks that Progress tab content stretches to the viewport bottom
+  and a horizontal drag started on the empty bottom area switches tabs.
   `GoogleDriveAuthFlowTest` (3 tests) covers consent resolution, cancellation and authorization
   failure.
 - **Lite edition tests (`LiteEditionTest`, 3 tests in `src/testLite`):** manual-only onboarding copy
   and footer, settings with `manual counting` copy and no sensitivity/camera guide plus the
-  `0.4.15-lite (26)` version row, and `WorkoutRoute` reporting camera inactive with no camera controls
+  `0.4.16-lite (27)` version row, and `WorkoutRoute` reporting camera inactive with no camera controls
   while manual `+1` still fires.
 - **End-to-end wiring tests (6 tests):** `AppIntegrationTest` drives the real `WattsApp` +
   `MainViewModel` + `AppContainer` (DataStore, Room, repositories) through onboarding -> keep it
@@ -1485,9 +1515,9 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
 ### 7.3 Release checklist
 
 1. Release candidate work stays on the `dev` branch; merge to `main` and tag only after sign-off.
-   Version is `0.4.15` / version code `26` in `app/build.gradle.kts`; the version row reads
-   `BuildConfig.APP_VERSION_LABEL` per edition (`0.4.15 (26)` full, `0.4.15-lite (26)` lite). `main`
-   stays at the last published release (`0.3.7`) until sign-off; no `0.4.15` tag or GitHub release
+   Version is `0.4.16` / version code `27` in `app/build.gradle.kts`; the version row reads
+   `BuildConfig.APP_VERSION_LABEL` per edition (`0.4.16 (27)` full, `0.4.16-lite (27)` lite). `main`
+   stays at the last published release (`0.3.7`) until sign-off; no `0.4.16` tag or GitHub release
    is created beforehand.
 2. Confirm the default server URL points at the deployed HTTPS endpoint
    (`https://wattsup.crqch.dev`) or override with `-PwattsupServerUrl=https://...`.
@@ -1516,7 +1546,7 @@ via `testLiteDebugUnitTest`). Server tests add another 16.
 
 ---
 
-## 8. Out of scope for 0.4.15 / next ideas
+## 8. Out of scope for 0.4.16 / next ideas
 
 - Saving additional heatmap achievement emojis from the UI beyond the first-day chick: the
   `(date, emoji, rotationDegrees, label)` badge list and day drawer already render any pinned

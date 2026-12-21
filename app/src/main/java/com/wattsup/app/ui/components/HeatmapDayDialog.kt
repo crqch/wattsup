@@ -95,6 +95,8 @@ fun HeatmapDayDetailDialog(
         partiallyExpanded = true,
         fillAvailableHeight = true,
     ) {
+        val dismissSheet = rememberSheetDismiss(onDismiss)
+        val dismissThen = rememberSheetDismissThen()
         Text(
             text = dateTitle,
             style = WattsType.dialogTitle,
@@ -163,7 +165,9 @@ fun HeatmapDayDetailDialog(
                             workout = workout,
                             is24Hour = is24Hour,
                             locale = locale,
-                            onClick = { onOpenWorkout(workout.id) },
+                            onClick = {
+                                dismissThen { onOpenWorkout(workout.id) }
+                            },
                         )
                     }
                 }
@@ -172,7 +176,7 @@ fun HeatmapDayDetailDialog(
         Spacer(Modifier.height(18.dp))
         PillButton(
             text = "done",
-            onClick = onDismiss,
+            onClick = dismissSheet,
             modifier = Modifier.fillMaxWidth(),
             height = 52.dp,
         )

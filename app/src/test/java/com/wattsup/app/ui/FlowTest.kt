@@ -898,6 +898,9 @@ class FlowTest {
         composeRule.onNodeWithText("connection").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("global counter server").assertIsDisplayed()
+        // All actions must stay on screen even in the taller server drawer.
+        composeRule.onNodeWithText("cancel").assertIsDisplayed()
+        composeRule.onNodeWithText("save").assertIsDisplayed()
 
         val field = composeRule.onNode(hasSetTextAction())
         field.performTextClearance()

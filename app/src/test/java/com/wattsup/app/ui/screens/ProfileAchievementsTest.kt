@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -13,9 +14,11 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.performScrollTo
@@ -550,5 +553,42 @@ class ProfileAchievementsTest {
         }
         composeRule.onNodeWithText("your progress").assertExists()
         composeRule.onNodeWithText("last 7 days").assertDoesNotExist()
+    }
+
+    @Test
+    fun progressTabContentFillsViewportAndAcceptsBottomDrag() {
+        val workouts = listOf(workout("a", today.minusDays(1), 10))
+        val dashboard = DashboardCalculator.compute(workouts, today, Locale.US, WeekStart.SUNDAY)
+        setContent {
+            ProfileScreen(
+                dashboard = dashboard,
+                onBack = {},
+                onStartWorkout = {},
+                onOpenWorkout = {},
+                initialTab = ProfileTab.PROGRESS,
+                trackingSince = today.minusDays(1),
+                today = today,
+                weekStart = WeekStart.SUNDAY,
+            )
+        }
+        composeRule.waitForIdle()
+        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val tab = composeRule.onNodeWithTag("profileTabContent").fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "progress tab content should reach the viewport bottom: tab=${tab.bottom}, root=${root.bottom}",
+            tab.bottom >= root.bottom - 2f,
+        )
+
+        // A drag starting on the empty bottom area (below the heatmap card) switches tabs.
+        composeRule.onNodeWithTag("profileTabContent").performTouchInput {
+            swipe(
+                start = Offset(width * 0.2f, height - 24f),
+                end = Offset(width * 0.8f, height - 24f),
+                durationMillis = 200L,
+            )
+        }
+        composeRule.mainClock.advanceTimeBy(600L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("last 7 days").assertExists()
     }
 }

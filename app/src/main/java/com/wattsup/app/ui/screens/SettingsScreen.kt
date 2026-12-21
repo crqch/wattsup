@@ -92,6 +92,8 @@ import com.wattsup.app.ui.components.SegmentedControl
 import com.wattsup.app.ui.components.SettingRow
 import com.wattsup.app.ui.components.WattsCard
 import com.wattsup.app.ui.components.WattsBottomSheet
+import com.wattsup.app.ui.components.rememberSheetDismiss
+import com.wattsup.app.ui.components.rememberSheetDismissThen
 import com.wattsup.app.ui.components.WattsSwitch
 import com.wattsup.app.ui.components.WattsWordmark
 import com.wattsup.app.ui.theme.InterTight
@@ -785,6 +787,8 @@ fun SettingsScreen(
             contentColor = WorkoutText,
             handleColor = WorkoutMuted.copy(alpha = 0.55f),
         ) {
+            val dismissSheet = rememberSheetDismiss { dialog = null }
+            val dismissThen = rememberSheetDismissThen()
             Text(
                 text = "clear local history?",
                 color = WorkoutText,
@@ -803,7 +807,7 @@ fun SettingsScreen(
             ) {
                 PillButton(
                     text = "keep it",
-                    onClick = { dialog = null },
+                    onClick = dismissSheet,
                     modifier = Modifier.weight(1f),
                     style = PillStyle.Glass,
                     height = 54.dp,
@@ -815,8 +819,10 @@ fun SettingsScreen(
                 HoldPillButton(
                     text = "clear",
                     onComplete = {
-                        dialog = null
-                        onClearHistory()
+                        dismissThen {
+                            dialog = null
+                            onClearHistory()
+                        }
                     },
                     holdMillis = HOLD_TO_FINISH_MS,
                     height = 54.dp,
@@ -841,6 +847,8 @@ fun SettingsScreen(
             contentColor = WorkoutText,
             handleColor = WorkoutMuted.copy(alpha = 0.55f),
         ) {
+            val dismissSheet = rememberSheetDismiss { dialog = null }
+            val dismissThen = rememberSheetDismissThen()
             Text(
                 text = "recorded sessions",
                 color = WorkoutText,
@@ -869,9 +877,11 @@ fun SettingsScreen(
                         titleColor = WorkoutText,
                         subtitleColor = WorkoutMuted,
                         onClick = {
-                            pendingTelemetryExport = info.fileName
-                            dialog = null
-                            telemetryExportLauncher.launch(info.fileName)
+                            dismissThen {
+                                pendingTelemetryExport = info.fileName
+                                dialog = null
+                                telemetryExportLauncher.launch(info.fileName)
+                            }
                         },
                         trailing = { Chevron(tint = WorkoutMuted) },
                     )
@@ -886,8 +896,10 @@ fun SettingsScreen(
                 PillButton(
                     text = "clear all",
                     onClick = {
-                        onDeleteTelemetrySessions()
-                        dialog = null
+                        dismissThen {
+                            onDeleteTelemetrySessions()
+                            dialog = null
+                        }
                     },
                     style = PillStyle.Glass,
                     height = 52.dp,
@@ -895,7 +907,7 @@ fun SettingsScreen(
                 )
                 PillButton(
                     text = "done",
-                    onClick = { dialog = null },
+                    onClick = dismissSheet,
                     height = 52.dp,
                     modifier = Modifier.weight(1f),
                 )
@@ -907,6 +919,8 @@ fun SettingsScreen(
 
     pendingImportUri?.let { uri ->
         WattsBottomSheet(onDismissRequest = { pendingImportUri = null }) {
+            val dismissSheet = rememberSheetDismiss { pendingImportUri = null }
+            val dismissThen = rememberSheetDismissThen()
             Text(
                 text = "import backup?",
                 style = WattsType.dialogTitle,
@@ -925,7 +939,7 @@ fun SettingsScreen(
             ) {
                 PillButton(
                     text = "keep it",
-                    onClick = { pendingImportUri = null },
+                    onClick = dismissSheet,
                     modifier = Modifier.weight(1f),
                     style = PillStyle.Surface,
                     height = 52.dp,
@@ -933,9 +947,11 @@ fun SettingsScreen(
                 PillButton(
                     text = "import",
                     onClick = {
-                        val selected = uri
-                        pendingImportUri = null
-                        onImportData(selected)
+                        dismissThen {
+                            val selected = uri
+                            pendingImportUri = null
+                            onImportData(selected)
+                        }
                     },
                     modifier = Modifier.weight(1f),
                     height = 52.dp,
@@ -950,6 +966,8 @@ fun SettingsScreen(
             " last modified ${formatLongDateTime(modifiedAt, is24Hour = is24Hour)}."
         }.orEmpty()
         WattsBottomSheet(onDismissRequest = onCancelGoogleDriveRestore) {
+            val dismissSheet = rememberSheetDismiss(onCancelGoogleDriveRestore)
+            val dismissThen = rememberSheetDismissThen()
             Text(
                 text = "restore from google drive?",
                 style = WattsType.dialogTitle,
@@ -968,14 +986,14 @@ fun SettingsScreen(
             ) {
                 PillButton(
                     text = "keep it",
-                    onClick = onCancelGoogleDriveRestore,
+                    onClick = dismissSheet,
                     modifier = Modifier.weight(1f),
                     style = PillStyle.Surface,
                     height = 52.dp,
                 )
                 PillButton(
                     text = "restore",
-                    onClick = onConfirmGoogleDriveRestore,
+                    onClick = { dismissThen { onConfirmGoogleDriveRestore() } },
                     modifier = Modifier.weight(1f),
                     height = 52.dp,
                 )
@@ -985,6 +1003,7 @@ fun SettingsScreen(
 
     if (backupMessage != null) {
         WattsBottomSheet(onDismissRequest = onDismissBackupMessage) {
+            val dismissSheet = rememberSheetDismiss(onDismissBackupMessage)
             Text(
                 text = "backup",
                 style = WattsType.dialogTitle,
@@ -999,7 +1018,7 @@ fun SettingsScreen(
             Spacer(Modifier.height(20.dp))
             PillButton(
                 text = "ok",
-                onClick = onDismissBackupMessage,
+                onClick = dismissSheet,
                 modifier = Modifier.fillMaxWidth(),
                 height = 52.dp,
             )
@@ -1008,6 +1027,7 @@ fun SettingsScreen(
 
     if (telemetryMessage != null) {
         WattsBottomSheet(onDismissRequest = onDismissTelemetryMessage) {
+            val dismissSheet = rememberSheetDismiss(onDismissTelemetryMessage)
             Text(
                 text = "telemetry",
                 style = WattsType.dialogTitle,
@@ -1022,7 +1042,7 @@ fun SettingsScreen(
             Spacer(Modifier.height(20.dp))
             PillButton(
                 text = "ok",
-                onClick = onDismissTelemetryMessage,
+                onClick = dismissSheet,
                 modifier = Modifier.fillMaxWidth(),
                 height = 52.dp,
             )
@@ -1107,6 +1127,8 @@ private fun ReminderTimeDialog(
         is24Hour = DateFormat.is24HourFormat(context),
     )
     WattsBottomSheet(onDismissRequest = onDismiss) {
+        val dismissSheet = rememberSheetDismiss(onDismiss)
+        val dismissThen = rememberSheetDismissThen()
         Text(
             text = "daily nudge",
             color = colors.ink,
@@ -1131,14 +1153,18 @@ private fun ReminderTimeDialog(
         ) {
             PillButton(
                 text = "cancel",
-                onClick = onDismiss,
+                onClick = dismissSheet,
                 modifier = Modifier.weight(1f),
                 style = PillStyle.Surface,
                 height = 52.dp,
             )
             PillButton(
                 text = "set time",
-                onClick = { onConfirm(timeState.hour * 60 + timeState.minute) },
+                onClick = {
+                    dismissThen {
+                        onConfirm(timeState.hour * 60 + timeState.minute)
+                    }
+                },
                 modifier = Modifier.weight(1f),
                 height = 52.dp,
             )
@@ -1150,6 +1176,7 @@ private fun ReminderTimeDialog(
 private fun CountingGuideDialog(onDismiss: () -> Unit) {
     val colors = WattsTheme.colors
     WattsBottomSheet(onDismissRequest = onDismiss) {
+        val dismissSheet = rememberSheetDismiss(onDismiss)
         Text(
             text = "counting guide",
             style = WattsType.dialogTitle,
@@ -1191,7 +1218,7 @@ private fun CountingGuideDialog(onDismiss: () -> Unit) {
             Spacer(Modifier.height(18.dp))
             PillButton(
                 text = "got it",
-                onClick = onDismiss,
+                onClick = dismissSheet,
                 modifier = Modifier.fillMaxWidth(),
                 height = 52.dp,
             )
@@ -1238,6 +1265,7 @@ private fun GuideTip(number: String, text: String) {
 private fun PrivacyDialog(onDismiss: () -> Unit) {
     val colors = WattsTheme.colors
     WattsBottomSheet(onDismissRequest = onDismiss) {
+        val dismissSheet = rememberSheetDismiss(onDismiss)
         Text(
             text = "privacy, plainly.",
             style = WattsType.dialogTitle,
@@ -1277,7 +1305,7 @@ private fun PrivacyDialog(onDismiss: () -> Unit) {
         Spacer(Modifier.height(16.dp))
         PillButton(
             text = "close",
-            onClick = onDismiss,
+            onClick = dismissSheet,
             modifier = Modifier.fillMaxWidth(),
             height = 52.dp,
         )
@@ -1306,6 +1334,7 @@ private fun PrivacyBlock(heading: String, body: String) {
 private fun LicencesDialog(onDismiss: () -> Unit) {
     val colors = WattsTheme.colors
     WattsBottomSheet(onDismissRequest = onDismiss) {
+        val dismissSheet = rememberSheetDismiss(onDismiss)
         Text(
             text = "licences",
             style = WattsType.dialogTitle,
@@ -1345,7 +1374,7 @@ private fun LicencesDialog(onDismiss: () -> Unit) {
         Spacer(Modifier.height(16.dp))
         PillButton(
             text = "close",
-            onClick = onDismiss,
+            onClick = dismissSheet,
             modifier = Modifier.fillMaxWidth(),
             height = 52.dp,
         )
@@ -1381,18 +1410,23 @@ private fun ServerDialog(
     var draft by remember { mutableStateOf(currentUrl) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    val submit = {
+    val submit: ((String) -> Unit) -> Unit = { onValid ->
         val normalized = draft.trim().trimEnd('/')
         val parsed = normalized.toHttpUrlOrNull()
         when {
             normalized.isEmpty() -> error = "enter a server URL"
             parsed == null || (parsed.scheme != "http" && parsed.scheme != "https") || parsed.host.isBlank() ->
                 error = "use a full http:// or https:// URL"
-            else -> onSave(normalized)
+            else -> onValid(normalized)
         }
     }
 
     WattsBottomSheet(onDismissRequest = onDismiss) {
+        val dismissSheet = rememberSheetDismiss(onDismiss)
+        val dismissThen = rememberSheetDismissThen()
+        val submitDraft = {
+            submit { normalized -> dismissThen { onSave(normalized) } }
+        }
         Text(
             text = "global counter server",
             style = WattsType.dialogTitle,
@@ -1423,7 +1457,7 @@ private fun ServerDialog(
                 keyboardType = KeyboardType.Uri,
                 imeAction = ImeAction.Done,
             ),
-            keyboardActions = KeyboardActions(onDone = { submit() }),
+            keyboardActions = KeyboardActions(onDone = { submitDraft() }),
             modifier = Modifier.fillMaxWidth(),
             decorationBox = { innerTextField ->
                 Box(
@@ -1459,14 +1493,14 @@ private fun ServerDialog(
         ) {
             PillButton(
                 text = "cancel",
-                onClick = onDismiss,
+                onClick = dismissSheet,
                 modifier = Modifier.weight(1f),
                 style = PillStyle.Surface,
                 height = 52.dp,
             )
             PillButton(
                 text = "save",
-                onClick = { submit() },
+                onClick = { submitDraft() },
                 modifier = Modifier.weight(1f),
                 height = 52.dp,
             )

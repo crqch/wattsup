@@ -16,12 +16,14 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -64,6 +66,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -316,16 +319,28 @@ fun ProfileScreen(
             centerYFraction = 0.0f,
             radiusFraction = 0.78f,
         )
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(state.scrollState)
                 .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp),
+                .navigationBarsPadding(),
         ) {
-            Spacer(Modifier.height(18.dp))
-            Row(
+            val density = LocalDensity.current
+            val viewportHeightPx = constraints.maxHeight.toFloat()
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(state.scrollState)
+                    .padding(horizontal = 20.dp),
+            ) {
+                var topContentHeightPx by remember { mutableIntStateOf(0) }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { topContentHeightPx = it.height },
+                ) {
+                    Spacer(Modifier.height(18.dp))
+                    Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -392,10 +407,17 @@ fun ProfileScreen(
                 onSelect = { selected -> switchTabWithTransition(selected) },
             )
             Spacer(Modifier.height(16.dp))
+                }
 
+            val minTabHeight = with(density) {
+                (viewportHeightPx - topContentHeightPx.toFloat())
+                    .coerceAtLeast(0f)
+                    .toDp()
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = minTabHeight)
                     .testTag("profileTabContent")
                     // Pointer input sits outside graphicsLayer so drag deltas stay in fixed
                     // coordinates while the content translates under the finger. Putting it inside
@@ -519,7 +541,8 @@ fun ProfileScreen(
                     onStartWorkout = onStartWorkout,
                 )
             }
-            Spacer(Modifier.height(28.dp))
+                Spacer(Modifier.height(28.dp))
+            }
         }
     }
 

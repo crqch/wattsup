@@ -9,4 +9,22 @@
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowNoTitle">true</item>
     </style>
+
+    <!-- Edge-to-edge fullscreen window for bottom drawers, including under the status bar. -->
+    <style name="WattsSheetDialog" parent="android:Theme.DeviceDefault.Dialog">
+        <item name="android:windowClipToOutline">false</item>
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowElevation">0dp</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+
+    <style name="WattsSheetDialogTheme">
+        <item name="android:dialogTheme">@style/WattsSheetDialog</item>
+        <item name="android:windowClipToOutline">false</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
 </resources>

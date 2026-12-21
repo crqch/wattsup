@@ -49,6 +49,8 @@ import com.wattsup.app.ui.components.PillButton
 import com.wattsup.app.ui.components.PillStyle
 import com.wattsup.app.ui.components.RadialGlow
 import com.wattsup.app.ui.components.WattsBottomSheet
+import com.wattsup.app.ui.components.rememberSheetDismiss
+import com.wattsup.app.ui.components.rememberSheetDismissThen
 import com.wattsup.app.ui.theme.WattsTheme
 import com.wattsup.app.ui.theme.WattsType
 import com.wattsup.app.util.formatLongDateTime
@@ -160,6 +162,8 @@ fun HistoryDetailScreen(
 
             onDismissRequest = { showDeleteDrawer = false },
         ) {
+            val dismissSheet = rememberSheetDismiss { showDeleteDrawer = false }
+            val dismissThen = rememberSheetDismissThen()
             Text(
                 text = "delete this workout?",
                 color = colors.ink,
@@ -178,7 +182,7 @@ fun HistoryDetailScreen(
             ) {
                 PillButton(
                     text = "keep it",
-                    onClick = { showDeleteDrawer = false },
+                    onClick = dismissSheet,
                     modifier = Modifier.weight(1f),
                     style = PillStyle.Surface,
                     height = 52.dp,
@@ -186,8 +190,10 @@ fun HistoryDetailScreen(
                 PillButton(
                     text = "delete",
                     onClick = {
-                        showDeleteDrawer = false
-                        onDelete()
+                        dismissThen {
+                            showDeleteDrawer = false
+                            onDelete()
+                        }
                     },
                     modifier = Modifier.weight(1f),
                     style = PillStyle.Danger,
