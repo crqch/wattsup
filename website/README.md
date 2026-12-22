@@ -133,6 +133,8 @@ transition uses 300 ms, matching the app's crossfade duration.
 
 - Semantic landmarks, one `h1`, ordered section headings, alt text for every screenshot and a skip
   link.
+- Open Graph and Twitter card metadata use absolute URLs and include image alt text
+  (`og:image:alt`, `twitter:image:alt`), alongside a canonical link and `theme-color`.
 - Visible `:focus-visible` rings, keyboard-operable mobile menu with Escape and focus return,
   labelled switch semantics for the theme toggle, and a keyboard-operable animated `<details>`
   accordion for technical details.
@@ -159,7 +161,7 @@ website/
 │   ├── LICENSE.txt             GPL-3.0 licence for the project
 │   ├── fonts/                  Plus Jakarta Sans 400/500/600/700/800 + JetBrains Mono 500/700
 │   │   └── licenses/           OFL licence texts for both font families
-│   └── img/                    seven PNG copies derived from current app screenshots
+│   └── img/                    seven app screenshot PNGs plus the social preview image
 └── previews/                   headless Chromium captures (desktop 1440, mobile 390)
 ```
 
@@ -178,6 +180,7 @@ guide diagram:
 | `assets/img/chick-zoom.png` | crop of `history-heatmap.png` around the chick cell | first-day callout |
 | `assets/img/widget-wide.png` | `docs/screenshots/20-widget-heatmap.png` | progress feature |
 | `assets/img/counting-guide.png` | crop of `docs/screenshots/19-face-distance-guide-dark.png` (diagram only, heading removed) | floor-setup band |
+| `assets/img/social-preview.png` | `docs/promo/social-preview.png` | Open Graph and Twitter card image |
 
 Phone frames are slimmed to a 6 px bezel with concentric radii. Icons, the privacy bento cards and
 the opt-in toggle graphic are drawn in CSS or inline SVG.
